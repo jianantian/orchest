@@ -487,4 +487,4 @@ export type TtsStreamEvent =
   | { kind: "flush_accepted" | "flushed"; context_id: number; flush_id: number }
   | { kind: "cancelled" | "context_ended"; context_id: number }
   | { kind: "done" | "session_closed" }
-  | { kind: "error"; code: string; message: string; fatal: false };
+  | { kind: "error"; code: string; message: string; status: number | null; fatal: false };

@@ -17,6 +17,69 @@ use orchest_protocol::{
     SynthesizeResult, VoiceOutcome,
 };
 
+use std::future::Future;
+use std::time::Duration;
+
+use orchest_protocol::TokenUsage;
+use tokio::sync::mpsc;
+
+use crate::transport::{ByteDuplex, WsFrame};
+
+/// Own the driver future until it terminates or the caller drops its receiver.
+/// Dropping the future also drops any in-flight transport operation.
+async fn drive(
+    events: &mpsc::Sender<StreamEvent>,
+    operation: impl Future<Output = Result<(), ProtocolError>>,
+) {
+    let result = tokio::select! {
+        biased;
+        () = events.closed() => return,
+        result = operation => result,
+    };
+    if let Err(error) = result {
+        let _ = events.send(StreamEvent::Error { error, fatal: true }).await;
+    }
+}
+
+async fn receive_frame(transport: &mut impl ByteDuplex) -> Result<WsFrame, ProtocolError> {
+    transport
+        .recv()
+        .await
+        .ok_or_else(|| duplex::stream_error("TTS transport closed before provider completion"))
+}
+
+async fn wait_for_start(
+    transport: &mut impl ByteDuplex,
+    mut accepted: impl FnMut(WsFrame) -> Result<bool, ProtocolError>,
+) -> Result<(), ProtocolError> {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !accepted(receive_frame(transport).await?)? {}
+        Ok(())
+    })
+    .await
+    .map_err(|_| ProtocolError::new(ErrorCode::Timeout, "TTS startup acknowledgement timed out"))?
+}
+
+async fn publish(
+    events: &mpsc::Sender<StreamEvent>,
+    event: StreamEvent,
+) -> Result<(), ProtocolError> {
+    events
+        .send(event)
+        .await
+        .map_err(|_| duplex::stream_error("TTS event consumer closed"))
+}
+
+async fn done(events: &mpsc::Sender<StreamEvent>) -> Result<(), ProtocolError> {
+    publish(
+        events,
+        StreamEvent::Done {
+            usage: TokenUsage::default(),
+        },
+    )
+    .await
+}
+
 /// Resolve a required non-empty voice from [`SynthesizeRequest`].
 ///
 /// Live stream dialects (aliyun / minimax / volcengine) do not apply a provider

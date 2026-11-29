@@ -2,7 +2,8 @@
 
 use bytes::Bytes;
 use orchest_protocol::{
-    ErrorCode, EventStream, LifecycleEvent, ProtocolError, StreamEvent, TtsInput, VoiceUsage,
+    ErrorCode, EventStream, LifecycleEvent, ProtocolError, StreamEvent, TtsInput, VoiceOutcome,
+    VoiceUsage,
 };
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Mutex};
@@ -57,6 +58,18 @@ impl TtsStream {
                 None => {
                     read.usage = events.take_voice_usage().await;
                     read.events.take();
+                    if let Some(usage) = read
+                        .usage
+                        .as_ref()
+                        .filter(|usage| usage.outcome == VoiceOutcome::Failed)
+                    {
+                        return Err(ProtocolError::new(
+                            ErrorCode::ProviderStreamError,
+                            "TTS stream ended before provider completion",
+                        )
+                        .with_provider(&usage.provider)
+                        .with_model(&usage.model));
+                    }
                     return Ok(None);
                 }
                 Some(StreamEvent::Error { error, fatal: true }) => {
@@ -165,7 +178,7 @@ fn project_event(event: StreamEvent) -> Option<TtsEvent> {
         StreamEvent::Lifecycle(LifecycleEvent::SessionClosed) => json!({"kind": "session_closed"}),
         StreamEvent::Done { .. } => json!({"kind": "done"}),
         StreamEvent::Error { error, fatal } => json!({
-            "kind": "error", "code": error.code, "message": error.message, "fatal": fatal,
+            "kind": "error", "code": error.code, "message": error.message, "status": error.status, "fatal": fatal,
         }),
         _ => return None,
     };

@@ -121,6 +121,74 @@ def test_tts_from_installed_native_package():
     asyncio.run(asyncio.wait_for(scenario(), 25))
 
 
+
+def test_tts_transport_and_provider_recovery():
+    async def scenario():
+        process, options = await run_fixture()
+        try:
+            async def wait_closed():
+                assert await asyncio.wait_for(process.stdout.readline(), 3) == b"closed\n"
+
+            async with await stream_synthesize("truncate", **options) as stream:
+                received = []
+                with pytest.raises(ModelError) as truncated:
+                    async for event in stream:
+                        received.append(event["kind"])
+                assert received == ["audio"]
+                assert truncated.value.code == "provider_stream_error"
+                assert (await stream.usage())["outcome"] == "failed"
+            await wait_closed()
+
+            stream = await stream_synthesize("stall", **options)
+            iterator = stream.__aiter__()
+            assert (await anext(iterator))["kind"] == "audio"
+            await stream.abort()
+            await wait_closed()
+            await iterator.aclose()
+
+            volc = {
+                **options, "provider": "volcengine",
+                "api_url": options["api_url"].replace("/one-shot", "/volcengine"),
+            }
+            async with await stream_synthesize("MP3", **volc) as stream:
+                audio, done = [event async for event in stream]
+                assert audio["audio"] == b"ID3fixture"
+                assert audio["format"] == "mp3"
+                assert done["kind"] == "done"
+            await wait_closed()
+            result = await synthesize(
+                "MP3", **{**volc, "format": "pcm16_le"},
+                options={"audio_params": {"format": "mp3"}},
+            )
+            assert (result["format"], result["audio"]) == ("mp3", b"ID3fixture")
+            await wait_closed()
+
+            with pytest.raises(ModelError) as unsupported:
+                await stream_synthesize("Hi", **{**volc, "format": "aac", "api_url": "invalid"})
+            assert unsupported.value.code == "unsupported_audio_format"
+
+            options["api_url"] = options["api_url"].replace("/one-shot", "/duplex")
+            async with await start_tts_duplex(**options) as stream:
+                await stream.append("oversized")
+                await stream.append("queue-full")
+                await stream.append("Recovered.")
+                await stream.close()
+                events = [event async for event in stream]
+                assert [event["kind"] for event in events] == [
+                    "error", "error", "audio", "context_ended", "session_closed",
+                ]
+                assert [(e["code"], e["status"], e["fatal"]) for e in events[:2]] == [
+                    ("invalid_request", None, False),
+                    ("provider_http_error", 429, False),
+                ]
+            await wait_closed()
+        finally:
+            process.terminate()
+            await process.wait()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
 def test_tts_fixture_performance():
     """Optional fixed load. Timing results do not gate slower CI machines."""
     if not os.environ.get("ORCHEST_TTS_BENCHMARK"):

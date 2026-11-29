@@ -22,3 +22,10 @@
 ## SDK 接口
 
 Python 提供 `synthesize`、`stream_synthesize` 和 `start_tts_duplex`，Node 对应 `synthesize`、`streamSynthesize` 和 `startTtsDuplex`。三种调用显式选择 provider、音色和音频格式，model 可由 registry 推导。流由异步迭代按需读取，不通过 JSON 搬运音频。双工命令与 Rust 一致，正常 Close 后仍可读取结算。提前退出迭代或离开 Python 异步上下文会清理会话。
+
+## PR #375 回归验收
+
+- Aliyun 和 MiniMax 在启动确认前不发送文本。MiniMax 单段合成保留最后音频帧的用量，并等待任务结束确认。
+- 收到部分音频后断连时，SDK 抛出结构化错误，并保留失败结算。上游静默时，提前退出或调用 Abort 仍会释放连接。
+- Volcengine 的请求、音频事件和一次性结果使用实际编码；不支持的编码在建连前拒绝。
+- MiniMax 双工的 2204 和 2205 作为非致命事件交付，同一会话可继续追加文本。

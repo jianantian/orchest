@@ -26,14 +26,37 @@ def read_frame(stream):
     data = stream.read(size)
     if first & 15 == 8:
         return None
-    return json.loads(bytes(byte ^ mask[index % 4] for index, byte in enumerate(data)))
+    payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(data))
+    return payload if first & 15 == 2 else json.loads(payload)
+
+
+def send_frame(stream, opcode, body):
+    length = bytes([len(body)]) if len(body) < 126 else b"\x7e" + struct.pack("!H", len(body))
+    stream.write(bytes([0x80 | opcode]) + length + body)
+    stream.flush()
 
 
 def send_event(stream, event, **fields):
     body = json.dumps({"event": event, "base_resp": {"status_code": 0}, **fields}).encode()
-    length = bytes([len(body)]) if len(body) < 126 else b"\x7e" + struct.pack("!H", len(body))
-    stream.write(b"\x81" + length + body)
-    stream.flush()
+    send_frame(stream, 1, body)
+
+
+def serve_volcengine(stream):
+    request = read_frame(stream)
+    assert request[:4] == bytes([0x11, 0x10, 0x10, 0])
+    payload = json.loads(request[8:])
+    assert payload["req_params"]["audio_params"]["format"] == "mp3"
+    session_id = b"fixture"
+    for event, kind, encoding, data in (
+        (352, 0xb4, 0, b"ID3fixture"),
+        (152, 0x94, 0x10, b"{}"),
+    ):
+        frame = (
+            bytes([0x11, kind, encoding, 0])
+            + struct.pack("!iI", event, len(session_id)) + session_id
+            + struct.pack("!I", len(data)) + data
+        )
+        send_frame(stream, 2, frame)
 
 
 def serve(stream):
@@ -41,17 +64,24 @@ def serve(stream):
     if not request_line:
         return
     duplex = request_line.startswith("GET /duplex ")
+    volcengine = request_line.startswith("GET /volcengine ")
     headers = {}
     while (line := stream.readline().decode()) not in ("", "\r\n"):
         name, value = line.split(":", 1)
         headers[name.lower()] = value.strip()
-    assert headers["authorization"] == "Bearer fixture-key"
+    if volcengine:
+        assert headers["x-api-key"] == "fixture-key"
+    else:
+        assert headers["authorization"] == "Bearer fixture-key"
     accept = base64.b64encode(hashlib.sha1(
         (headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()
     ).digest())
     stream.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                  b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
     stream.flush()
+    if volcengine:
+        serve_volcengine(stream)
+        return
     send_event(stream, "connected_success")
     while message := read_frame(stream):
         action = message["event"]
@@ -59,15 +89,27 @@ def serve(stream):
             send_event(stream, "task_started")
         elif action == "task_continue":
             if message["text"] == "benchmark":
-                for _ in range(128):
-                    send_event(stream, "task_continued", data={"audio": "5a" * 4096}, is_final=False)
+                for index in range(128):
+                    send_event(stream, "task_continued", data={"audio": "5a" * 4096}, is_final=index == 127)
                 continue
+            if message["text"] in ("oversized", "queue-full"):
+                status = 2204 if message["text"] == "oversized" else 2205
+                send_event(stream, "task_continued", base_resp={"status_code": status, "status_msg": "append rejected"})
+                continue
+            if message["text"] in ("truncate", "stall"):
+                truncating = message["text"] == "truncate"
+                send_event(stream, "task_continued", data={"audio": "0061ff"}, is_final=truncating)
+                if truncating:
+                    assert read_frame(stream)["event"] == "task_finish"
+                else:
+                    assert read_frame(stream) is None
+                return
             if message["text"] == "error":
                 send_event(stream, "task_failed", base_resp={"status_code": 1004, "status_msg": "fixture rejected key"})
                 return
             if duplex:
                 send_event(stream, "sentence_start")
-            send_event(stream, "task_continued", data={"audio": "0061ff"}, is_final=duplex,
+            send_event(stream, "task_continued", data={"audio": "0061ff"}, is_final=True,
                        extra_info={"usage_characters": 6, "audio_length": 125})
             if duplex:
                 send_event(stream, "sentence_end")

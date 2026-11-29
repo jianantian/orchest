@@ -135,3 +135,83 @@ test("TTS fixture performance", {
     child.kill();
   }
 });
+
+test("TTS transport and provider recovery", { timeout: 20000 }, async () => {
+  const local = path.join(__dirname, "sdk-tts-server.py");
+  const fixture = existsSync(local) ? local : path.join(__dirname, "../../crates/orchest/tests/fixtures/sdk-tts-server.py");
+  const child = spawn(process.env.PYTHON || "python3", [fixture], { stdio: ["ignore", "pipe", "inherit"] });
+  const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const waitClosed = async () => {
+    const deadline = AbortSignal.timeout(3000);
+    let onAbort;
+    try {
+      const result = await Promise.race([
+        lines.next(),
+        new Promise((_, reject) => {
+          onAbort = () => reject(new Error("fixture socket did not close"));
+          deadline.addEventListener("abort", onAbort, { once: true });
+        }),
+      ]);
+      assert.equal(result.value, "closed");
+    } finally {
+      deadline.removeEventListener("abort", onAbort);
+    }
+  };
+  try {
+    const { endpoint, ca } = JSON.parse((await lines.next()).value);
+    const options = {
+      provider: "minimax", voice: "fixture", format: "mp3", apiKey: "fixture-key",
+      apiUrl: endpoint + "/one-shot", providerOptions: { ca_cert_pem: ca },
+    };
+    const truncated = await streamSynthesize("truncate", options);
+    const received = [];
+    await assert.rejects(async () => {
+      for await (const event of truncated) received.push(event.kind);
+    }, error => error instanceof ProviderError && error.code === "provider_stream_error");
+    assert.deepEqual(received, ["audio"]);
+    assert.equal((await truncated.usage()).outcome, "failed");
+    await waitClosed();
+
+    const stalled = await streamSynthesize("stall", options);
+    const iterator = stalled[Symbol.asyncIterator]();
+    assert.equal((await iterator.next()).value.kind, "audio");
+    await stalled.abort();
+    await waitClosed();
+    await iterator.return();
+
+    const volc = { ...options, provider: "volcengine", apiUrl: endpoint + "/volcengine" };
+    const volcEvents = [];
+    for await (const event of await streamSynthesize("MP3", volc)) volcEvents.push(event);
+    assert.equal(volcEvents[0].format, "mp3");
+    assert.deepEqual(Buffer.from(volcEvents[0].audio), Buffer.from("ID3fixture"));
+    assert.equal(volcEvents[1].kind, "done");
+    await waitClosed();
+    const result = await synthesize("MP3", {
+      ...volc, format: "pcm16_le", options: { audio_params: { format: "mp3" } },
+    });
+    assert.equal(result.format, "mp3");
+    assert.deepEqual(Buffer.from(result.audio), Buffer.from("ID3fixture"));
+    await waitClosed();
+
+    await assert.rejects(
+      streamSynthesize("Hi", { ...volc, format: "aac", apiUrl: "invalid" }),
+      error => error instanceof ProviderError && error.code === "unsupported_audio_format",
+    );
+
+    const duplex = await startTtsDuplex({ ...options, apiUrl: endpoint + "/duplex" });
+    await duplex.append("oversized");
+    await duplex.append("queue-full");
+    await duplex.append("Recovered.");
+    await duplex.close();
+    const events = [];
+    for await (const event of duplex) events.push(event);
+    assert.deepEqual(events.map(event => event.kind), ["error", "error", "audio", "context_ended", "session_closed"]);
+    assert.deepEqual(events.slice(0, 2).map(event => [event.code, event.status, event.fatal]), [
+      ["invalid_request", null, false],
+      ["provider_http_error", 429, false],
+    ]);
+    await waitClosed();
+  } finally {
+    child.kill();
+  }
+});

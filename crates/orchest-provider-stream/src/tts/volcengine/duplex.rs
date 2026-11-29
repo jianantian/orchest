@@ -167,17 +167,8 @@ impl VolcengineTts {
             options: request.options,
         };
         let voice = require_explicit_voice(&request)?;
-        let mut setup = build_synthesis_payload(&request, voice);
+        let (mut setup, format) = build_synthesis_payload(&request, voice, true)?;
         setup["req_params"]["speaker"] = json!(voice);
-        let audio = setup["req_params"]["audio_params"]
-            .as_object_mut()
-            .ok_or_else(|| {
-                ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "Volcengine audio_params must be an object",
-                )
-            })?;
-        audio.insert("format".into(), json!(audio_format_name(&format)));
 
         let socket = self
             .connector

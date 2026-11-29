@@ -66,6 +66,9 @@ impl Wire for MinimaxWire {
             duplex::stream_error(format!("invalid MiniMax duplex event: {error}"))
         })?;
         if let Some(error) = map_base_resp(&inbound.base_resp) {
+            if matches!(inbound.base_resp.status_code, 2204 | 2205) {
+                return Ok(Signal::Rejected(Box::new(error)).into());
+            }
             return Err(error);
         }
         let signal = match inbound.event.as_str() {

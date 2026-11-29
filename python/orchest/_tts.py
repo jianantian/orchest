@@ -87,6 +87,7 @@ class TtsErrorEvent(TypedDict):
     kind: Literal["error"]
     code: str
     message: str
+    status: int | None
     fatal: Literal[False]
 
 

@@ -16,7 +16,7 @@ use bytes::Bytes;
 use orchest_protocol::VoiceSource;
 use orchest_protocol::{
     AudioFormat, Capability, CapabilityDescriptor, ErrorCode, EventStream, Modality, ProtocolError,
-    StreamEvent, SynthesizeRequest, SynthesizeResult, TokenUsage, Tts,
+    StreamEvent, SynthesizeRequest, SynthesizeResult, Tts,
 };
 use orchest_provider_core::catalog::TtsCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
@@ -225,13 +225,13 @@ fn parse_error(data: &[u8]) -> Result<VolcengineFrame, ProtocolError> {
 // ---------------------------------------------------------------------------
 
 /// Project a decoded TTS frame onto a unified [`StreamEvent`]: synthesized audio
-/// (`pcm_s16le` @ 24 kHz) becomes `AudioDelta`; an error frame a fatal `Error`;
+/// uses the format sent on the wire. An error frame becomes a fatal `Error`;
 /// session/lifecycle `Meta` frames carry no content event.
-pub fn map_frame(frame: VolcengineFrame) -> Option<StreamEvent> {
+pub fn map_frame(frame: VolcengineFrame, format: AudioFormat) -> Option<StreamEvent> {
     match frame {
         VolcengineFrame::Audio { data, .. } => Some(StreamEvent::AudioDelta {
             data: Bytes::from(data),
-            format: AudioFormat::Pcm16Le,
+            format,
             sequence: 0,
             tts: None,
         }),
@@ -259,72 +259,60 @@ pub fn map_frame(frame: VolcengineFrame) -> Option<StreamEvent> {
 pub async fn run_tts_synthesis<T: ByteDuplex>(
     mut transport: T,
     request_frame: Vec<u8>,
+    format: AudioFormat,
     events: mpsc::Sender<StreamEvent>,
     mut meter: VoiceMeter,
 ) {
-    if transport
-        .send(WsFrame::Binary(request_frame))
-        .await
-        .is_err()
-    {
-        return;
-    }
-    meter.text_sent();
-    while let Some(frame) = transport.recv().await {
-        let Some(bytes) = frame.as_binary() else {
-            continue; // openspeech TTS server frames are binary
-        };
-        match parse_frame(bytes) {
-            Ok(frame) => {
-                // A SESSION_FAILED / CONNECTION_FAILED lifecycle frame is a fatal
-                // terminal the wire delivers as a `Meta` event (not an
-                // `MSG_ERROR_RESPONSE`). Surface it and stop, rather than dropping
-                // it (map_frame yields None for Meta) and reporting the truncated
-                // stream as a *successful* synthesis.
-                if let VolcengineFrame::Meta { event, payload, .. } = &frame {
-                    meter.billed_characters(
-                        payload.pointer("/usage/text_words").and_then(Value::as_u64),
-                    );
-                    if *event == EVENT_SESSION_FAILED || *event == EVENT_CONNECTION_FAILED {
+    super::drive(&events, async {
+        transport.send(WsFrame::Binary(request_frame)).await?;
+        meter.text_sent();
+
+        let mut sequence = 0;
+        loop {
+            let raw = super::receive_frame(&mut transport).await?;
+            let Some(bytes) = raw.as_binary() else {
+                continue;
+            };
+            let frame = parse_frame(bytes)?;
+            if let VolcengineFrame::Meta { event, payload, .. } = &frame {
+                meter.billed_characters(
+                    payload.pointer("/usage/text_words").and_then(Value::as_u64),
+                );
+                match *event {
+                    EVENT_SESSION_FAILED | EVENT_CONNECTION_FAILED => {
                         let message = payload
                             .get("message")
                             .and_then(Value::as_str)
-                            .unwrap_or("Volcengine TTS session failed")
-                            .to_string();
-                        let _ = events
-                            .send(StreamEvent::Error {
-                                error: ProtocolError::new(ErrorCode::ProviderTaskFailed, message),
-                                fatal: true,
-                            })
-                            .await;
-                        break;
+                            .unwrap_or("Volcengine TTS session failed");
+                        return Err(ProtocolError::new(ErrorCode::ProviderTaskFailed, message));
                     }
-                }
-                let finished = matches!(
-                    &frame,
-                    VolcengineFrame::Meta { event, .. } if *event == EVENT_SESSION_FINISHED
-                );
-                if let Some(event) = map_frame(frame) {
-                    if events.send(event).await.is_err() {
-                        return;
+                    EVENT_SESSION_FINISHED => {
+                        meter.complete();
+                        return super::done(&events).await;
                     }
-                }
-                if finished {
-                    meter.complete();
-                    let _ = events
-                        .send(StreamEvent::Done {
-                            usage: TokenUsage::default(),
-                        })
-                        .await;
-                    break;
+                    _ => continue,
                 }
             }
-            Err(error) => {
-                let _ = events.send(StreamEvent::Error { error, fatal: true }).await;
-                break;
+            match map_frame(frame, format) {
+                Some(StreamEvent::Error { error, .. }) => return Err(error),
+                Some(StreamEvent::AudioDelta { data, .. }) => {
+                    super::publish(
+                        &events,
+                        StreamEvent::AudioDelta {
+                            data,
+                            format,
+                            sequence,
+                            tts: None,
+                        },
+                    )
+                    .await?;
+                    sequence += 1;
+                }
+                _ => {}
             }
         }
-    }
+    })
+    .await;
 }
 
 // ---------------------------------------------------------------------------
@@ -340,30 +328,73 @@ pub fn build_send_frame(payload: &[u8]) -> Vec<u8> {
     out
 }
 
-fn audio_format_name(format: &AudioFormat) -> &'static str {
+fn audio_format_name(format: AudioFormat) -> Option<&'static str> {
     match format {
-        AudioFormat::Mp3 => "mp3",
-        AudioFormat::OggOpus | AudioFormat::Ogg => "ogg_opus",
-        AudioFormat::Wav | AudioFormat::WavPcm16Le => "wav",
-        _ => "pcm",
+        AudioFormat::Mp3 => Some("mp3"),
+        AudioFormat::OggOpus | AudioFormat::Ogg => Some("ogg_opus"),
+        AudioFormat::Wav | AudioFormat::WavPcm16Le => Some("wav"),
+        AudioFormat::Pcm | AudioFormat::Pcm16Le => Some("pcm"),
+        _ => None,
     }
 }
 
-fn build_synthesis_payload(request: &SynthesizeRequest, voice: &str) -> Value {
+#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
+fn build_synthesis_payload(
+    request: &SynthesizeRequest,
+    voice: &str,
+    duplex: bool,
+) -> Result<(Value, AudioFormat), ProtocolError> {
+    let requested = audio_format_name(request.format).ok_or_else(unsupported_format)?;
     let mut req_params = serde_json::json!({
         "text": request.text,
         "speaker": voice,
-        "audio_params": {
-            "format": audio_format_name(&request.format),
-            "sample_rate": 24000,
-        },
+        "audio_params": { "sample_rate": 24000 },
     });
     if let Some(extra) = request.options.as_object() {
         for (key, value) in extra {
             req_params[key] = value.clone();
         }
     }
-    serde_json::json!({ "user": {"uid": "orchest-sdk"}, "req_params": req_params })
+    let audio = req_params["audio_params"].as_object_mut().ok_or_else(|| {
+        ProtocolError::new(
+            ErrorCode::InvalidRequest,
+            "Volcengine audio_params must be an object",
+        )
+    })?;
+    let effective = if duplex {
+        // The dedicated duplex request's format is authoritative.
+        audio.insert("format".into(), Value::from(requested));
+        requested
+    } else {
+        audio
+            .entry("format")
+            .or_insert_with(|| Value::from(requested))
+            .as_str()
+            .ok_or_else(unsupported_format)?
+    };
+    let format = match effective {
+        "mp3" => AudioFormat::Mp3,
+        "ogg_opus" => AudioFormat::OggOpus,
+        "wav" if !duplex => AudioFormat::WavPcm16Le,
+        "pcm" => AudioFormat::Pcm16Le,
+        _ => return Err(unsupported_format()),
+    };
+    let format = if effective == requested {
+        request.format
+    } else {
+        format
+    };
+    Ok((
+        serde_json::json!({"user": {"uid": "orchest-sdk"}, "req_params": req_params}),
+        format,
+    ))
+}
+
+fn unsupported_format() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::UnsupportedAudioFormat,
+        "unsupported Volcengine TTS audio format",
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -440,10 +471,10 @@ impl VolcengineTts {
     async fn open_stream(
         &self,
         mut request: SynthesizeRequest,
-    ) -> Result<EventStream, ProtocolError> {
+    ) -> Result<(EventStream, AudioFormat), ProtocolError> {
         CATALOG_EXT.validate_options(&mut request.options)?;
         let voice = require_explicit_voice(&request)?;
-        let synthesis = build_synthesis_payload(&request, voice);
+        let (synthesis, format) = build_synthesis_payload(&request, voice, false)?;
         let payload = serde_json::to_vec(&synthesis).map_err(|e| {
             ProtocolError::new(ErrorCode::InvalidRequest, format!("serialize: {e}"))
         })?;
@@ -468,10 +499,11 @@ impl VolcengineTts {
         tokio::spawn(run_tts_synthesis(
             WsDuplex::new(ws_stream),
             request_frame,
+            format,
             events_tx,
             meter,
         ));
-        Ok(events)
+        Ok((events, format))
     }
 }
 
@@ -561,8 +593,7 @@ impl Tts for VolcengineTts {
         &self,
         request: SynthesizeRequest,
     ) -> Result<SynthesizeResult, ProtocolError> {
-        let format = request.format;
-        let stream = self.open_stream(request).await?;
+        let (stream, format) = self.open_stream(request).await?;
         super::collect_synthesis(stream, format, self.provider_name(), self.model_name()).await
     }
 
@@ -570,7 +601,7 @@ impl Tts for VolcengineTts {
         &self,
         request: SynthesizeRequest,
     ) -> Result<EventStream, ProtocolError> {
-        self.open_stream(request).await
+        self.open_stream(request).await.map(|(stream, _)| stream)
     }
 
     async fn start_duplex_stream(
@@ -678,7 +709,7 @@ mod tests {
             }
             _ => panic!("expected Audio"),
         }
-        let mapped = map_frame(parse_frame(&frame).unwrap());
+        let mapped = map_frame(parse_frame(&frame).unwrap(), AudioFormat::Pcm16Le);
         assert!(matches!(
             mapped,
             Some(StreamEvent::AudioDelta {
@@ -696,7 +727,7 @@ mod tests {
         let msg = b"quota exceeded";
         frame.extend_from_slice(&(msg.len() as u32).to_be_bytes());
         frame.extend_from_slice(msg);
-        match map_frame(parse_frame(&frame).unwrap()) {
+        match map_frame(parse_frame(&frame).unwrap(), AudioFormat::Pcm16Le) {
             Some(StreamEvent::Error { fatal: true, error }) => {
                 assert!(error.message.contains("quota exceeded"));
             }
@@ -707,7 +738,7 @@ mod tests {
     #[test]
     fn meta_frame_maps_to_no_event() {
         let frame = server_meta_frame(EVENT_SESSION_FINISHED, "s", &json!({}));
-        assert!(map_frame(parse_frame(&frame).unwrap()).is_none());
+        assert!(map_frame(parse_frame(&frame).unwrap(), AudioFormat::Pcm16Le).is_none());
     }
 
     struct ChannelDuplex {
@@ -738,6 +769,7 @@ mod tests {
         let handle = tokio::spawn(run_tts_synthesis(
             transport,
             vec![0u8; 8],
+            AudioFormat::Mp3,
             events_tx,
             VoiceMeter::default(),
         ));
@@ -746,7 +778,7 @@ mod tests {
         assert!(out_rx.recv().await.is_some());
         // Server streams one audio chunk, then signals SESSION_FINISHED.
         in_tx
-            .send(WsFrame::Binary(audio_frame("s", b"pcm")))
+            .send(WsFrame::Binary(audio_frame("s", b"ID3fixture")))
             .await
             .unwrap();
         in_tx
@@ -760,7 +792,7 @@ mod tests {
 
         assert!(matches!(
             events_rx.recv().await.unwrap(),
-            StreamEvent::AudioDelta { .. }
+            StreamEvent::AudioDelta { format: AudioFormat::Mp3, data, .. } if data.as_ref() == b"ID3fixture"
         ));
         assert!(matches!(
             events_rx.recv().await.unwrap(),
@@ -786,6 +818,7 @@ mod tests {
         let handle = tokio::spawn(run_tts_synthesis(
             transport,
             vec![0u8; 8],
+            AudioFormat::Mp3,
             events_tx,
             VoiceMeter::default(),
         ));

@@ -23,7 +23,7 @@ pub(super) enum Boundary {
     Close,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub(super) enum Signal {
     Connected,
     Started,
@@ -32,6 +32,7 @@ pub(super) enum Signal {
     Cancelled,
     Closed,
     Audio(Bytes),
+    Rejected(Box<ProtocolError>),
     Ignored,
 }
 
@@ -110,13 +111,9 @@ pub(super) async fn open(
         context_billed: None,
         total_billed: Some(0),
     };
+    let output = driver.output.clone();
     tokio::spawn(async move {
-        if let Err(error) = driver.run().await {
-            let _ = driver
-                .output
-                .send(StreamEvent::Error { error, fatal: true })
-                .await;
-        }
+        super::drive(&output, driver.run()).await;
     });
     Ok(TtsDuplexHandle { input, events })
 }
@@ -185,7 +182,6 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
     async fn run(&mut self) -> Result<(), ProtocolError> {
         loop {
             tokio::select! {
-                () = self.output.closed() => return Ok(()),
                 input = self.commands.recv() => match input {
                     Some(TtsInput::Append(text)) if !text.is_empty() => self.append(text).await?,
                     Some(TtsInput::Append(_)) => {}
@@ -200,7 +196,7 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
                 reply = receive(&mut self.transport, &mut self.wire) => {
                     let reply = reply?;
                     match reply.signal {
-                        Signal::Audio(_) | Signal::Ignored => self.publish_reply(reply, None).await?,
+                        Signal::Audio(_) | Signal::Ignored | Signal::Rejected(_) => self.publish_reply(reply, None).await?,
                         _ => return Err(stream_error(format!("unexpected TTS event: {:?}", reply.signal))),
                     }
                 }
@@ -263,16 +259,18 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
         operation: Boundary,
     ) -> Result<(), ProtocolError> {
         loop {
-            let reply = tokio::select! {
-                () = self.output.closed() => return Err(stream_error("TTS event consumer closed")),
-                result = timeout(CONTROL_TIMEOUT, receive(&mut self.transport, &mut self.wire)) =>
-                    result.map_err(|_| stream_error("TTS boundary acknowledgement timed out"))??,
-            };
+            let reply = timeout(
+                CONTROL_TIMEOUT,
+                receive(&mut self.transport, &mut self.wire),
+            )
+            .await
+            .map_err(|_| stream_error("TTS boundary acknowledgement timed out"))??;
             if reply.signal == expected {
                 self.update_usage(reply.billed_characters);
                 return Ok(());
             }
             match reply.signal {
+                Signal::Rejected(_) => self.publish_reply(reply, None).await?,
                 Signal::Audio(_) | Signal::Ignored => {
                     if operation != Boundary::Cancel {
                         let flush_id = (operation == Boundary::Flush).then_some(self.context_id);
@@ -309,8 +307,8 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
         flush_id: Option<u64>,
     ) -> Result<(), ProtocolError> {
         self.update_usage(reply.billed_characters);
-        if let Signal::Audio(data) = reply.signal {
-            if self.context_open && self.has_text && !data.is_empty() {
+        match reply.signal {
+            Signal::Audio(data) if self.context_open && self.has_text && !data.is_empty() => {
                 self.sequence = self.sequence.saturating_add(1);
                 self.publish(StreamEvent::AudioDelta {
                     data,
@@ -323,6 +321,14 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
                 })
                 .await?;
             }
+            Signal::Rejected(error) => {
+                self.publish(StreamEvent::Error {
+                    error: *error,
+                    fatal: false,
+                })
+                .await?;
+            }
+            _ => {}
         }
         Ok(())
     }

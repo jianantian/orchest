@@ -18,7 +18,7 @@ use bytes::{Bytes, BytesMut};
 use orchest_protocol::VoiceSource;
 use orchest_protocol::{
     AudioFormat, Capability, CapabilityDescriptor, ErrorCode, EventStream, Modality, ProtocolError,
-    StreamEvent, SynthesizeRequest, SynthesizeResult, TokenUsage, Tts,
+    StreamEvent, SynthesizeRequest, SynthesizeResult, Tts,
 };
 use orchest_provider_core::catalog::TtsCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
@@ -237,11 +237,7 @@ pub fn aggregate_frames<I: IntoIterator<Item = String>>(frames: I) -> Result<Byt
 // Streaming loop + the spine `Tts` impl
 // ---------------------------------------------------------------------------
 
-/// Drive one minimax t2a_v2 synthesis over `transport`: send `task_start` /
-/// `task_continue(text)` / `task_finish` as **text** frames, then stream inbound
-/// **text** frames — each `data.audio` (hex) becomes an `AudioDelta`, a non-zero
-/// `base_resp` a fatal `Error`, and `task_finished` / `is_final` a terminal
-/// `Done`.
+/// Drive one MiniMax synthesis through task startup and connection completion.
 pub async fn run_minimax_synthesis<T: ByteDuplex>(
     mut transport: T,
     start_body: Value,
@@ -249,71 +245,44 @@ pub async fn run_minimax_synthesis<T: ByteDuplex>(
     events: mpsc::Sender<StreamEvent>,
     mut meter: VoiceMeter,
 ) {
-    for (index, body) in [
-        start_body,
-        build_task_continue_body(&request.text),
-        build_task_finish_body(),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        if transport
-            .send(WsFrame::Text(body.to_string()))
-            .await
-            .is_err()
-        {
-            return;
-        }
-        if index == 1 {
-            meter.add_text(&request.text);
-        }
-    }
-    while let Some(frame) = transport.recv().await {
-        let Some(raw) = frame.as_text() else {
-            continue;
-        };
-        let inbound: InboundFrame = match serde_json::from_str(raw) {
-            Ok(frame) => frame,
-            Err(e) => {
-                let _ = events
-                    .send(StreamEvent::Error {
-                        error: ProtocolError::new(
-                            ErrorCode::ProviderStreamError,
-                            format!("minimax frame parse: {e}"),
-                        ),
-                        fatal: true,
-                    })
-                    .await;
-                break;
-            }
-        };
-        if let Some(error) = map_base_resp(&inbound.base_resp) {
-            let _ = events.send(StreamEvent::Error { error, fatal: true }).await;
-            break;
-        }
-        let audio = inbound.data.as_ref().and_then(|d| d.audio.as_deref());
-        match decode_hex_audio(audio) {
-            Ok(bytes) if !bytes.is_empty() => {
-                if events
-                    .send(StreamEvent::AudioDelta {
+    super::drive(&events, async {
+        super::wait_for_start(&mut transport, |frame| {
+            startup_event(frame, "connected_success")
+        })
+        .await?;
+        transport
+            .send(WsFrame::Text(start_body.to_string()))
+            .await?;
+        super::wait_for_start(&mut transport, |frame| startup_event(frame, "task_started")).await?;
+        transport
+            .send(WsFrame::Text(
+                build_task_continue_body(&request.text).to_string(),
+            ))
+            .await?;
+        meter.add_text(&request.text);
+        let mut finishing = false;
+        let mut sequence = 0;
+        loop {
+            let frame = super::receive_frame(&mut transport).await?;
+            let Some(raw) = frame.as_text() else {
+                continue;
+            };
+            let inbound = parse_synthesis_frame(raw)?;
+            let audio = inbound.data.as_ref().and_then(|data| data.audio.as_deref());
+            let bytes = decode_hex_audio(audio)?;
+            if !bytes.is_empty() {
+                super::publish(
+                    &events,
+                    StreamEvent::AudioDelta {
                         data: bytes,
                         format: request.format,
-                        sequence: 0,
+                        sequence,
                         tts: None,
-                    })
-                    .await
-                    .is_err()
-                {
-                    return;
-                }
+                    },
+                )
+                .await?;
+                sequence += 1;
             }
-            Ok(_) => {}
-            Err(error) => {
-                let _ = events.send(StreamEvent::Error { error, fatal: true }).await;
-                break;
-            }
-        }
-        if inbound.event == "task_finished" || inbound.is_final {
             if let Some(extra) = inbound.extra_info.as_ref() {
                 meter.billed_characters(extra.get("usage_characters").and_then(Value::as_u64));
                 meter.reported_audio(extra.get("audio_length").and_then(Value::as_u64).map(
@@ -323,15 +292,49 @@ pub async fn run_minimax_synthesis<T: ByteDuplex>(
                     },
                 ));
             }
-            meter.complete();
-            let _ = events
-                .send(StreamEvent::Done {
-                    usage: TokenUsage::default(),
-                })
-                .await;
-            break;
+            if inbound.event == "task_finished" {
+                meter.complete();
+                return super::done(&events).await;
+            }
+            if inbound.is_final && !finishing {
+                transport
+                    .send(WsFrame::Text(build_task_finish_body().to_string()))
+                    .await?;
+                finishing = true;
+            }
         }
+    })
+    .await;
+}
+
+#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
+fn parse_synthesis_frame(raw: &str) -> Result<InboundFrame, ProtocolError> {
+    let inbound: InboundFrame = serde_json::from_str(raw)
+        .map_err(|error| super::duplex::stream_error(format!("MiniMax frame parse: {error}")))?;
+    if let Some(error) = map_base_resp(&inbound.base_resp) {
+        return Err(error);
     }
+    if inbound.event == "task_failed" {
+        return Err(ProtocolError::new(
+            ErrorCode::ProviderTaskFailed,
+            "MiniMax synthesis task failed",
+        ));
+    }
+    Ok(inbound)
+}
+
+#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
+fn startup_event(frame: WsFrame, expected: &str) -> Result<bool, ProtocolError> {
+    let Some(raw) = frame.as_text() else {
+        return Ok(false);
+    };
+    let event = parse_synthesis_frame(raw)?;
+    if event.event == "task_finished" {
+        return Err(super::duplex::stream_error(
+            "MiniMax task finished before startup",
+        ));
+    }
+    Ok(event.event == expected)
 }
 
 /// Minimax WebSocket TTS configuration (the `t2a_v2` endpoint).
@@ -652,29 +655,46 @@ mod tests {
             meter,
         ));
 
-        // the loop sends task_start / task_continue / task_finish as text frames
-        for expected in ["task_start", "task_continue", "task_finish"] {
-            match out_rx.recv().await.unwrap() {
-                WsFrame::Text(t) => assert!(t.contains(expected), "missing {expected}"),
-                other => panic!("expected text frame, got {other:?}"),
-            }
-        }
-
-        // server streams a hex audio chunk, then task_finished
+        let delay = std::time::Duration::from_millis(20);
+        assert!(tokio::time::timeout(delay, out_rx.recv()).await.is_err());
         in_tx
-            .send(WsFrame::Text(frame(
-                "task_continued",
-                Some("01ab"),
-                0,
-                false,
-            )))
+            .send(WsFrame::Text(frame("connected_success", None, 0, false)))
             .await
             .unwrap();
-        let mut terminal: Value =
-            serde_json::from_str(&frame("task_finished", None, 0, true)).unwrap();
-        terminal["extra_info"] = json!({"usage_characters": 8, "audio_length": 175});
+        assert!(out_rx
+            .recv()
+            .await
+            .unwrap()
+            .as_text()
+            .unwrap()
+            .contains("task_start"));
+        assert!(tokio::time::timeout(delay, out_rx.recv()).await.is_err());
         in_tx
-            .send(WsFrame::Text(terminal.to_string()))
+            .send(WsFrame::Text(frame("task_started", None, 0, false)))
+            .await
+            .unwrap();
+        assert!(out_rx
+            .recv()
+            .await
+            .unwrap()
+            .as_text()
+            .unwrap()
+            .contains("task_continue"));
+        assert!(tokio::time::timeout(delay, out_rx.recv()).await.is_err());
+
+        let mut audio: Value =
+            serde_json::from_str(&frame("task_continued", Some("01ab"), 0, true)).unwrap();
+        audio["extra_info"] = json!({"usage_characters": 8, "audio_length": 175});
+        in_tx.send(WsFrame::Text(audio.to_string())).await.unwrap();
+        assert!(out_rx
+            .recv()
+            .await
+            .unwrap()
+            .as_text()
+            .unwrap()
+            .contains("task_finish"));
+        in_tx
+            .send(WsFrame::Text(frame("task_finished", None, 0, false)))
             .await
             .unwrap();
         assert!(matches!(

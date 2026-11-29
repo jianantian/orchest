@@ -14,7 +14,7 @@ use bytes::Bytes;
 use orchest_protocol::VoiceSource;
 use orchest_protocol::{
     AudioFormat, Capability, CapabilityDescriptor, ErrorCode, EventStream, Modality, ProtocolError,
-    StreamEvent, SynthesizeRequest, SynthesizeResult, TokenUsage, Tts,
+    StreamEvent, SynthesizeRequest, SynthesizeResult, Tts,
 };
 use orchest_provider_core::catalog::TtsCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
@@ -96,6 +96,7 @@ pub fn build_finish_task(task_id: &str) -> Value {
 /// A decoded DashScope TTS lifecycle event.
 #[derive(Debug, PartialEq)]
 pub enum AliyunTtsEvent {
+    Started,
     Finished,
     Failed(String),
     Other,
@@ -120,6 +121,7 @@ fn parse_server_event_with_usage(
     let header = value.get("header");
     let event = header.and_then(|h| h.get("event")).and_then(Value::as_str);
     let event = match event {
+        Some("task-started") => AliyunTtsEvent::Started,
         Some("task-finished") => AliyunTtsEvent::Finished,
         Some("task-failed") => AliyunTtsEvent::Failed(
             header
@@ -138,10 +140,8 @@ fn parse_server_event_with_usage(
     ))
 }
 
-/// Drive one DashScope synthesis: send `run-task` / `continue-task(text)` /
-/// `finish-task` as **text** frames, then stream inbound frames — **binary** →
-/// `AudioDelta`, `task-finished` → `Done`, `task-failed` → fatal `Error`.
-#[allow(clippy::too_many_arguments)] // justified: the three pre-built command frames + transport/format/events mirror the wire session 1:1
+/// Drive a DashScope task through startup, audio delivery and completion.
+#[allow(clippy::too_many_arguments)] // justified: prebuilt commands and driver channels have distinct ownership
 pub async fn run_aliyun_synthesis<T: ByteDuplex>(
     mut transport: T,
     run_task: Value,
@@ -151,68 +151,67 @@ pub async fn run_aliyun_synthesis<T: ByteDuplex>(
     events: mpsc::Sender<StreamEvent>,
     mut meter: VoiceMeter,
 ) {
-    for (index, command) in [run_task, continue_task, finish_task]
-        .into_iter()
-        .enumerate()
-    {
-        if transport
-            .send(WsFrame::Text(command.to_string()))
-            .await
-            .is_err()
-        {
-            return;
-        }
-        if index == 1 {
-            meter.text_sent();
-        }
-    }
-    let mut sequence = 0u64;
-    while let Some(frame) = transport.recv().await {
-        match frame {
-            WsFrame::Binary(data) if !data.is_empty() => {
-                if events
-                    .send(StreamEvent::AudioDelta {
-                        data: Bytes::from(data),
-                        format,
-                        sequence,
-                        tts: None,
-                    })
-                    .await
-                    .is_err()
-                {
-                    return;
+    super::drive(&events, async {
+        transport.send(WsFrame::Text(run_task.to_string())).await?;
+        super::wait_for_start(&mut transport, |frame| {
+            let Some(text) = frame.as_text() else {
+                return Ok(false);
+            };
+            match parse_server_event(text)? {
+                AliyunTtsEvent::Started => Ok(true),
+                AliyunTtsEvent::Failed(message) => {
+                    Err(ProtocolError::new(ErrorCode::ProviderTaskFailed, message))
                 }
-                sequence += 1;
+                AliyunTtsEvent::Finished => Err(super::duplex::stream_error(
+                    "Aliyun task finished before startup",
+                )),
+                AliyunTtsEvent::Other => Ok(false),
             }
-            WsFrame::Binary(_) => {}
-            WsFrame::Text(text) => match parse_server_event_with_usage(&text) {
-                Ok((AliyunTtsEvent::Finished, characters)) => {
+        })
+        .await?;
+        transport
+            .send(WsFrame::Text(continue_task.to_string()))
+            .await?;
+        meter.text_sent();
+        transport
+            .send(WsFrame::Text(finish_task.to_string()))
+            .await?;
+
+        let mut sequence = 0;
+        loop {
+            match super::receive_frame(&mut transport).await? {
+                WsFrame::Binary(data) if !data.is_empty() => {
+                    super::publish(
+                        &events,
+                        StreamEvent::AudioDelta {
+                            data: Bytes::from(data),
+                            format,
+                            sequence,
+                            tts: None,
+                        },
+                    )
+                    .await?;
+                    sequence += 1;
+                }
+                WsFrame::Binary(_) => {}
+                WsFrame::Text(text) => {
+                    let (event, characters) = parse_server_event_with_usage(&text)?;
                     meter.billed_characters(characters);
-                    meter.complete();
-                    let _ = events
-                        .send(StreamEvent::Done {
-                            usage: TokenUsage::default(),
-                        })
-                        .await;
-                    break;
+                    match event {
+                        AliyunTtsEvent::Finished => {
+                            meter.complete();
+                            return super::done(&events).await;
+                        }
+                        AliyunTtsEvent::Failed(message) => {
+                            return Err(ProtocolError::new(ErrorCode::ProviderTaskFailed, message))
+                        }
+                        AliyunTtsEvent::Other | AliyunTtsEvent::Started => {}
+                    }
                 }
-                Ok((AliyunTtsEvent::Failed(message), _)) => {
-                    let _ = events
-                        .send(StreamEvent::Error {
-                            error: ProtocolError::new(ErrorCode::ProviderTaskFailed, message),
-                            fatal: true,
-                        })
-                        .await;
-                    break;
-                }
-                Ok((AliyunTtsEvent::Other, characters)) => meter.billed_characters(characters),
-                Err(error) => {
-                    let _ = events.send(StreamEvent::Error { error, fatal: true }).await;
-                    break;
-                }
-            },
+            }
         }
-    }
+    })
+    .await;
 }
 
 /// Aliyun WebSocket TTS configuration.
@@ -447,7 +446,7 @@ mod tests {
         }
         assert_eq!(
             parse_server_event(&json!({"header": {"event": "task-started"}}).to_string()).unwrap(),
-            AliyunTtsEvent::Other
+            AliyunTtsEvent::Started
         );
     }
 
@@ -488,12 +487,32 @@ mod tests {
             VoiceMeter::default(),
         ));
 
-        // the loop sends run-task / continue-task / finish-task as text frames
-        for expected in ["run-task", "continue-task", "finish-task"] {
-            match out_rx.recv().await.unwrap() {
-                WsFrame::Text(t) => assert!(t.contains(expected), "missing {expected}"),
-                other => panic!("expected text frame, got {other:?}"),
-            }
+        assert!(out_rx
+            .recv()
+            .await
+            .unwrap()
+            .as_text()
+            .unwrap()
+            .contains("run-task"));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(20), out_rx.recv())
+                .await
+                .is_err()
+        );
+        in_tx
+            .send(WsFrame::Text(
+                json!({"header": {"event": "task-started", "task_id": "t"}}).to_string(),
+            ))
+            .await
+            .unwrap();
+        for expected in ["continue-task", "finish-task"] {
+            assert!(out_rx
+                .recv()
+                .await
+                .unwrap()
+                .as_text()
+                .unwrap()
+                .contains(expected));
         }
 
         // server streams a binary audio frame, then task-finished
