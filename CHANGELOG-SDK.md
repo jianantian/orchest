@@ -13,6 +13,12 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Synthesize speech once, stream a complete text, or append text in a duplex
+  TTS session. Python returns `bytes` and Node returns `Uint8Array`. Both SDKs
+  expose audio context boundaries and voice usage settlement.
+
 - Opt in to local Session evidence per run and page through model-attempt
   metadata from Python and Node.
 
@@ -30,6 +36,11 @@ from.
 - Forwarded child events on async runs use the same discriminated shape as
   root events. Session recovery gives reissued approvals fresh IDs and rejects
   late responses to interrupted requests.
+
+### Fixed
+
+- Report interrupted TTS streams as errors and release idle connections on abort.
+  Preserve Volcengine audio encoding and expose recoverable MiniMax duplex errors.
 
 ## [0.2.0]
 
