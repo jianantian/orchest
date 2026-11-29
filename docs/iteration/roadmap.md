@@ -65,6 +65,7 @@
 | Orchest 0.2.0 | 发布 | Python `orchest-py` 与 Node `orchest-sdk` 于 2026-11-26 发布。八个 Rust crate 于 2026-11-28 按同一 SDK 源码补发 `0.2.0`，沿用原包名。[Rust](https://github.com/jianantian/orchest/releases/tag/v0.2.0) · [Python / Node](https://github.com/jianantian/orchest/releases/tag/sdk-v0.2.0) · [归档 PRD](../archive/iteration/sdk_v0_2/prd.md) · [#330](https://github.com/jianantian/orchest/issues/330) |
 | SDK 运行控制 | 功能 | 2026-11-28 合入主线。Python 和 Node 支持异步运行、按运行取消和按 ID 回复、SQLite Session v2 单写者与恢复。Node 补齐 Agent-as-Tool 和内建写文件工具。Rust CI 与三平台 SDK 安装验收通过。 [PR #368](https://github.com/jianantian/orchest/pull/368) · [归档 PRD](../archive/iteration/runtime-controls/prd.md) |
 | SDK Session 证据 | 功能 | 2026-11-28 合入主线。Python 和 Node 支持按运行启用本地证据采集，并按会话分页查询模型尝试元数据。Rust CI 与三平台 SDK 安装验收通过。[PR #370](https://github.com/jianantian/orchest/pull/370) · [归档 PRD](../archive/iteration/sdk-session-evidence/prd.md) |
+| 语音能力 | 功能 | ASR / TTS 能力目录与用量计量、三个方言的 Rust TTS 双工，以及 Python / Node 合成接口。Rust CI 与三平台 SDK 安装验收通过。厂商实测覆盖见归档。[PR #375](https://github.com/jianantian/orchest/pull/375) · [归档 PRD](../archive/iteration/voice-capabilities/prd.md) |
 
 ## 迭代编号约定
 
@@ -75,10 +76,6 @@
 ## 规划中
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
-
-| 内部迭代 | 依赖 |
-| --- | --- |
-| [语音能力](./voice-capabilities/prd.md) | 沿用语音 V1 契约 |
 
 Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
 
@@ -106,7 +103,7 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 
 ### 语音迭代线（卫星，规划）
 
-按 [ADR-0006](../adr/0006-voice-session-model.md) 的六个概念（Session / Stable / Draft / Turn / Finalize / Extras）统一语音接口，各厂商协议与聚合服务映射进来。五步：V1 契约补齐（`SessionInput::Finalize`、Turn 补齐、契约测试、SDK ASR 流式接口重设计）→ V2 能力目录与音频计量 → V3 聚合与网关 provider → V4 TTS 双工 → V5 全双工生命周期与第二个 provider。V1 已随 v1.2 和 SDK 0.2 交付。下一轮计划推进 V2 和 V4，V5 随 Multivac M2 同期推进，V3 尚未排期。范围与验收见 [`voice/plan.md`](./voice/plan.md)。
+按 [ADR-0006](../adr/0006-voice-session-model.md) 的六个概念（Session / Stable / Draft / Turn / Finalize / Extras）统一语音接口，各厂商协议与聚合服务映射进来。五步：V1 契约补齐（`SessionInput::Finalize`、Turn 补齐、契约测试、SDK ASR 流式接口重设计）→ V2 能力目录与音频计量 → V3 聚合与网关 provider → V4 TTS 双工 → V5 全双工生命周期与第二个 provider。V1 已随 v1.2 和 SDK 0.2 交付。V2 和 V4 已完成迭代验收，V5 随 Multivac M2 同期推进，V3 尚未排期。范围与验收见 [`voice/plan.md`](./voice/plan.md)。
 
 **不在范围内**：中转站功能（鉴权、预算、请求日志）；端侧 VAD；附和词过滤与管线编排。
 

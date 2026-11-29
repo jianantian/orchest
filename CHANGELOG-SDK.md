@@ -37,6 +37,11 @@ from.
   root events. Session recovery gives reissued approvals fresh IDs and rejects
   late responses to interrupted requests.
 
+### Fixed
+
+- Report interrupted TTS streams as errors and release idle connections on abort.
+  Preserve Volcengine audio encoding and expose recoverable MiniMax duplex errors.
+
 ## [0.2.0]
 
 Built from Orchest Rust crates version `2.0.0`.

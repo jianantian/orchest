@@ -27,4 +27,4 @@
 
 共同 transport fixture 覆盖首段音频先于关闭输入、Flush 发出与确认的顺序、同连接续接、取消后过滤旧音频、重复关闭、握手失败和意外断连。
 
-[Aliyun 客户端事件](https://www.alibabacloud.com/help/en/model-studio/cosyvoice-client-events) · [Aliyun 服务端事件](https://www.alibabacloud.com/help/en/model-studio/cosyvoice-server-events) · [Volcengine 双向流式协议](../../../../external/volceengine/tts_bidirection.md) · [MiniMax 双工协议](https://platform.minimax.io/docs/api-reference/speech-t2a-websocket-bidi)
+[Aliyun 客户端事件](https://www.alibabacloud.com/help/en/model-studio/cosyvoice-client-events) · [Aliyun 服务端事件](https://www.alibabacloud.com/help/en/model-studio/cosyvoice-server-events) · [Volcengine 双向流式协议](../../../../../external/volceengine/tts_bidirection.md) · [MiniMax 双工协议](https://platform.minimax.io/docs/api-reference/speech-t2a-websocket-bidi)

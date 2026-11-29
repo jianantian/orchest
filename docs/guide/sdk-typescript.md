@@ -341,7 +341,7 @@ throwing from a `for await` loop releases the stream. Fatal errors reject with
 | MiniMax | Yes | Yes | Yes |
 
 The table reflects the protocol and offline contract tests. See the
-[Rust acceptance matrix](../iteration/voice-capabilities/issues/003-tts-duplex/plan.md)
+[Rust acceptance matrix](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md)
 for live coverage and alignment limitations.
 
 Read `usage` on the result or call `await stream.usage()` after draining.

@@ -41,6 +41,10 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Wait for TTS startup confirmation, report interrupted synthesis as a failure,
+  and release idle connections on cancellation. Volcengine reports the actual
+  audio encoding, and MiniMax duplex sessions stay open after recoverable errors.
+
 - Give newly opened approval requests fresh opaque IDs after run restart or
   session resume, so a response from an interrupted attempt cannot match the
   new request.

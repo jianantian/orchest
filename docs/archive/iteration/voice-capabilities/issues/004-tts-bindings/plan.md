@@ -18,7 +18,7 @@
 
 macOS arm64 使用 Rust 1.99.1、CPython 3.14.8 和 Node 22.22.2。发布模式构建的 wheel 和 npm
 主包、平台包安装到仓库外的临时环境后通过全量 SDK 测试（Python 37 项、Node 26 项，含测量用例）。
-Linux x86_64 和 arm64 通过 SDK packages 工作流独立构建并验收。
+Linux x86_64、Linux arm64 与 macOS arm64 的安装回归均通过。其中 Linux x86_64 分别验证 Python 3.11 / Node 18 和 Python 3.14 / Node 22，另两个平台验证 Python 3.14 / Node 22。[SDK packages 工作流](https://github.com/jianantian/orchest/actions/runs/46213665034)
 
 三个运行时使用同一个本地 WSS fixture。每次从打开流开始计时，接收 128 个 4096 字节的音频分片，共
 512 KiB。正常读取和首块后暂停 100 ms 各测三次。吞吐为整个调用耗时内交付的音频量，包含本地 TLS

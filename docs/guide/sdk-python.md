@@ -317,7 +317,7 @@ failures raise `ModelError` with the provider error code.
 | MiniMax | Yes | Yes | Yes |
 
 The table reflects the protocol and offline contract tests. The live status
-and alignment limitations are recorded in the [Rust acceptance matrix](../iteration/voice-capabilities/issues/003-tts-duplex/plan.md).
+and alignment limitations are recorded in the [Rust acceptance matrix](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md).
 
 Read `usage` on the result or call `await stream.usage()` after draining.
 Provider-reported amounts take precedence. Locally counted characters are
