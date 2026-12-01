@@ -61,31 +61,51 @@
 | hotfix 2026-07-27 | 重构 | v0.15 评审跟进：`new_trace_id` 混入进程级单调序列（macOS µs 时钟下同调用点 id 碰撞，flake + 生产关联断裂）；`RuntimeEvent::RunFailed` 新增结构化 `RunFailureKind`（BudgetExceeded/MaxStepsReached/Other，serde 向后兼容，agent-as-tool 分类器删除字符串匹配，Py/Node wire 声明同步）；`ToolError.external_usage` + actor 串/并行工具 Err 路径折算失败子代理 budget 回父 BudgetGuard（修复 v0.15 #236 引入的核算回退）；[#240](https://github.com/jianantian/orchest/issues/240)–[#242](https://github.com/jianantian/orchest/issues/242) 关闭（[#266](https://github.com/jianantian/orchest/pull/266)） |
 | v1.0 | 功能 | 首次公开发布：8 个 crate 以 `1.0.0` 统一版本发布到 crates.io（`orchest` / `orchest-protocol` / `orchest-provider` / `orchest-storage` 受 SemVer 约束，`orchest-provider-core/http/stream/visual` 为 `=` 锁定的内部档）；[ADR-0003](../adr/0003-release-policy.md) 发布策略（MIT OR Apache-2.0、MSRV 1.87、`vX.Y.Z` tag）；publish 元数据 + license、CHANGELOG、tag 触发的 release workflow、[公开 API 冻结审查](../review/v1_0_public_api.md)（全部公开 enum `#[non_exhaustive]`、冻结 struct 清单）；`1.0.0-rc.1` 经 crates.io 冒烟验证后发布 `1.0.0`，仓库转公开；[#306](https://github.com/jianantian/orchest/issues/306)–[#311](https://github.com/jianantian/orchest/issues/311)（[#312](https://github.com/jianantian/orchest/pull/312)、[#314](https://github.com/jianantian/orchest/pull/314)–[#316](https://github.com/jianantian/orchest/pull/316)；[release v1.0.0](https://github.com/jianantian/orchest/releases/tag/v1.0.0)） |
 | hotfix 2026-10-01 | 功能 | DeepSeek 模型清单与 `deepseek-flash` 图像输入：catalog 在线模型为 `deepseek/deepseek-flash`（V4.1 Flash，`[Text, Image]`）与 `deepseek/deepseek-v4-pro`（1M 上下文 / 384K 输出、高峰 CNY 价），1.0.0 的 `deepseek/deepseek-v4-flash` 行保留为 `ModelStatus::Deprecated`（身份选择仍可解析、默认发现隐藏）；思考强度映射为官方 `low`/`high`/`max`；`deepseek-flash` 的 user `Image` 编码为 Chat `image_url` part，`deepseek-v4-pro` + 图像在 `Strict` 下发请求前报 `unsupported_image_input`；无破坏性变更，随 [1.1.0](https://github.com/jianantian/orchest/releases/tag/v1.1.0) 发布（2026-10-01）；[#318](https://github.com/jianantian/orchest/issues/318)–[#319](https://github.com/jianantian/orchest/issues/319) 关闭（[#320](https://github.com/jianantian/orchest/pull/320)） |
+| Session 证据 | 功能 | 2026-11-25 合入主线。Rust 可选 `session-evidence` feature 记录模型尝试、受控 adapter 输入重建、会话入账与压缩来源。Session v2 恢复契约沿用现有语义。Rust 可选功能已随 [0.2.0](https://github.com/jianantian/orchest/releases/tag/v0.2.0) 发布。[PR #362](https://github.com/jianantian/orchest/pull/362) · [PRD](../archive/iteration/session_evidence/prd.md) |
+| Orchest 0.2.0 | 发布 | Python `orchest-py` 与 Node `orchest-sdk` 于 2026-11-26 发布。八个 Rust crate 于 2026-11-28 按同一 SDK 源码补发 `0.2.0`，沿用原包名。[Rust](https://github.com/jianantian/orchest/releases/tag/v0.2.0) · [Python / Node](https://github.com/jianantian/orchest/releases/tag/sdk-v0.2.0) · [归档 PRD](../archive/iteration/sdk_v0_2/prd.md) · [#330](https://github.com/jianantian/orchest/issues/330) |
+| SDK 运行控制 | 功能 | 2026-11-28 合入主线。Python 和 Node 支持异步运行、按运行取消和按 ID 回复、SQLite Session v2 单写者与恢复。Node 补齐 Agent-as-Tool 和内建写文件工具。Rust CI 与三平台 SDK 安装验收通过。 [PR #368](https://github.com/jianantian/orchest/pull/368) · [归档 PRD](../archive/iteration/runtime-controls/prd.md) |
+| SDK Session 证据 | 功能 | 2026-11-28 合入主线。Python 和 Node 支持按运行启用本地证据采集，并按会话分页查询模型尝试元数据。Rust CI 与三平台 SDK 安装验收通过。[PR #370](https://github.com/jianantian/orchest/pull/370) · [归档 PRD](../archive/iteration/sdk-session-evidence/prd.md) |
+| 语音能力 | 功能 | ASR / TTS 能力目录与用量计量、三个方言的 Rust TTS 双工，以及 Python / Node 合成接口。Rust CI 与三平台 SDK 安装验收通过。厂商实测覆盖见归档。[PR #375](https://github.com/jianantian/orchest/pull/375) · [归档 PRD](../archive/iteration/voice-capabilities/prd.md) |
 
 ## 迭代编号约定
 
 - **主线迭代**（v0.7、v0.8、v0.9）：runtime 核心能力演进，有依赖链
 - **卫星迭代**（v0.6.1、v0.8.1 ...）：与主线并行或从已完成主线切出的独立模块（易用性工具、扩展 crate 等）。独立 crate，不阻塞主线，按就绪时间合入
+- 新迭代可用主题命名，独立跟踪任务与验收。公开包版本和实际交付范围记录在[发布计划](../releases/0.3.0.md)。
 
 ## 规划中
 
-### SDK 0.2 — 发布 Python / Node 包（规划）
+新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-让用户在 Linux x86_64、Linux arm64、macOS arm64 上直接 `pip install orchest-py` / `npm install orchest-sdk`，不需要本地 Rust 工具链。Python 每平台一个 `cp311-abi3` wheel 加 sdist；Node 为主包加三个平台子包；Linux 上把 OpenSSL 静态编译进绑定（已发布的 crate 不变）；两个 SDK 共用一个独立于 crate 的版本号，从 `0.2.0` 起步，由 `sdk-vX.Y.Z` tag 经 Trusted Publishing 发布，先发 `0.2.0-rc.1`。权威范围、决策与 issue 清单见 [`sdk_v0_2/prd.md`](./sdk_v0_2/prd.md)（[#324](https://github.com/jianantian/orchest/issues/324)–[#330](https://github.com/jianantian/orchest/issues/330)）。
+Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
 
-**不在范围内**：Windows、Intel macOS、musl；SDK 的 API 冻结与 1.0；新的 Rust crate 发布。
+### v1.2 — 语音契约补齐与新 provider（历史发行，Git 标签 `v1.2.0`）
 
-**npm 包名**：`orchest` npm 组织不可用（2026-10-02），因此用不带 scope 的 `orchest-sdk`（[ADR-0004](../adr/0004-sdk-packaging.md) D2）。
+两件增量的事，都赶在 SDK 0.2 之前：按 [ADR-0006](../adr/0006-voice-session-model.md) 补语音契约（`SessionInput::Finalize`、各方言补 Turn 与原生 finalize、方言无关的契约测试）并重设计 Python / Node 的 ASR 流式接口（语音线 V1）；接入 Vercel AI Gateway 的 chat 与 decision、Fireworks 的 chat（Fireworks decision 延后，owner 2026-10-27）。权威范围见 [`v1_2/prd.md`](./v1_2/prd.md)（[#342](https://github.com/jianantian/orchest/issues/342)–[#348](https://github.com/jianantian/orchest/issues/348)）。
 
-### v2.0 — Runtime 契约与可靠性（规划）
+**不在范围内**：语音 V2–V5；Vercel / Fireworks 的语音、图像、embedding。
+
+### v2.0 — Runtime 契约与可靠性（历史契约发行，Git 标签 `v2.0.0`）
 
 把 Orchest 从"能跑 agent 的 runtime"变成"宿主可依赖的 runtime"：执行态以 append-only 事件日志为唯一真相，checkpoint 每 step 落盘（工具副作用派发前额外落标记），崩溃后用合成闭包事件交代进行中的副作用而不自动重跑；权限原语升到工具级 + 命令模式级 + 路径级并支持批准作用域与沙箱注入点；取消可抢占模型流、工具与审批等待；canonical 事件零丢失；提供能力探测面。
 
-这是 [方向与里程碑](./direction.md) 的 **M1**，决策依据 [ADR-0005](../adr/0005-host-integration-contract.md)。**破坏性变更，按 ADR-0003 走主版本号（2.0.0）；不提供兼容层、弃用期或迁移说明。**
+这是 [方向与里程碑](./direction.md) 的 **M1**，决策依据 [ADR-0005](../adr/0005-host-integration-contract.md)。该契约最初通过 Git 标签 `v2.0.0` 发布。当前 crates.io 的 Rust `0.2.0` 沿用该契约。
 
 8 个 issue：会话事件日志 → checkpoint 与恢复 → in-flight 副作用账本 → 阻塞请求通道 → 原生权限模式表面 → 取消语义 → 事件模型与能力探测 → canonical 事件零丢失。权威范围与验收标准见 [`v2_0/prd.md`](./v2_0/prd.md)。
 
-**不在范围内**：产品语义（计划提案、任务计划、Task/Thread/Workspace）；宿主权限档映射与 UI；OS 级沙箱实现（M4）；持久委派与后台子 agent（M3）；SDK 控制面能力（M3）。
+9 个 issue 的第 9 个让 Python / Node 绑定跟上新契约并透传 `abort` 与按 request id 的回复。完整控制面已在[运行控制迭代](../archive/iteration/runtime-controls/prd.md)交付。
+
+**不在范围内**：产品语义（计划提案、任务计划、Task/Thread/Workspace）；宿主权限档映射与 UI；OS 级沙箱实现（M4）；持久委派与后台子 agent（M3）；SDK 控制面的完整重设计（运行控制迭代）。
+
+### 全双工语音补齐（后续规划）
+
+语音线的 V5：omni 输出侧生命周期、`Interrupt` 带已播放位置、轮次检测便携选项、第二个全双工 provider；SDK 暴露 `RealtimeSession`。与 M2（Multivac 适配，在 Multivac 仓库）同期。
+
+### 语音迭代线（卫星，规划）
+
+按 [ADR-0006](../adr/0006-voice-session-model.md) 的六个概念（Session / Stable / Draft / Turn / Finalize / Extras）统一语音接口，各厂商协议与聚合服务映射进来。五步：V1 契约补齐（`SessionInput::Finalize`、Turn 补齐、契约测试、SDK ASR 流式接口重设计）→ V2 能力目录与音频计量 → V3 聚合与网关 provider → V4 TTS 双工 → V5 全双工生命周期与第二个 provider。V1 已随 v1.2 和 SDK 0.2 交付。V2 和 V4 已完成迭代验收，V5 随 Multivac M2 同期推进，V3 尚未排期。范围与验收见 [`voice/plan.md`](./voice/plan.md)。
+
+**不在范围内**：中转站功能（鉴权、预算、请求日志）；端侧 VAD；附和词过滤与管线编排。
 
 ### 依赖图
 
@@ -127,16 +147,23 @@
 ✅ v0.12: ADR-0002 Phase 3 — legacy adapter/factory 移除（重构，v1.0 冻结前）
             │
             ▼
-✅ v1.0: 首次公开发布（crates.io 1.0.0，2026-10-01）
+✅ v1.0: 首次公开发布（历史标签 v1.0.0，2026-10-01）
             │
             ▼
-   SDK 0.2: 发布 Python / Node 包（PyPI orchest-py + npm orchest-sdk，独立版本号）
-
-   v2.0: Runtime 契约与可靠性（会话事件日志 + checkpoint + 副作用账本 +
-        权限表面 + 取消 + 零丢失事件 + 能力探测；破坏性，Rust 2.0.0）
+✅ v1.2: 语音契约补齐（语音线 V1）+ Vercel AI Gateway / Fireworks（历史标签 v1.2.0，2026-11-10）
+            │
+            ▼
+✅ v2.0: Runtime 契约与可靠性（会话事件日志 + checkpoint + 副作用账本 +
+        权限表面 + 取消 + 零丢失事件 + 能力探测 + 绑定跟上；破坏性，Rust 2.0.0）
+        （历史标签 v2.0.0，2026-11-10）
         │
+        ├─► ✅ Orchest 0.2.0: Rust / Python / Node 已发布
+        ├─► ✅ SDK 运行控制 ── 本地会话恢复 ──► ✅ SDK Session 证据
+        ├─► 语音 V2 + V4（依赖语音 V1）
+        ├─► 后续：全双工补齐（语音线 V5）
+        ├─► ✅ Session 证据（Rust 0.2.0 已发布）
         ├─► M2: Multivac 本地默认 runtime
-        └─► M3: 生态地基（SDK 控制面、provider 目录、包格式、委派层）
+        └─► M3: 生态地基（provider 目录、包格式、委派层）
 
 ✅ v0.10: Briefing Desk
             │
@@ -169,12 +196,15 @@
 
 | 能力 | 当前状态 | 规划版本 |
 |------|---------|---------|
+| Python / Node SDK 安装 | 从 PyPI 和 npm 安装三个支持平台的预构建包 | ✅ SDK 0.2 |
+| Python / Node SDK 运行控制与本地恢复 | 异步消费事件，按运行取消和回复，按 Session ID 恢复和追加输入 | ✅ [SDK 运行控制](../archive/iteration/runtime-controls/prd.md) |
 | Actor Model（Ractor）PoC | ~~proto-actor~~ → WorkerActor (Ractor) | ✅ v0.7 |
 | Hook / 中间件框架 | ~~零扩展点~~ → Hook trait（9 hook 点） | ✅ v0.7 |
 | Sub-agent 语义统一（Agent-as-Tool + Handoff） | ~~双路径并行~~ → Agent-as-Tool + Handoff 统一 | ✅ v0.7 |
 | LLM Retry / 容错 | ~~失败直接 return~~ → RetryPolicy（指数退避） | ✅ v0.7 |
 | Loop Detection | ~~无~~ → LoopDetectionHook（warn + abort） | ✅ v0.7 |
 | Session 持久化 | ~~无~~ → SessionStore trait + InMemory + SQLite | ✅ v0.8 |
+| 模型调用证据 | Rust 宿主可启用本地采集、查询和重建已授权的 adapter 输入。Python / Node 已接入按运行启用与分页查询尝试元数据。 | ✅ Rust 0.2.0 已发布。[SDK Session 证据](../archive/iteration/sdk-session-evidence/prd.md)已合入主线。 |
 | Guardrails | ~~无~~ → 四层 Guardrail 框架（Input/Output/ToolInput/ToolOutput） | ✅ v0.8 |
 | 权限模型扩展 | ~~`requires_approval: bool`~~ → run 级 ApprovalMode 策略 | ✅ v0.8 |
 | 双向通信 + 多方事件订阅 | ~~RunHandle 只有 wait + approval~~ → Multi-subscriber + Watcher + InjectCmd | ✅ v0.8 |

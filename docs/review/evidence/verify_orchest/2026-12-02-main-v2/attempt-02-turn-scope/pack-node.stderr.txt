@@ -1,0 +1,41 @@
+npm notice
+npm notice 📦  orchest-sdk-darwin-arm64@0.3.0
+npm notice Tarball Contents
+npm notice 9.7kB LICENSE-APACHE
+npm notice 1.1kB LICENSE-MIT
+npm notice 92B README.md
+npm notice 56.2MB orchest_node.darwin-arm64.node
+npm notice 748B package.json
+npm notice Tarball Details
+npm notice name: orchest-sdk-darwin-arm64
+npm notice version: 0.3.0
+npm notice filename: orchest-sdk-darwin-arm64-0.3.0.tgz
+npm notice package size: 11.6 MB
+npm notice unpacked size: 56.2 MB
+npm notice shasum: 14a939b6e464e6a92bf6224c8e9f34af150d319a
+npm notice integrity: sha512-6A9r+dRoeA5JY[...]oub5rChcSEQLA==
+npm notice total files: 5
+npm notice
+npm notice
+npm notice 📦  orchest-sdk@0.3.0
+npm notice Tarball Contents
+npm notice 9.7kB LICENSE-APACHE
+npm notice 1.1kB LICENSE-MIT
+npm notice 9.2kB js/index.d.ts
+npm notice 15.2kB js/index.js
+npm notice 922B js/load-native.d.ts
+npm notice 3.2kB js/load-native.js
+npm notice 5.6kB js/native.d.ts
+npm notice 235B js/public.d.ts
+npm notice 18.8kB js/types.d.ts
+npm notice 2.0kB package.json
+npm notice Tarball Details
+npm notice name: orchest-sdk
+npm notice version: 0.3.0
+npm notice filename: orchest-sdk-0.3.0.tgz
+npm notice package size: 17.3 kB
+npm notice unpacked size: 66.0 kB
+npm notice shasum: 1126feb32ddb684dd4044046d81f8061ae0e60bc
+npm notice integrity: sha512-TsPZzE8KuZ1Qr[...]GV9jkBxvIGmfA==
+npm notice total files: 10
+npm notice

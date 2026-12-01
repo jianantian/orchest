@@ -1,13 +1,14 @@
 ---
 name: verify-orchest
-description: Verify Orchest's public Rust, installed Python, and TypeScript SDKs against a live provider, real tool side effects, and SQLite session recovery across process restarts, plus deterministic runtime examples. Use after runtime/provider/binding changes and retain auditable evidence.
+description: Verify Orchest's public Rust, installed Python, and TypeScript SDKs against a live provider, real tool side effects, and Session v2 SQLite log recovery across process restarts, plus deterministic runtime examples. Use after runtime/provider/binding changes and retain auditable evidence.
 ---
 
 # Verify Orchest
 
 Orchest is a library. Drive its public consumer APIs rather than private runtime
 setters. Read [features/README.md](features/README.md) before selecting coverage.
-This harness contains four existing deterministic examples and four extended
+The current target is main’s Session v2 / runtime-control API (package version
+0.3.0), not the historical 1.1 snapshot API. This harness contains four existing deterministic examples and four extended
 journeys: real provider, SQLite restart, installed Python wheel, and installed npm
 package consumed by compiled TypeScript. It does not change SDK behavior.
 
@@ -20,7 +21,8 @@ there is no mock fallback or automatic switch to a different provider.
 
 Requirements: Unix/macOS, Rust/Cargo (MSRV 1.87), Python 3.11+ for bindings (`.venv/bin/python`
 if available, otherwise `python3`), `uv`, `maturin`, Node >=18, npm, and the repo's
-TypeScript dev dependencies (`npm ci` if `node_modules/.bin/tsc` is missing).
+TypeScript dev dependencies (`npx --yes npm@10 ci --ignore-scripts` if
+`node_modules/.bin/tsc` is missing; npm 11 rejects the unpublished optional-platform lock entries).
 The basic examples alone require Python 3.9+ for the control helper. Builds can
 fetch dependencies from crates.io/PyPI; npm installation of the local archive
 uses offline mode. No server, port, test account, or manual database seed is needed.
@@ -65,15 +67,16 @@ match hashes. It builds the four registered Rust examples with `cargo build --lo
    run's venv, not the source tree or the user's environment. Installs pytest into
    that disposable venv and runs `python/tests` against the installed wheel.
 3. Runs `cargo build --locked -p orchest-node --message-format=json`, stages the
-   resulting debug addon with the real `package.json` and `js/` wrapper, then
-   `npm pack --ignore-scripts`. Installs that tarball offline into an isolated
-   TypeScript consumer, then compiles `fixtures/binding.ts` with `tsc --strict`.
-   The driver imports `@orchest/sdk` through its package exports/types, not the
-   native addon directly. This is local debug package validation, not release
-   packaging, cross-platform support, or registry publication verification.
-   Copies the existing `js/tests` into the installed package as verification
-   scaffolding and runs `node --test` there, including bounded child-process
-   lifecycle regressions. These provider-fixture tests are separate from live proof.
+   resulting debug addon with the real main-package wrapper, platform metadata,
+   licenses, and `scripts/pack-node-sdk.sh`. Packs both `orchest-sdk` and the host's
+   `orchest-sdk-<platform>` package, then installs both tarballs offline into an
+   isolated npm consumer. The TypeScript driver compiles strictly and imports
+   `orchest-sdk`; the public loader must resolve its installed platform package,
+   with no local-addon or old `@orchest/sdk` shortcut. This proves local debug
+   packaging on the host, not release/registry or cross-platform support.
+   The installed Node package suite is verification scaffolding copied beside the
+   wrapper. Its shared SDK event and Python session/TTS fixtures are copied explicitly; these provider
+   fixture tests remain separate from real-provider proof.
 
 Builds default to `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`,
 and `CARGO_INCREMENTAL=0` to bound cache size; explicit environment settings win.
@@ -136,19 +139,29 @@ random nonce, then reply with that nonce. The tool really writes an owned journa
 the harness independently reads it and validates the callback input/result,
 streamed text chunks, positive provider token usage, and successful terminal
 stop reason. Rust uses at most 4 steps with 1024 output tokens per completion;
-bindings cap tool calls at 2 and duration at 90 seconds, with an outer 120-second
+bindings cap tool calls at 4 and duration at 90 seconds, with an outer 120-second
 process limit. No automatic retries: a provider failure remains failed evidence.
-A successful full extended run normally makes 10 completions (two each for Rust,
-Python sync/stream, and TypeScript sync/stream), billed by the configured provider.
+A successful full extended run normally makes 18 completions (two each for Rust,
+and Python/TypeScript sync, callback stream, async start, and session resume), billed by the configured provider.
 
-SQLite restart uses a deterministic model only at the existing public adapter
-boundary. The first process creates a real SQLite snapshot through AgentRun and
-exits. The second has no marker in its environment/input, reloads the snapshot,
-checks missing-store rejection, reattaches the store, and calls
-`AgentRun::resume_with_input`. The resumed model must recall the marker from saved
-history. A separate SQLite read-only connection checks identity, history growth,
-increased budget, and database integrity. This proves orderly process restart,
-not power-loss/crash recovery or resuming unserializable callbacks.
+SQLite restart uses a deterministic model only at the public adapter boundary.
+The first process starts with an empty SQLite log and exits. A second process
+rebuilds host config, verifies `SessionError::NotConfigured` without a store,
+then awaits `AgentRun::resume_with_input(config, ...)`. It receives no marker in
+its environment/input and must recall it from the public log projection.
+Separate inspector processes use `SessionStore::read` + `SessionLog::from_events`;
+independent read-only SQLite connections compare `session_meta`/`session_events`,
+schema 2, row sequence 1..N, and the immutable prior event prefix. Run ID is
+unchanged; projected history, step and budget grow. No snapshot API is recreated.
+
+Each binding also runs `async` then `resume` in separate processes against its own
+SQLite file. Python awaits `start_run` / `resume_session`, consumes async events,
+and calls `Run.wait` after EOF inside an async context manager. TypeScript uses
+`startRun` / `resumeSession`, async iteration, `Run.wait`, then `Run.close`.
+Resume receives no nonce via environment or prompt; the real model must recall
+it from stored history and invoke the newly registered real callback. Check the
+same run ID/new PID, append-only log prefix and increased durable budget. This
+proves orderly restart, not power-loss/crash recovery or callback serialization.
 
 ## Evidence
 
@@ -164,13 +177,13 @@ Retain these files outside `RUN/scratch`:
 - `*.provider.json`, `*.observed.json`, `*.journal.jsonl`: selected real endpoint,
   callback identity, nonces, text-chunk counts, token usage, and independent file readback.
 - `restart-save.*`, `restart-resume.*`, `restart.before.json`, `restart.after.json`,
-  `restart.sqlite`: distinct process identities, persisted state before/after, and
+  `restart.sqlite`, `<binding>.sqlite`, `*-async.session.json`, `*-resume.session.json`: process identities, raw logs/projections before/after, and
   the actual synthetic-data SQLite database for independent rechecking.
 - `cleanup.json`: scratch removal status. Proof must still exist after cleanup.
 
 The helper waits for process exit before starting the second restart process.
-For bindings, `sync` proves collected events, and `stream` proves actual event
-callback delivery; Python's `run()` alias is not separately exercised. Neither a
+For bindings, `sync` proves collected events, `stream` proves actual callback
+delivery, and `async`/`resume` prove Run iteration/wait/close and persisted recovery; Python's `run()` alias is not separately exercised. Neither a
 zero exit nor a final output alone is sufficient. Failed events, missing streaming,
 missing callbacks or missing journal mutations fail validation. Basic example
 proof retains its original limits: in-memory persistence, simulated file/email

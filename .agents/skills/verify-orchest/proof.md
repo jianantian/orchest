@@ -1,3 +1,34 @@
+# Current Session v2 proof — 2026-12-02
+
+All eight features passed after Launch → Doctor → Drive → Cleanup on latest main
+`378a56cc`, current package version 0.3.0. The target is Session v2 append-only logs,
+not the historical snapshot API. Nine real DeepSeek paths cover Rust plus Python
+and TypeScript sync, callback stream, async start and new-process session resume.
+
+Rust SQLite: 7 → 13 events, 3 → 5 projected messages, step 1 → 2, budget 15 → 30.
+Python and TypeScript each resumed the same run ID from new PIDs, recalled the
+nonce without env/prompt injection, and preserved a 12-event prefix while growing
+to 23 events. Async Run iteration/wait/close, real tool journals and archived DB
+readback all passed. The passing run made 18 completions / 9,462 reported tokens.
+
+Installed suites: Python 37 passed / 1 performance skip; Node 29 passed / 1
+performance skip. Workspace test/clippy/fmt, repo lint, TS typecheck/event checks,
+generated declarations and rustdoc pass. Cleanup was repeated and proof survives.
+
+[Current-main evidence index](../../../docs/review/evidence/verify_orchest/2026-12-02-main-v2/README.md)
+contains commands, versions, source hash, successful/failing attempts and the three
+real SQLite DBs. Original run: `/tmp/orchest-verify-v2.STHQoA`.
+
+The terminal-history implementation already present on main is retained for #376;
+regressions now use SessionLog projection. #377 retains main's tool_callback unref
+and RunSlot while forwarding legacy runStream off the JS thread. Discovery proof
+uses the ordered event receiver and explicit completion, not cross-task stdout order.
+
+Scope: actual local macOS arm64 debug packages with current main/platform npm
+loading and real DeepSeek calls. No remote/container stand-in, crash/power-loss,
+registry publication or other OS claim follows. Earlier sections below are
+historical 1.1 snapshot evidence, not current verification.
+
 # Extended verification — 2026-12-02
 
 All eight mapped features passed after the generated Launch → Doctor → Drive →

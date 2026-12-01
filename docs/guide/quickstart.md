@@ -20,14 +20,14 @@
 
 ```toml
 [dependencies]
-orchest = "1"
-orchest-provider = { version = "1", features = ["llm"] }
+orchest = "0.2"
+orchest-provider = { version = "0.2", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde_json = "1"
 ```
 
-> Orchest 自 1.0 起发布在 crates.io。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
+> Rust `0.2.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.2.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
 
 ## 3. 配置 provider
 
@@ -188,10 +188,11 @@ ANTHROPIC_API_KEY=sk-... cargo run --example basic_agent_run
     `RunInput`，`RunInput::text(..).with_image(source)` 可在一个 user turn 里携带
     文本 + 图片（`RunInput::from_blocks` 还支持 video/audio，但只接受这四种
     block；`ToolUse`/`ToolResult`/`Thinking`/`MidConvSystem` 会被拒绝）
-  - Session 持久化 + 恢复：`session_persist_resume.rs`——注意 `AgentRun::resume`
-    只原样重放快照历史（中断恢复场景），**不**追加任何输入；带新问题续会话
-    （follow-up 场景）要用 `AgentRun::resume_with_input(snapshot, RunInput::text("..."), ..)`，
-    它会把新输入追加为快照末尾的一条 user turn 再恢复
+  - Session 持久化 + 恢复：`session_persist_resume.rs`——run 把执行态写成
+    append-only 会话事件日志（`SessionStore` 按 `session_id` 存）；`AgentRun::resume(config, ..)`
+    从日志投影出消息历史、step 与预算后原样继续（中断恢复场景），**不**追加任何输入；
+    带新问题续会话（follow-up 场景）要用 `AgentRun::resume_with_input(config, RunInput::text("..."), ..)`，
+    它先把新输入记为一条 user turn 再继续。`config` 由宿主重新提供并带上 session store
   - Handoff：`handoff_routing.rs` / `handoff_input_filter.rs`
   - Mid-run steering / watcher：`watcher_inject_message.rs` / `watcher_abort_on_pattern.rs`
   - Supervised Delegation：`supervised_delegation.rs`

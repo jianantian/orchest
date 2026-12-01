@@ -26,6 +26,44 @@ pub enum CapabilitySource {
     Assumed,
 }
 
+/// How a voice provider is reached, independent of the evidence for its capabilities.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum VoiceSource {
+    Direct,
+    Gateway,
+}
+
+/// ASR capabilities exposed by the adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AsrCapability {
+    CommittedAppend,
+    ServerEndpointing,
+    ClientFinalize,
+    Words,
+    Speaker,
+    Confidence,
+    SpeechStarted,
+    Failover,
+}
+
+impl AsrCapability {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::CommittedAppend => "committed_append",
+            Self::ServerEndpointing => "server_endpointing",
+            Self::ClientFinalize => "client_finalize",
+            Self::Words => "words",
+            Self::Speaker => "speaker",
+            Self::Confidence => "confidence",
+            Self::SpeechStarted => "speech_started",
+            Self::Failover => "failover",
+        }
+    }
+}
+
 /// A content modality a model can accept or produce. Lifted from the LLM catalog
 /// (`agent-runtime-providers::catalog::Modality`) into the spine so the modality
 /// bit lives in the same struct as `thinking`/`tools` (PRD §Starting Point).
@@ -120,6 +158,25 @@ impl CapabilityDescriptor {
             .all(|m| self.output_modalities.contains(m))
     }
 
+    /// Does this streaming ASR model honour `SessionInput::Finalize`
+    /// (ADR-0006 D8 `client_finalize`)? Read from the
+    /// [`CapabilityExt::ASR_CLIENT_FINALIZE`] flag of the `Asr` extension; a
+    /// model that does not declare it does not support Finalize.
+    pub fn client_finalize(&self) -> bool {
+        self.supports_asr(AsrCapability::ClientFinalize)
+    }
+
+    /// Whether this model declares the requested speech recognition capability.
+    pub fn supports_asr(&self, capability: AsrCapability) -> bool {
+        match &self.ext {
+            CapabilityExt::Asr(value) => value
+                .get(capability.name())
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            _ => false,
+        }
+    }
+
     #[must_use]
     pub fn with_input_modalities(mut self, modalities: impl Into<Vec<Modality>>) -> Self {
         self.input_modalities = modalities.into();
@@ -200,6 +257,12 @@ pub enum CapabilityExt {
     GenTask(Value),
 }
 
+impl CapabilityExt {
+    /// Key of the `Asr` extension object that declares whether the model
+    /// honours `SessionInput::Finalize` (ADR-0006 D8).
+    pub const ASR_CLIENT_FINALIZE: &'static str = AsrCapability::ClientFinalize.name();
+}
+
 /// Chat-capability detail the spine owns today: reasoning efforts, prompt cache,
 /// parallel tool use, pricing, context window. (The queryable booleans are in the
 /// core; this is the preserved detail behind them.)
@@ -220,4 +283,23 @@ pub struct ChatCapabilityExt {
 /// `CatalogEntry` in Issue 005.
 pub trait CatalogEntry {
     fn descriptor(&self) -> CapabilityDescriptor;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_finalize_reads_the_asr_ext() {
+        let base = CapabilityDescriptor::new("p", "m", Capability::Asr);
+        assert!(!base.client_finalize());
+        let declared = base.clone().with_ext(CapabilityExt::Asr(
+            serde_json::json!({CapabilityExt::ASR_CLIENT_FINALIZE: true}),
+        ));
+        assert!(declared.client_finalize());
+        let other = base.with_ext(CapabilityExt::Tts(
+            serde_json::json!({CapabilityExt::ASR_CLIENT_FINALIZE: true}),
+        ));
+        assert!(!other.client_finalize());
+    }
 }

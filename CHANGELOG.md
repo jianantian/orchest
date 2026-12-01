@@ -14,12 +14,351 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Discover ASR and TTS models with provider route and adapter capability details.
+  Voice requests can require cataloged capabilities before provider I/O.
+
+- Record typed ASR/TTS usage on Rust results and voice streams, with published
+  list-price estimates where the model, route and units match.
+
+- Add Rust duplex TTS with incremental text, contextual audio, Flush,
+  cancellation, and orderly closure through the Aliyun, Volcengine, and MiniMax adapters.
+- Accept an additional trusted CA for TTS WebSocket endpoints through provider options.
+
+- Add a session-instance-bound, paginated reader for model attempt metadata.
+
+- Add a structured SQLite session writer conflict error for the local SDK
+  session lifecycle.
+
+### Changed
+
+- Align the Rust workspace and both SDKs on release version `0.3.0`.
+
+- **Breaking:** Rust TTS duplex startup takes a voice and audio format and
+  returns a typed input handle. Rust constructions of `StreamEvent::AudioDelta`
+  supply the optional duplex context.
+
 ### Fixed
 
-- Session snapshots now retain the accepted final assistant response before
-  terminal hooks run, including hook-rewritten and truncated responses, so
-  resuming a persisted conversation preserves the completed assistant turn
-  ([#376](https://github.com/jianantian/orchest/issues/376)).
+- Wait for TTS startup confirmation, report interrupted synthesis as a failure,
+  and release idle connections on cancellation. Volcengine reports the actual
+  audio encoding, and MiniMax duplex sessions stay open after recoverable errors.
+
+- Give newly opened approval requests fresh opaque IDs after run restart or
+  session resume, so a response from an interrupted attempt cannot match the
+  new request.
+
+## [0.2.0]
+
+Rust release built from the same Rust source as the published Python and
+Node SDKs at `0.2.0`. It includes the runtime contract documented in the
+historical `2.0.0` notes below.
+
+### Added
+
+- Optional Rust `session-evidence` support for local model attempt metadata,
+  with a separate SQLite database and bounded, non-blocking capture.
+- Adapter outcomes, bounded stream observations and confirmed Session event
+  references in local model attempt evidence.
+- Host-authorized structured adapter input capture and offline reconstruction.
+- Compaction summary attempts and provenance for applied context replacements.
+- SessionStore point reads, with indexed built-in implementations.
+
+## [2.0.0]
+
+The v2.0 runtime contract ([ADR-0005](docs/adr/0005-host-integration-contract.md)).
+Every change marked **Breaking** below is a breaking change to the Supported
+crates; there is no compatibility layer or deprecation period.
+
+### Changed
+
+- **Breaking:** session persistence is an append-only event log instead of a
+  snapshot ([#331](https://github.com/jianantian/orchest/issues/331)). A run
+  records every change to its state as a `SessionEvent` (consecutive `seq`,
+  timestamp, tagged `SessionEventKind`: `RunStarted`, `StepStarted`,
+  `StepEnded`, `SystemMessage`, `UserMessage`, `AssistantMessage`,
+  `ToolDispatched`, `ToolResult`, `Compacted`, `Handoff`, `RunEnded`, `RunFailed`,
+  `RunAborted`); the conversation, step and budget are a `SessionProjection`
+  of that log, and the projected history now ends with the final answer.
+  `SessionStore` is now `put_meta` / `get_meta` / `append` / `read(from_seq)`
+  / `flush` / `delete` / `list`, with session metadata (`SessionMeta`,
+  schema `"2"`) stored apart from the events. `InMemorySessionStore` and
+  `SqliteSessionStore` implement it; the SQLite tables are `session_meta` and
+  `session_events` keyed by `(session_id, seq)`. A fresh run on a session
+  that already holds events fails with `SessionError::AlreadyExists`.
+- **Breaking:** `AgentRun::resume(config, model, registry)` and
+  `AgentRun::resume_with_input(config, input, model, registry)` are `async`,
+  read the log named by `config.session_store` / `config.session_id`, and
+  return `SessionError` (`NotConfigured`, `NotFound`, store errors). The host
+  supplies the config again; nothing but the log is restored.
+- **Breaking:** approvals go through a blocking request channel
+  ([#334](https://github.com/jianantian/orchest/issues/334)). Every request
+  has a `RequestId` (`"{run_id}/{n}"`), a host-defined `RequestKind`
+  (Orchest raises `tool_approval` and `retry_approval`), a JSON payload and a
+  `RequestTarget`. `RunHandle::respond_approval(run_id, bool)` is replaced by
+  `RunHandle::respond(&RequestId, RequestResponse)` (approve, deny, or answer
+  with a payload, plus optional session rules), `RunHandle::withdraw`,
+  `RunHandle::pending_requests` and `RunHandle::request`; one `RequestBus`
+  (formerly `ApprovalBus`, also `ToolContext::request_bus`) serves the whole
+  run tree, so child-run requests are answered by id from the root handle.
+  `ApprovalRequested` carries `request_id`, `kind` and `payload`;
+  `ApprovalGranted` / `ApprovalDenied` carry `request_id`. The Python and
+  Node `respond_approval` / `respondApproval` take the request id instead of
+  the run id.
+- **Breaking:** a request that is not answered within
+  `RuntimeConfig::request_timeout` (default one hour) fails closed: the tool
+  call gets an error result with code `APPROVAL_TIMEOUT` and the run goes on,
+  instead of the run failing. A withdrawn request gives `APPROVAL_WITHDRAWN`,
+  and requests still pending when the run stops resolve as cancelled.
+- **Breaking:** `ToolMetadata::side_effect: bool` is replaced by
+  `ToolMetadata::effects: ToolEffects`, a set of `ToolEffect`s (`Read`,
+  `WriteWorkspace`, `WriteOutside`, `Network`, `Credential`, `Destructive`,
+  `Process`) or unknown ([#335](https://github.com/jianantian/orchest/issues/335)).
+  Unknown is the default and counts as having side effects, so an undeclared
+  tool asks under `Approval::WhenRisky`. Serialized as a list, or `null` when
+  unknown. Built-in tools declare their effects (skill script tools
+  `Process`, `write_file` `WriteWorkspace` + `WriteOutside`, code execution
+  unknown, `read_file` and `load_skill` `Read`).
+- **Breaking:** `RuntimeConfig::should_approve` is replaced by the single
+  permission decision point `RuntimeConfig::decide(call, metadata, grants)`,
+  which returns `PermissionDecision::{Allow, Ask, Deny}` with its
+  `DecisionBasis`; every tool call goes through it.
+- **Breaking:** MCP tools use `Approval::WhenRisky` with effects from the
+  server's `annotations` (`readOnlyHint` → `Read`, plus `Network` with
+  `openWorldHint`; otherwise unknown) instead of bypassing approval with
+  `Approval::Never`. `McpToolDef` carries `annotations`.
+- **Breaking:** cancellation takes effect inside a step
+  ([#336](https://github.com/jianantian/orchest/issues/336)). A run shares a
+  `CancelToken` with its handle and its delegated children (as child tokens);
+  `RunHandle::cancel(Cancellation)` / `ChildRunHandle::cancel` set it at once
+  and are idempotent (the first reason wins, `RunHandle::cancellation()`
+  reports it). The in-flight model call, compaction call, retry waits and
+  async-job polling are dropped, a pending approval resolves as `Cancelled`
+  immediately, interruptible tool calls are dropped, and no tool call is
+  dispatched afterwards; a non-interruptible call finishes and its result is
+  recorded. Model calls are interrupted by dropping the `ChatModel::complete`
+  future, so the provider trait is unchanged. `RuntimeEvent::RunAborted` and
+  `SessionEventKind::RunAborted` carry `cancel_reason: Option<CancelReason>`
+  (`User`, `Timeout`, `Upstream`, `HostDisconnected`, `Watcher`; unset when
+  the supervisor gives up on a crashed worker). `ToolContext` carries
+  `cancel`. A cancelled run is never restarted by the supervisor.
+
+- **Breaking:** the primary event receiver is lossless
+  ([#338](https://github.com/jianantian/orchest/issues/338)). Delivery waits
+  for channel capacity instead of dropping an event after
+  `EVENT_DELIVERY_TIMEOUT` (removed), so a receiver that is not drained holds
+  the run back. The primary no longer gets `EventsDropped { subscriber_id: 0 }`;
+  secondary subscribers keep their lossy `try_send` semantics and
+  `EventsDropped` signals.
+
+### Added
+
+- Session checkpoints and a resume boundary
+  ([#332](https://github.com/jianantian/orchest/issues/332)). A run appends
+  and `flush`es its session log at the start of each step (before the model
+  request), at the end of each step, at run termination (completed, failed or
+  aborted), and before dispatching a tool with side effects, after recording a
+  `ToolDispatched` marker. `CheckpointPolicy::EveryTool`
+  (`AgentConfigBuilder::checkpoint_policy`, `AgentConfig::checkpoint_policy`)
+  also flushes before every other dispatch and after every tool result; the
+  policy is stored in `SessionMeta::checkpoint_policy`. On resume the store is
+  flushed before the first write, and a step left open is closed: each tool
+  call it requested without a result gets an error result
+  (`TOOL_OUTCOME_UNKNOWN` if dispatched, `TOOL_NOT_STARTED` if not), the step
+  is recorded as `SessionEventKind::StepInterrupted`, and it runs again under
+  the same step number with the budget of the last completed step. No tool
+  call is run again.
+- In-flight tool ledger
+  ([#333](https://github.com/jianantian/orchest/issues/333)). Before a tool
+  runs, the log records `SessionEventKind::ToolDispatched { tool_use_id,
+  tool_name, args_summary }`; `args_summary` (`session::summarize_args`)
+  keeps the input's keys and value types but no values, so credentials stay
+  out of the log. A `ToolResult` settles the call.
+  `SessionLog::dispatched_but_unsettled()` / `SessionProjection::unsettled`
+  list calls dispatched without a result. Calls a crash or cancellation left
+  without a result are closed with an error tool result carrying one of the
+  stable codes `tool::TOOL_OUTCOME_UNKNOWN` (dispatched, effect unknown),
+  `tool::TOOL_NOT_STARTED` (crash before dispatch) or
+  `tool::TOOL_ABORTED_BEFORE_DISPATCH` (cancelled before dispatch), and a
+  `next_step` telling the model to check external state before repeating a
+  call that may have taken effect. Settled calls produce no closure.
+- `RuntimeEvent::RequestResolved { request_id, kind, resolution }` reports how
+  each request ended (`Responded`, `Withdrawn`, `TimedOut`, `Cancelled`), and
+  the session log records `RequestOpened` / `RequestResolved`, so
+  `SessionProjection::pending` lists the requests open at a crash
+  ([#334](https://github.com/jianantian/orchest/issues/334)).
+- Host permission rules ([#335](https://github.com/jianantian/orchest/issues/335)):
+  `PermissionPolicy` (`AgentConfigBuilder::permissions`,
+  `RuntimeConfig::permissions`) holds `PermissionRule`s that allow, ask or deny
+  by tool-name, command and path globs and by effects; the last matching rule
+  wins, `PermissionPolicy::unmatched` sets the action for unmatched calls, and
+  relative paths resolve against `PermissionPolicy::workspace`. Allow rules
+  require every command of a chain and every path to match. Denied calls get a
+  `PERMISSION_DENIED` tool result. `Tool::permission_subject` lets a tool name
+  its commands and paths. `RuntimeEvent::PermissionDecided` reports each
+  decision.
+- Approval scope: `RequestResponse::for_session()` (`ApprovalScope::Session`)
+  remembers an approval for the same tool and input (`tool::grant_key`) for
+  the rest of the session, recorded as `SessionEventKind::PermissionGranted`
+  and projected into `SessionProjection::session_grants`. One-time approvals
+  (the default) are not remembered; a session grant never overrides a deny.
+- Enforcement facts: `ExecutionBackend` (`AgentConfigBuilder::execution_backend`)
+  lets a host declare the isolation it runs tools in, `ScriptExecutor::enforcement`
+  reports code-execution isolation, and `RuntimeConfig::enforcement()` returns
+  `EnforcementFacts` (`Hard` / `Soft` / `None` for isolation, the permission
+  gate, code execution and read-only). Read-only is `Hard` only with a hard
+  backend.
+- Tool interruptibility ([#336](https://github.com/jianantian/orchest/issues/336)):
+  `Tool::interruptible()` (default: true for tools without side effects),
+  overridable per tool with `AgentConfigBuilder::interruptible` /
+  `RuntimeConfig::interruptible`.
+- Process termination backend: `ProcessTerminator`
+  (`AgentConfigBuilder::process_terminator`) is called once on cancellation,
+  best effort with a 5 s limit, and its outcome is reported as
+  `RuntimeEvent::ProcessesTerminated { terminated, error }`. An async job
+  abandoned by a cancellation gets the result code `ASYNC_JOB_ABANDONED`.
+- Message lifecycle events ([#337](https://github.com/jianantian/orchest/issues/337)):
+  each model call is an assistant message with an id, reported as
+  `RuntimeEvent::MessageStarted { message_id, step }`,
+  `MessageUpdated { message_id, delta }` and
+  `MessageEnded { message_id, content, stop_reason }`. `MessageDelta` keeps
+  `Text`, `Thinking` and `ToolUseArgs` apart. `ModelStreamChunk` stays.
+- Request and ledger events: `RuntimeEvent::RequestOpened { request }` for
+  every blocking request (approvals included), and `ToolDispatched` /
+  `ToolSettled { is_error, error_code }` mirroring the session log's tool
+  ledger.
+- Host-defined requests: `ToolContext::request(tool_name, kind, payload,
+  timeout)` lets a tool block on a question of its own kind, answered with the
+  same `RunHandle::respond` (`RequestResponse::answer(payload)`).
+- Capability probe: `RunHandle::capabilities()` / `AgentConfig::capabilities()`
+  return `Capabilities` derived from the config (resume, preemptive cancel,
+  approval scopes, request kinds, parallel tools, delegation, effects,
+  enforcement, lossless delivery); `Capabilities::require` returns a
+  `NotSupported` error for a missing `Capability`.
+- Event delivery: `RuntimeConfig::event_channel_capacity` /
+  `AgentConfigBuilder::event_channel_capacity` (default
+  `DEFAULT_EVENT_CHANNEL_CAPACITY`, 1024), `RunHandle::event_delivery_stats()`
+  (`EventDeliveryStats`: waits, longest and total wait, high watermark, sink
+  errors) and the metrics `orchest_event_backpressure_waits_total`,
+  `orchest_event_backpressure_wait_seconds` and
+  `orchest_event_channel_occupancy`. `DurableEventSink`
+  (`AgentConfigBuilder::event_sink`) receives every primary event with its
+  sequence number before the host does and is flushed after ledger and
+  terminal events. `Capabilities::lossless_events` is now `true`.
+- `docs/guide/events.md`: every event, and the split between the session log
+  (execution state) and the event stream (observation).
+
+### Removed
+
+- **Breaking:** `SessionSnapshot`, `SessionPersistenceHook`,
+  `Hook::persistence_session_id` and `ConfigError::SessionStoreMissing`
+  ([#331](https://github.com/jianantian/orchest/issues/331)).
+
+## [1.2.0]
+
+The streaming ASR event changes under *Changed* would normally need a major
+version; they ship in 1.2.0 under a one-off exception
+([ADR-0003 D4](docs/adr/0003-release-policy.md#exception-streaming-asr-events-in-120-amended-2026-10-29)).
+
+### Added
+
+- `SessionInput::Finalize`: asks a streaming session to finalize what it has
+  heard so far and, where it can, follow with a Turn
+  (`LifecycleEvent::EndOfSpeech`), without closing the session (ADR-0006).
+  Each `Finalize` gets exactly one result on the event stream: a Turn, or a
+  non-fatal `StreamEvent::Error` whose `diagnostic_metadata.operation` is
+  `"finalize"` (`ErrorCode::UnsupportedOption` from a dialect without a native
+  finalize); sending it only means it was queued. The omni
+  `RealtimeSession::send` returns that error directly. The `SegmentRef` and
+  `EndOfSpeech` docs now state the Draft / Stable / Turn contract: Stable may be
+  `Append` or `Snapshot`, and a Turn carries the `segment_id` of the Stable it
+  ends ([#342](https://github.com/jianantian/orchest/issues/342)).
+- Streaming ASR: Deepgram, ElevenLabs and Soniox honour `SessionInput::Finalize`
+  with their native control (Deepgram `Finalize`, ElevenLabs manual commit,
+  Soniox manual finalization) and keep the session open, answering a
+  `Finalize` left unanswered for 10 s with a non-fatal finalize `Timeout`
+  error. Only the dialect's own finalize answer settles a `Finalize`
+  (Deepgram `from_finalize`, including its untyped acknowledgement; Soniox
+  `<fin>`; the ElevenLabs commit), so an ordinary endpoint Turn never does,
+  and an answer arriving after the timeout adds no second segment-less Turn
+  and never settles a later `Finalize`. An upstream error while a `Finalize`
+  is pending answers it with a non-fatal finalize error first, then ends the
+  session with the fatal error (the upstreams close the socket); a session
+  the upstream closes first answers it with a non-fatal finalize
+  `ProviderStreamError` before `SessionClosed`. Deepgram and Soniox also end
+  Stable text still waiting for a Turn when the upstream closes, and Soniox
+  now emits `SessionClosed` on a close without `finished`. aliyun and volcengine answer
+  `UnsupportedOption`. ElevenLabs now recognizes every documented error
+  message type (`commit_throttled`, `rate_limited`, …) instead of ignoring
+  the ones it did not list, and Deepgram, ElevenLabs and Soniox errors keep
+  the upstream error code in `ProtocolError.upstream` (the SDK `error` event
+  carries it as `upstream`). Each streaming ASR descriptor
+  declares this as `CapabilityExt::Asr({"client_finalize": bool})`
+  ([#343](https://github.com/jianantian/orchest/issues/343)).
+- Vercel AI Gateway provider (`vercel/<vendor>/<model>`, e.g.
+  `vercel/openai/gpt-5.4`) for chat, over the gateway's OpenAI-compatible
+  endpoint with the same `reasoning` dialect as OpenRouter; the key is read
+  from `AI_GATEWAY_API_KEY`. The decision catalog adds `vercel/typesafe-ai/jev`
+  on Vercel's TypeSafe-compatible Decisions API; the OpenRouter decision
+  adapter now serves both deployments
+  ([#346](https://github.com/jianantian/orchest/issues/346)).
+- Fireworks AI provider for chat. `fireworks/<name>` targets the
+  Fireworks-hosted `accounts/fireworks/models/<name>`, and a full
+  `fireworks/accounts/<account>/models/<name>` id is passed through. Thinking
+  lowers to `reasoning_effort` (`low` / `medium` / `high`) and
+  `reasoning_content` streams back as thinking; the key is read from
+  `FIREWORKS_API_KEY` ([#347](https://github.com/jianantian/orchest/issues/347)).
+- Streaming ASR contract tests: every dialect's session loop replays a
+  WebSocket fixture (`orchest-provider-stream` `fixture` module, JSON Lines)
+  offline, and one assertion set checks Draft / Stable / Turn / Finalize
+  behaviour (ADR-0006). The `record-fixtures` feature and
+  `scripts/record-asr-fixture.sh` record a live session in the same format,
+  keeping frame kinds but no audio, keys or uplink payloads
+  ([#344](https://github.com/jianantian/orchest/issues/344)).
+
+### Changed
+
+- Streaming ASR: every dialect now emits a Turn (`EndOfSpeech`) that carries
+  the `segment_id` of the Stable it ends. ElevenLabs, aliyun and volcengine
+  synthesize it after each committed segment; Deepgram appends every
+  `is_final` piece of an utterance to one `final{n}` segment (an `Append`
+  Stable instead of a `Snapshot`; interims go to `tail{n}`, replacing the
+  per-`start` `seg{ms}` ids) and ends it with the first of `speech_final`,
+  `UtteranceEnd` or a `from_finalize` result. Deepgram sessions now request
+  `vad_events=true` and `utterance_end_ms=1000`, which `UtteranceEnd` needs,
+  and `endpointing=300` instead of the 10 ms default; Soniox maps its `<end>` / `<fin>` tokens (endpoint
+  detection is now on by default) and numbers segments per Turn
+  (`final{n}` / `tail{n}`) instead of the fixed `final` / `tail`. The marker
+  tokens no longer leak into the transcript text. The end of a session is now
+  `LifecycleEvent::SessionClosed` instead of a segment-less `EndOfSpeech`
+  ([#343](https://github.com/jianantian/orchest/issues/343)).
+- Python / Node `transcribe` with only `provider` picks that provider's
+  default one-shot model and never a streaming one; `start_asr_stream` picks
+  only streaming models. A provider with only the other kind fails with
+  `UnsupportedOperation` naming the API to use. With neither `provider` nor
+  `model`, `start_asr_stream` now uses aliyun's catalog default streaming
+  model (`qwen-audio-3.0-asr-flash-streaming`), the same as
+  `provider="aliyun"` alone. The ASR
+  stream's `finalize()`
+  raises `unsupported_option` without sending when the model does not support
+  it and raises once the session is finishing or closed; otherwise it returns
+  on submission, and a later rejection arrives as a non-fatal `error` event
+  with `operation: "finalize"`. Volcengine's default key
+  variable is `VOLCENGINE_ASR_API_KEY`
+  ([#345](https://github.com/jianantian/orchest/issues/345)).
+
+### Deprecated
+
+- aliyun: the `aliyun/fun-asr-realtime` streaming ASR row, which aliyun is
+  retiring (aliyun support, relayed by the maintainer on 2026-10-29; no
+  public announcement yet). Its recognition quality on the Singapore
+  (`dashscope-intl`) endpoint is also poor, so it is not recommended there.
+  It stays resolvable by id for 1.x but is now
+  `ModelStatus::Deprecated`, hidden from default discovery, and no longer
+  aliyun's default streaming model:
+  `Registry::asr().provider("aliyun")` and the aliyun dialect's empty-model
+  fallback now pick `qwen-audio-3.0-asr-flash-streaming`.
 
 ## [1.1.0]
 
@@ -136,7 +475,10 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jianantian/orchest/releases/tag/v0.2.0
+[2.0.0]: https://github.com/jianantian/orchest/compare/v1.2.0...v2.0.0
+[1.2.0]: https://github.com/jianantian/orchest/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/jianantian/orchest/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jianantian/orchest/releases/tag/v1.0.0
 [1.0.0-rc.1]: https://github.com/jianantian/orchest/releases/tag/v1.0.0-rc.1

@@ -1,0 +1,10 @@
+{"identity":{"mode":"save","pid":87877,"run_id":"a567c2b9-6d89-45f1-892b-f414aa7dceda"}}
+{"event":{"RunStarted":{"run_id":"a567c2b9-6d89-45f1-892b-f414aa7dceda"}}}
+{"event":{"ModelCallStarted":{"step":0}}}
+{"event":{"MessageStarted":{"message_id":"msg_2262f6f1-abf0-4fda-a068-625f80328988","step":0}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"stored"}}}}}
+{"event":{"MessageUpdated":{"delta":{"text":"stored","type":"text"},"message_id":"msg_2262f6f1-abf0-4fda-a068-625f80328988"}}}
+{"event":{"ModelStreamChunk":{"delta":{"Done":{"usage":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}}}
+{"event":{"MessageEnded":{"content":[{"Text":"stored"}],"message_id":"msg_2262f6f1-abf0-4fda-a068-625f80328988","stop_reason":"EndTurn"}}}
+{"event":{"ModelCallCompleted":{"tokens":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}
+{"event":{"RunCompleted":{"output":"stored","stop_reason":"EndTurn"}}}

@@ -1,0 +1,155 @@
+{
+  "meta": {
+    "schema_version": "2",
+    "session_id": "verify-binding",
+    "created_at_ms": 1796144871916,
+    "agent_name": "verify-python",
+    "checkpoint_policy": "every_step"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "timestamp_ms": 1796144871915,
+      "kind": {
+        "type": "run_started",
+        "run_id": "adc38ac5-0155-42cf-a8d4-ff52eea3e31d",
+        "agent_name": "verify-python"
+      }
+    },
+    {
+      "seq": 2,
+      "timestamp_ms": 1796144871915,
+      "kind": {
+        "type": "system_message",
+        "content": [
+          {
+            "Text": "Call record_probe exactly once with the user's nonce. After success reply with that exact nonce."
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "timestamp_ms": 1796144871915,
+      "kind": {
+        "type": "user_message",
+        "content": [
+          {
+            "Text": "Record nonce: orchest-cc2cf7da64744be18fe6daab6ed1eafe"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "timestamp_ms": 1796144871918,
+      "kind": {
+        "type": "step_started",
+        "step": 0
+      }
+    },
+    {
+      "seq": 5,
+      "timestamp_ms": 1796144873113,
+      "kind": {
+        "type": "assistant_message",
+        "content": [
+          {
+            "Thinking": {
+              "text": "The user wants me to call record_probe exactly once with the nonce, then reply with the exact nonce.",
+              "signature": null,
+              "provider_details": null
+            }
+          },
+          {
+            "ToolUse": {
+              "id": "call_00_ZMKjMDfAUklilnxebZQh3192",
+              "name": "record_probe",
+              "input": {
+                "nonce": "orchest-cc2cf7da64744be18fe6daab6ed1eafe"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "timestamp_ms": 1796144873113,
+      "kind": {
+        "type": "tool_dispatched",
+        "tool_use_id": "call_00_ZMKjMDfAUklilnxebZQh3192",
+        "tool_name": "record_probe",
+        "args_summary": {
+          "nonce": "string"
+        }
+      }
+    },
+    {
+      "seq": 7,
+      "timestamp_ms": 1796144873128,
+      "kind": {
+        "type": "tool_result",
+        "tool_use_id": "call_00_ZMKjMDfAUklilnxebZQh3192",
+        "content": {
+          "nonce": "orchest-cc2cf7da64744be18fe6daab6ed1eafe"
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "timestamp_ms": 1796144873128,
+      "kind": {
+        "type": "step_ended",
+        "step": 0,
+        "budget_used": {
+          "tokens_used": 428,
+          "tool_calls_used": 1,
+          "cost_usd": 0.0
+        }
+      }
+    },
+    {
+      "seq": 9,
+      "timestamp_ms": 1796144873129,
+      "kind": {
+        "type": "step_started",
+        "step": 1
+      }
+    },
+    {
+      "seq": 10,
+      "timestamp_ms": 1796144873519,
+      "kind": {
+        "type": "assistant_message",
+        "content": [
+          {
+            "Text": "orchest-cc2cf7da64744be18fe6daab6ed1eafe"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "timestamp_ms": 1796144873519,
+      "kind": {
+        "type": "step_ended",
+        "step": 1,
+        "budget_used": {
+          "tokens_used": 918,
+          "tool_calls_used": 1,
+          "cost_usd": 0.0
+        }
+      }
+    },
+    {
+      "seq": 12,
+      "timestamp_ms": 1796144873519,
+      "kind": {
+        "type": "run_ended",
+        "output": "orchest-cc2cf7da64744be18fe6daab6ed1eafe",
+        "stop_reason": "EndTurn"
+      }
+    }
+  ]
+}

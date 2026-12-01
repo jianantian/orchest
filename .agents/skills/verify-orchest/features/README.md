@@ -8,7 +8,8 @@ sub-features, not all of Orchest.
 
 - Follow `../SKILL.md` Launch from the checkout root; keep CONTROL and RUN.
 - Use a fresh `/tmp/orchest-verification.*` evidence directory and a successful doctor.
-- No credentials or server are needed. Each example seeds its own process-local state.
+- The deterministic examples need no credentials/server; live entries require provider
+  credentials. Each process starts with its own working directory.
 - Run each feature at most once per evidence directory; fresh runs preserve earlier failures.
 - The original four examples and `restart` use a deterministic model boundary.
   The other three extended features require real credentials; no mock fallback is allowed.
@@ -28,14 +29,14 @@ is recorded in `../proof.md`.
 
 | ID | Journey | Public SDK entry points driven by the example |
 | --- | --- | --- |
-| session | [Persist and resume](session.md) | `AgentRun::start`, `SessionStore::load`, `AgentRun::resume` |
-| approval | [Approve risky tools](approval.md) | `ToolRegistry::register`, `Approval::WhenRisky`, `respond_approval` |
+| session | [Persist and resume](session.md) | `AgentRun::start`, `SessionStore::read`, `SessionLog`, async `AgentRun::resume_with_input` |
+| approval | [Approve risky tools](approval.md) | `ToolRegistry::register`, `Approval::WhenRisky`, `respond(request_id, response)` |
 | discovery | [Discover deferred tools](discovery.md) | `enable_tool_search`, built-in `search_tools`, discovered Tool execution |
 | python | [Execute trusted Python](python.md) | `code_execution_executor`, `BareSubprocessExecutor`, `execute_python` |
 | live-provider | [Live provider](live-provider.md) | provider umbrella factory, `AgentRun::start`, streamed text, real tool journal |
-| restart | [SQLite process restart](restart.md) | SQLite-backed start, process exit, load, missing-store rejection, `resume_with_input` |
-| python-binding | [Installed Python package](python-binding.md) | wheel import, tool decorator, `Agent.run_sync`, `Agent.run_stream` |
-| typescript-binding | [Installed TypeScript package](typescript-binding.md) | npm package exports/types, tool handler, `Agent.runSync`, `Agent.runStream` |
+| restart | [SQLite process restart](restart.md) | SQLite-backed start, process exit, log projection, missing-config rejection, `resume_with_input` |
+| python-binding | [Installed Python package](python-binding.md) | wheel import, tool decorator, `run_sync`, `run_stream`, `start_run`, `resume_session`, async Run |
+| typescript-binding | [Installed TypeScript package](typescript-binding.md) | npm package exports/types, tool handler, `runSync`, `runStream`, `startRun`, `resumeSession`, async Run |
 
 The existing `basic_agent_run` example, Python's `run()` alias, MCP connections,
 multimodal endpoints, crash recovery, release packaging and other demo routes are

@@ -1,16 +1,40 @@
 """Orchest Agent Runtime - Python SDK for building AI agents."""
 
+import asyncio
 import inspect
 from collections.abc import Callable
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
 from .orchest_py import (
     Agent,
+    AttemptReader,
+    EvidenceStore,
     _NativeAsrStream,
+    _NativeRun,
     _start_asr_stream,
     complete,
     decide,
     transcribe,
+)
+from ._tts import (
+    TtsAudioEvent,
+    TtsAudioFormat,
+    TtsContextEvent,
+    TtsDuplexStream,
+    TtsEndEvent,
+    TtsErrorEvent,
+    TtsFlushEvent,
+    TtsOptions,
+    TtsResult,
+    TtsStream,
+    TtsStreamEvent,
+    VoiceCostEstimate,
+    VoiceQuantity,
+    VoiceRate,
+    VoiceUsage,
+    start_tts_duplex,
+    stream_synthesize,
+    synthesize,
 )
 from .exceptions import (
     AgentError,
@@ -29,7 +53,152 @@ TokenUsage: TypeAlias = dict[str, int | dict[str, int]]
 ToolCall: TypeAlias = dict[str, Any]
 ToolRegistration: TypeAlias = dict[str, Any]
 RuntimeEvent: TypeAlias = dict[str, Any]
-AsrStreamEvent: TypeAlias = dict[str, Any]
+
+CancelReason: TypeAlias = Literal["user", "timeout", "upstream", "host_disconnected", "watcher"]
+ApprovalScope: TypeAlias = Literal["once", "session"]
+Enforcement: TypeAlias = Literal["none", "soft", "hard"]
+ToolEffect: TypeAlias = Literal[
+    "read", "write_workspace", "write_outside", "network", "credential", "destructive", "process"
+]
+
+
+class ApproveRequest(TypedDict):
+    type: Literal["approve"]
+
+
+class DenyRequest(TypedDict):
+    type: Literal["deny"]
+    reason: NotRequired[str | None]
+
+
+class AnswerRequest(TypedDict):
+    type: Literal["answer"]
+    payload: JsonValue
+
+
+class RequestResponse(TypedDict):
+    decision: Literal["approve", "deny"] | ApproveRequest | DenyRequest | AnswerRequest
+    scope: NotRequired[ApprovalScope]
+    session_rules: NotRequired[JsonValue]
+
+
+class EnforcementFacts(TypedDict):
+    backend: str | None
+    isolation: Enforcement
+    permission_gate: Enforcement
+    code_execution: Enforcement | None
+    read_only: Enforcement
+
+
+class Capabilities(TypedDict):
+    resume: bool
+    preemptive_cancel: bool
+    approval_scopes: list[ApprovalScope]
+    builtin_request_kinds: list[str]
+    host_request_kinds: bool
+    parallel_tools: bool
+    delegation: bool
+    effects: list[ToolEffect]
+    enforcement: EnforcementFacts
+    lossless_events: bool
+
+
+class AttemptStarted(TypedDict):
+    kind: Literal["attempt_started"]
+    attempt_id: str
+    run_id: str
+    step: int
+    ordinal: int
+    purpose: Literal["agent_step", "compaction_summary"]
+    provider: str | None
+    model: str | None
+
+
+class AttemptFinished(TypedDict):
+    kind: Literal["attempt_finished"]
+    attempt_id: str
+    run_id: str
+    step: int
+    outcome: Literal["returned", "adapter_error", "cancelled"]
+
+
+AttemptMetadata: TypeAlias = AttemptStarted | AttemptFinished
+
+
+class AttemptPage(TypedDict):
+    records: list[AttemptMetadata]
+    next_cursor: str | None
+    invalid_records: int
+    expired_records: int
+    observed_drops: int
+
+
+class SessionOptions(TypedDict):
+    evidence: NotRequired[EvidenceStore]
+    sqlite_path: str
+    session_id: str
+
+
+class Run:
+    """An active agent run and its single, pull-based event iterator."""
+
+    def __init__(self, native: _NativeRun) -> None:
+        self._native = native
+        self._read_lock = asyncio.Lock()
+        self._pending: asyncio.Future[RuntimeEvent | None] | None = None
+
+    def __aiter__(self) -> "Run":
+        return self
+
+    async def __anext__(self) -> RuntimeEvent:
+        async with self._read_lock:
+            if self._pending is None:
+                self._pending = self._native.next_event()
+            try:
+                event = await asyncio.shield(self._pending)
+            except asyncio.CancelledError:
+                # A cancelled host task can retry without discarding the event.
+                raise
+            except Exception:
+                self._pending = None
+                raise
+            self._pending = None
+            if event is None:
+                raise StopAsyncIteration
+            return event
+
+    async def __aenter__(self) -> "Run":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.aclose()
+
+    def cancel(self, reason: CancelReason | None = None, message: str | None = None) -> bool:
+        """Request cancellation while keeping the terminal event readable."""
+        return self._native.cancel(reason, message)
+
+    async def respond(self, request_id: str, payload: RequestResponse) -> None:
+        """Answer a pending request on this run."""
+        await self._native.respond(request_id, payload)
+
+    def capabilities(self) -> Capabilities:
+        """Report the capabilities captured when this run started."""
+        return self._native.capabilities()
+
+    async def wait(self) -> RuntimeEvent:
+        """Return the final root-run event after the iterator reaches EOF."""
+        return await self._native.wait()
+
+    async def aclose(self) -> None:
+        """Release the event receiver and wait for active work to finish."""
+        await self._native.close()
+        async with self._read_lock:
+            if self._pending is not None:
+                try:
+                    await asyncio.shield(self._pending)
+                finally:
+                    self._pending = None
+
 
 DecisionDescription: TypeAlias = str | list[JsonValue] | dict[str, JsonValue]
 BooleanCriteria = TypedDict(
@@ -101,6 +270,79 @@ class AsrContextMessage(TypedDict):
     text: str
 
 
+class AsrDraftEvent(TypedDict):
+    """Provisional text; the next draft of the same segment replaces it."""
+
+    kind: Literal["draft"]
+    text: str
+    segment_id: str | None
+
+
+class AsrStableEvent(TypedDict):
+    """Confirmed text. ``update`` says whether it appends to the segment or
+    replaces the segment's confirmed text."""
+
+    kind: Literal["stable"]
+    text: str
+    segment_id: str | None
+    update: Literal["append", "snapshot"]
+
+
+class AsrTurnEvent(TypedDict):
+    """One round of speech ended; ``segment_id`` names the stable it ends."""
+
+    kind: Literal["turn"]
+    segment_id: str | None
+
+
+class AsrSessionStartedEvent(TypedDict):
+    kind: Literal["session_started"]
+    session_id: str | None
+
+
+class AsrRouteSelectedEvent(TypedDict):
+    kind: Literal["route_selected"]
+    provider: str
+    model: str
+
+
+class AsrSessionClosedEvent(TypedDict):
+    kind: Literal["session_closed"]
+
+
+class AsrErrorEvent(TypedDict):
+    """A provider error. Fatal errors also end the stream and are raised by
+    :meth:`AsrStream.wait`."""
+
+    kind: Literal["error"]
+    code: str | None
+    message: str
+    fatal: bool
+    # "finalize" when the error answers finalize(); such an error is non-fatal
+    operation: str | None
+    # the upstream's own error detail ({"code", "message", ...}), when it sent one
+    upstream: dict[str, object] | None
+
+
+class AsrExtrasEvent(TypedDict):
+    """Provider-specific detail outside the draft / stable / turn model."""
+
+    kind: Literal["extras"]
+    data: JsonValue
+
+
+AsrStreamEvent: TypeAlias = (
+    AsrDraftEvent
+    | AsrStableEvent
+    | AsrTurnEvent
+    | AsrSessionStartedEvent
+    | AsrRouteSelectedEvent
+    | AsrSessionClosedEvent
+    | AsrErrorEvent
+    | AsrExtrasEvent
+)
+
+
 class AsrStream:
     """A live ASR session returned by :func:`start_asr_stream`."""
 
@@ -115,6 +357,17 @@ class AsrStream:
     async def send_audio(self, audio: bytes) -> None:
         """Send one audio chunk, waiting for input-channel capacity."""
         await self._native.send_audio(audio)
+
+    async def finalize(self) -> None:
+        """Ask the provider to finalize what it has heard so far, keeping the
+        session open. Returning only means the request was submitted: the
+        provider answers through ``on_event`` with a ``turn`` (after any
+        ``stable``), or with a non-fatal ``error`` whose ``operation`` is
+        ``"finalize"``, after which the stream stays usable. Raises
+        :class:`ModelError` with code ``unsupported_option`` when the model
+        does not support finalize (nothing is sent), and raises when the
+        session is already finishing or closed."""
+        await self._native.finalize()
 
     def finish(self) -> None:
         """Close the input side. Calling this more than once is safe."""
@@ -140,13 +393,18 @@ async def start_asr_stream(
     on_event: Callable[[AsrStreamEvent], None],
     language: str | None = None,
     provider: str | None = None,
+    model: str | None = None,
     api_key: str | None = None,
     api_key_env: str | None = None,
     api_url: str | None = None,
     context: list[AsrContextMessage] | None = None,
     options: dict[str, Any] | None = None,
 ) -> AsrStream:
-    """Start realtime ASR after the provider acknowledges ``task-started``."""
+    """Start a realtime ASR session once the provider has accepted it.
+
+    ``provider`` is a provider name such as ``"deepgram"`` and ``model`` its
+    model id; with neither, the default Aliyun streaming model is used, and
+    with only ``provider``, that provider's streaming model."""
     callback_error: list[BaseException] = []
     native_holder: list[_NativeAsrStream] = []
 
@@ -170,6 +428,7 @@ async def start_asr_stream(
         guarded_on_event,
         language,
         provider,
+        model,
         api_key,
         api_key_env,
         api_url,
@@ -182,10 +441,37 @@ async def start_asr_stream(
     return AsrStream(native, callback_error)
 
 __all__ = [
+    "TtsAudioEvent",
+    "TtsAudioFormat",
+    "TtsContextEvent",
+    "TtsDuplexStream",
+    "TtsEndEvent",
+    "TtsErrorEvent",
+    "TtsFlushEvent",
+    "TtsOptions",
+    "TtsResult",
+    "TtsStream",
+    "TtsStreamEvent",
+    "VoiceCostEstimate",
+    "VoiceQuantity",
+    "VoiceRate",
+    "VoiceUsage",
+    "start_tts_duplex",
+    "stream_synthesize",
+    "synthesize",
     "Agent",
+    "Run",
     "AsrStream",
     "AsrStreamEvent",
     "AsrContextMessage",
+    "AsrDraftEvent",
+    "AsrStableEvent",
+    "AsrTurnEvent",
+    "AsrSessionStartedEvent",
+    "AsrRouteSelectedEvent",
+    "AsrSessionClosedEvent",
+    "AsrErrorEvent",
+    "AsrExtrasEvent",
     "complete",
     "decide",
     "BooleanCriteria",
@@ -206,6 +492,23 @@ __all__ = [
     "ModelError",
     "RequestOptions",
     "RuntimeEvent",
+    "CancelReason",
+    "RequestResponse",
+    "SessionOptions",
+    "AttemptFinished",
+    "AttemptMetadata",
+    "AttemptPage",
+    "AttemptReader",
+    "AttemptStarted",
+    "EvidenceStore",
+    "Capabilities",
+    "ToolEffect",
+    "ApprovalScope",
+    "Enforcement",
+    "EnforcementFacts",
+    "ApproveRequest",
+    "DenyRequest",
+    "AnswerRequest",
     "SkillError",
     "ScoreQuestion",
     "ScoreAnswer",

@@ -19,7 +19,8 @@ Cargo example `tool_search_discovery`.
 Preconditions: successful Launch and Doctor; the example creates its full catalog.
 
 - **Search/call.** Run `"$CONTROL" drive --run "$RUN" --feature discovery`.
-  Require `[run] started search_tools`, `[run] started send_email_17`, the tool's
+  Require `[run] started search_tools`, `[run] started send_email_17`,
+  `[run] completed tool send_email_17:` and the final completion in that event-receiver order; also require exactly one the tool's
   invocation with `ops@example.com` and subject `Discovery worked`, then completion
   `"Discovered and called send_email_17."`. The example asserts initial exposure and
   subsequent availability through the public ModelAdapter arguments.
@@ -31,3 +32,8 @@ Preconditions: successful Launch and Doctor; the example creates its full catalo
 - `send_email_17` is an in-process sample Tool returning JSON; no email is sent.
 - Search is a runtime capability here; this is not an MCP transport verification.
 - Different ranking queries and unsuccessful discovery need additional journeys.
+
+The tool callback and event receiver are separate async tasks. Their stdout
+lines may interleave; only receiver-owned `[run]` lines establish event order.
+The callback input is checked independently and the completion JSON must match
+`{"tool":"send_email_17","ok":true}`; do not infer execution from a Started line alone.

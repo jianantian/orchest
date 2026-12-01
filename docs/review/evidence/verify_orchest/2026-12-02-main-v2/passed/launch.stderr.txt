@@ -1,0 +1,2 @@
+   Compiling orchest v0.3.0 (/Users/emile/Develop/multivac-suite/orchest/.worktrees/verify-session-terminal/crates/orchest)
+    Finished `dev` profile [unoptimized] target(s) in 1.29s

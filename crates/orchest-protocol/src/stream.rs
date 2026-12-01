@@ -60,14 +60,21 @@ pub enum TranscriptUpdateKind {
 
 /// Identifies which transcript segment an event refers to.
 ///
-/// Cross-dialect contract: the `Provisional` updates of one segment are always
-/// [`TranscriptUpdateKind::Snapshot`] — each carries the segment's full current
-/// text and replaces the previous one — and the `Committed` that finalizes the
-/// segment shares the same `segment_id`. `Append` is reserved for natively
-/// incremental token streams (e.g. soniox final tokens), where each event
-/// carries only the new suffix. Segment ids are derived from each provider's
-/// native protocol (utterance start times, sentence begin times, …) or
-/// synthesized by the dialect mapper when the wire carries no segment identity.
+/// Cross-dialect contract (ADR-0006 D2, D3):
+///
+/// - **Draft** — the `Provisional` updates of one segment are always
+///   [`TranscriptUpdateKind::Snapshot`]: each carries the segment's full current
+///   text and replaces the previous one.
+/// - **Stable** — a `Committed` update is either [`TranscriptUpdateKind::Append`]
+///   (appends to the segment's confirmed text) or
+///   [`TranscriptUpdateKind::Snapshot`] (the segment's confirmed text is exactly
+///   this). Both are legal; which one a model produces is declared by the
+///   dialect (and, from voice V2 on, by the capability catalog). Once a segment
+///   has a Stable, no further Draft arrives for that `segment_id`.
+///
+/// Segment ids are derived from each provider's native protocol (utterance
+/// start times, sentence begin times, …) or synthesized by the dialect mapper
+/// when the wire carries no segment identity.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SegmentRef {
     pub segment_id: Option<String>,
@@ -91,6 +98,14 @@ pub enum LifecycleEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session_id: Option<String>,
     },
+    /// A Turn: the speaker finished one round of speech, so the application
+    /// may hand the confirmed text to the business logic or an agent
+    /// (ADR-0006 D2). It is not the same as "more text was committed".
+    ///
+    /// `segment` carries the `segment_id` of the Stable this Turn ends
+    /// (ADR-0006 D7.1). It is `None` only when no Stable is pending, e.g. a
+    /// Finalize that found nothing to finalize. Dialects without a native Turn
+    /// signal synthesize one after the Stable is committed (ADR-0006 D6).
     EndOfSpeech {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         segment: Option<SegmentRef>,
@@ -150,7 +165,11 @@ pub enum StreamEvent {
         data: Bytes,
         format: AudioFormat,
         sequence: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tts: Option<crate::TtsAudioContext>,
     },
+
+    Tts(crate::TtsEvent),
 
     // --- transcript (asr / omni) ---
     /// A transcript fragment. `segment` identifies the sentence/segment this
@@ -198,17 +217,44 @@ pub enum StreamEvent {
 #[derive(Debug)]
 pub struct EventStream {
     inner: mpsc::Receiver<StreamEvent>,
+    voice_usage: Option<tokio::sync::oneshot::Receiver<crate::VoiceUsage>>,
 }
 
 impl EventStream {
     pub fn new(inner: mpsc::Receiver<StreamEvent>) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            voice_usage: None,
+        }
     }
 
     /// Build a connected sink/stream pair for an in-process producer.
     pub fn channel(capacity: usize) -> (mpsc::Sender<StreamEvent>, Self) {
         let (tx, rx) = mpsc::channel(capacity);
         (tx, Self::new(rx))
+    }
+
+    /// Attach a producer's one-time speech settlement to the stream.
+    #[must_use]
+    pub fn with_voice_usage(
+        mut self,
+        receiver: tokio::sync::oneshot::Receiver<crate::VoiceUsage>,
+    ) -> Self {
+        self.voice_usage = Some(receiver);
+        self
+    }
+
+    /// Read speech usage once after the terminal event or EOF.
+    /// Drain the events first so the producer can finish under backpressure.
+    pub async fn take_voice_usage(&mut self) -> Option<crate::VoiceUsage> {
+        let result = self.voice_usage.as_mut()?.await.ok();
+        self.voice_usage = None;
+        result
+    }
+
+    /// Number of events currently queued for this consumer.
+    pub fn queued_events(&self) -> usize {
+        self.inner.len()
     }
 
     /// Pull the next event, or `None` when the producer is done.

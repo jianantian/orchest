@@ -1,0 +1,1 @@
+RuntimeEvent wire naming check passed.

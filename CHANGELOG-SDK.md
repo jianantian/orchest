@@ -1,0 +1,122 @@
+# SDK Changelog
+
+All notable changes to the Python package `orchest-py` and the npm package
+`orchest-sdk` are documented in this file. The Rust crates have their own
+[CHANGELOG.md](CHANGELOG.md).
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Starting with 0.3.0, the SDKs share the Rust workspace version
+([ADR-0004](docs/adr/0004-sdk-packaging.md) D6). While the version is 0.x,
+minor releases may break the Python or TypeScript API; such changes are
+marked **Breaking:**. Each release names the crate version it is built
+from.
+
+## [Unreleased]
+
+### Added
+
+- Synthesize speech once, stream a complete text, or append text in a duplex
+  TTS session. Python returns `bytes` and Node returns `Uint8Array`. Both SDKs
+  expose audio context boundaries and voice usage settlement.
+
+- Opt in to local Session evidence per run and page through model-attempt
+  metadata from Python and Node.
+
+- Align the Python and Node package versions with the Rust workspace.
+- Add pull-based asynchronous agent runs with a bounded event stream, explicit
+  cancellation and cleanup, and a final result after event consumption. Each
+  Agent instance accepts one active run across its run entry points.
+- Answer blocking requests and query capabilities on a specific run. Run calls
+  expose machine-readable errors and a complete event union in both SDKs.
+- Explicit SQLite Session v2 storage with local single-writer coordination,
+  session resume, and the option to append a new user turn on resume.
+- Node can register an Agent as a tool and the native write-file tool using
+  the same tool contracts as Python.
+
+- Forwarded child events on async runs use the same discriminated shape as
+  root events. Session recovery gives reissued approvals fresh IDs and rejects
+  late responses to interrupted requests.
+
+### Fixed
+
+- Report interrupted TTS streams as errors and release idle connections on abort.
+  Preserve Volcengine audio encoding and expose recoverable MiniMax duplex errors.
+
+## [0.2.0]
+
+Built from Orchest Rust crates version `2.0.0`.
+
+- First stable release of `orchest-py` on PyPI and `orchest-sdk` on npm.
+  Prebuilt packages support Linux x86_64 (glibc), Linux arm64 (glibc), and
+  macOS arm64. Python requires 3.11 or later and Node.js requires 18 or later.
+- Includes the v2.0 runtime contract, with run cancellation, capability
+  discovery, per-request responses, and declared tool effects.
+- Breaking changes to ASR options, approval responses, and event delivery
+  are documented in the [0.2.0 release candidate notes](https://github.com/jianantian/orchest/blob/sdk-v0.2.0-rc.3/CHANGELOG-SDK.md#020-rc1).
+
+## [0.2.0-rc.3]
+
+Built from Orchest Rust crates version `2.0.0`.
+
+- Publish the main npm package and its platform packages from local tarballs.
+- Carries forward the SDK changes listed in the [RC2 changelog](https://github.com/jianantian/orchest/blob/sdk-v0.2.0-rc.2/CHANGELOG-SDK.md#020-rc2).
+
+## [0.2.0-rc.2]
+
+Built from Orchest Rust crates version `2.0.0`.
+
+- Build and test the SDK packages when the target versions of the optional
+  npm platform packages have yet to be published.
+- Carries forward the SDK changes listed in the [RC1 changelog](https://github.com/jianantian/orchest/blob/sdk-v0.2.0-rc.1/CHANGELOG-SDK.md#020-rc1).
+
+## [0.2.0-rc.1]
+
+Built from Orchest Rust crates version `2.0.0`.
+
+The bindings follow the v2.0 runtime contract
+([#349](https://github.com/jianantian/orchest/issues/349)).
+
+### Added
+
+- First published release of `orchest-py` (PyPI) and `orchest-sdk` (npm),
+  with prebuilt packages for Linux x86_64, Linux arm64 and macOS arm64
+  ([ADR-0004](docs/adr/0004-sdk-packaging.md)).
+- `Agent.abort(reason=None, message=None)` / `agent.abort(reason?, message?)`
+  cancels the active run (reason `user` by default, or `timeout`, `upstream`,
+  `host_disconnected`, `watcher`) and returns whether this call cancelled it.
+- `Agent.capabilities()` / `agent.capabilities()` returns what a run of the
+  agent supports (resume, preemptive cancel, approval scopes, request kinds,
+  parallel tools, delegation, effects, enforcement, lossless events).
+- `effects` on tool registration (Python `tool` / `register_tool`, Node
+  `registerTool` and handler options): the declared effects (`read`,
+  `write_workspace`, `write_outside`, `network`, `credential`, `destructive`,
+  `process`), used by permission rules and approval. Without it `side_effect`
+  keeps working (`True` means effects unknown).
+
+### Changed
+
+- **Breaking:** ASR accepts separate `provider` and `model` options in both
+  one-shot and streaming calls. Streaming callbacks receive typed events
+  such as `draft`, `stable` and `turn` distinguished by `kind`.
+  On supported models, `finalize()` requests a turn result while keeping the
+  stream open. The outcome arrives in a `turn` or `error` event.
+  ([#345](https://github.com/jianantian/orchest/issues/345)).
+- **Breaking:** the npm package is `orchest-sdk`; it was `@orchest/sdk`
+  when built from source.
+- **Breaking:** `respond_approval(request_id, approved)` (Python) and
+  `respondApproval(requestId, approved)` (Node) are replaced by
+  `respond(request_id, payload)` / `respond(requestId, payload)`. `payload` is
+  the response: `{"decision": "approve"}`, `{"decision": "deny"}` or
+  `{"decision": {"type": "answer", "payload": ...}}`, optionally with
+  `"scope": "session"` to remember an approval for the rest of the session.
+  An invalid payload raises `ValueError` (Python) or throws (Node).
+- **Breaking:** approval events carry `request_id`, `kind` and `payload`;
+  answer them by `request_id`. Requests raised by tools arrive as
+  `request_opened` with `request.id`.
+- **Breaking:** the event stream is lossless: a host that stops reading events
+  holds the run back instead of losing events.
+- The event unions in `orchest/__init__.pyi` and `types.d.ts` gain
+  `message_started`, `message_updated`, `message_ended`, `request_opened`,
+  `request_resolved`, `tool_dispatched`, `tool_settled`,
+  `permission_decided` and `processes_terminated`, and `run_aborted` carries
+  `cancel_reason`.

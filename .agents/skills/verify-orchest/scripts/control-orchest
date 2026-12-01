@@ -34,11 +34,11 @@ def digest(path):
 def source_digest():
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock"]
     for directory in (ROOT / "crates", ROOT / "examples/rust", ROOT / "python/orchest",
-                      ROOT / "js", ROOT / ".agents/skills/verify-orchest/fixtures",
+                      ROOT / "js", ROOT / "npm", ROOT / ".agents/skills/verify-orchest/fixtures",
                       ROOT / ".agents/skills/verify-orchest/scripts"):
         paths.extend(p for p in directory.rglob("*") if p.is_file() and
-                     (p.suffix in (".rs", ".toml", ".py", ".js", ".ts", ".cjs") or p.name == "control-orchest"))
-    paths.extend(ROOT / name for name in ("package.json", "package-lock.json", "pyproject.toml") if (ROOT / name).exists())
+                     (p.suffix in (".rs", ".toml", ".py", ".pyi", ".js", ".ts", ".cjs", ".json") or p.name == "control-orchest"))
+    paths.extend(ROOT / name for name in ("package.json", "package-lock.json", "pyproject.toml", "scripts/pack-node-sdk.sh") if (ROOT / name).exists())
     h = hashlib.sha256()
     for path in sorted(paths):
         h.update(str(path.relative_to(ROOT)).encode())
@@ -149,13 +149,13 @@ def validate(feature, output):
     if "failed:" in output.lower():
         raise RuntimeError("Example reported a runtime failure")
     required = {
-        "session": ['[run1] completed: "Task complete."', "[snapshot] messages:",
+        "session": ['[run1] completed: "Task complete."', "[log] messages:",
                     "[resume] run_id:", '[run2] completed: "Task complete."',
                     "Done. Session persisted and resumed successfully."],
         "approval": ["[tool] read_file:", "[approval] requested for tool 'write_file'",
                      "[tool] write_file:", "(approved!)", '[run] completed: "All done."'],
         "discovery": ["[run] started search_tools", "[run] started send_email_17",
-                      "[tool] send_email_17 called with", '[run] completed: "Discovered and called send_email_17."'],
+                      "[run] completed tool send_email_17:", '[run] completed: "Discovered and called send_email_17."'],
         "python": ["execute_python:", '\n"done"\n'],
     }[feature]
     missing = [text for text in required if text not in output]
@@ -165,19 +165,25 @@ def validate(feature, output):
     if positions != sorted(positions):
         raise RuntimeError("Actions/results were observed out of order")
     if feature == "session":
-        initial = int(re.search(r"\[snapshot\] tokens used: (\d+)", output)[1])
-        final = int(re.search(r"\[final snapshot\] tokens used: (\d+)", output)[1])
+        initial = int(re.search(r"\[log\] tokens used: (\d+)", output)[1])
+        final = int(re.search(r"\[final log\] events: \d+, tokens used: (\d+)", output)[1])
         if final <= initial:
             raise RuntimeError("Resumed snapshot did not increase token usage")
-        if int(re.search(r"\[snapshot\] messages: (\d+)", output)[1]) == 0:
+        if int(re.search(r"\[log\] messages: (\d+)", output)[1]) == 0:
             raise RuntimeError("Empty persisted message history")
     if feature == "approval" and output.count("[approval] requested") != 1:
         raise RuntimeError("Expected exactly one approval request")
     if feature == "discovery":
-        call = next(line for line in output.splitlines() if line.startswith("[tool] send_email_17 called with "))
+        calls = [line for line in output.splitlines() if line.startswith("[tool] send_email_17 called with ")]
+        if len(calls) != 1:
+            raise RuntimeError("Expected exactly one actual discovered tool invocation")
+        call = calls[0]
         arguments = json.loads(call.split(" called with ", 1)[1])
         if arguments != {"to": "ops@example.com", "subject": "Discovery worked"}:
             raise RuntimeError("Discovered tool received unexpected arguments")
+        result = next(line for line in output.splitlines() if line.startswith("[run] completed tool send_email_17: "))
+        if json.loads(result.split(": ", 1)[1]) != {"tool": "send_email_17", "ok": True}:
+            raise RuntimeError("Discovered tool did not complete with its expected result")
     if feature == "python":
         line = next(line for line in output.splitlines() if line.startswith("execute_python: "))
         result = json.loads(line.split(": ", 1)[1])

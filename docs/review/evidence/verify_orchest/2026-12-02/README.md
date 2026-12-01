@@ -1,3 +1,6 @@
+> Historical 1.1 snapshot proof. Current Session v2 proof and resolved integration
+> are recorded in the [current-main evidence index](../2026-12-02-main-v2/README.md).
+
 # verify-orchest extended verification — 2026-12-02
 
 All eight mapped features passed using the actual local macOS checkout. The final

@@ -1,0 +1,33 @@
+{
+  "nonce": "orchest-9b20d09e4b4a4dcebd97fa4c559b7422",
+  "text_chunks": 28,
+  "usage": [
+    {
+      "cache_read_tokens": 128,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 249
+      },
+      "input_tokens": 377,
+      "output_tokens": 94,
+      "reasoning_tokens": 29
+    },
+    {
+      "cache_read_tokens": 256,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 258
+      },
+      "input_tokens": 514,
+      "output_tokens": 27,
+      "reasoning_tokens": 0
+    }
+  ],
+  "tool_calls": 1,
+  "run_id": "d8654df9-7e21-40a7-b8d8-1cee597dcc29",
+  "identity": {
+    "pid": 85131,
+    "mode": "async",
+    "package": "/private/tmp/orchest-verify-v2.F1IovG/scratch/typescript/node_modules/orchest-sdk/js/index.js"
+  }
+}

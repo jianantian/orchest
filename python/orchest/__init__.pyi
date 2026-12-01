@@ -1,4 +1,25 @@
-from collections.abc import Callable
+from ._tts import (
+    TtsAudioEvent as TtsAudioEvent,
+    TtsAudioFormat as TtsAudioFormat,
+    TtsContextEvent as TtsContextEvent,
+    TtsDuplexStream as TtsDuplexStream,
+    TtsEndEvent as TtsEndEvent,
+    TtsErrorEvent as TtsErrorEvent,
+    TtsFlushEvent as TtsFlushEvent,
+    TtsOptions as TtsOptions,
+    TtsResult as TtsResult,
+    TtsStream as TtsStream,
+    TtsStreamEvent as TtsStreamEvent,
+    VoiceCostEstimate as VoiceCostEstimate,
+    VoiceQuantity as VoiceQuantity,
+    VoiceRate as VoiceRate,
+    VoiceUsage as VoiceUsage,
+    start_tts_duplex as start_tts_duplex,
+    stream_synthesize as stream_synthesize,
+    synthesize as synthesize,
+)
+
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
 
@@ -140,7 +161,9 @@ class ToolRegistration(TypedDict):
 
 
 class ToolMetadata(TypedDict):
-    side_effect: bool
+    # Declared effects ("read", "write_workspace", "write_outside", "network",
+    # "credential", "destructive", "process"); None when unknown.
+    effects: list[str] | None
     approval: str
     cost_hint: JsonValue
     timeout: JsonValue
@@ -256,23 +279,100 @@ class SkillContentReadEvent(TypedDict):
     child_run_id: str | None
 
 
+class PermissionDecidedEvent(TypedDict):
+    type: Literal["permission_decided"]
+    tool_call_id: str
+    tool: str
+    decision: JsonValue
+    run_depth: int
+    child_run_id: str | None
+
+
 class ApprovalRequestedEvent(TypedDict):
     type: Literal["approval_requested"]
+    request_id: str
+    kind: str
+    payload: JsonValue
     tool_call: ToolCall
+    context: NotRequired[JsonValue]
     run_depth: int
     child_run_id: str | None
 
 
 class ApprovalGrantedEvent(TypedDict):
     type: Literal["approval_granted"]
+    request_id: str
     tool_call: ToolCall
+    context: NotRequired[JsonValue]
     run_depth: int
     child_run_id: str | None
 
 
 class ApprovalDeniedEvent(TypedDict):
     type: Literal["approval_denied"]
+    request_id: str
     tool_call: ToolCall
+    run_depth: int
+    child_run_id: str | None
+
+
+class MessageStartedEvent(TypedDict):
+    type: Literal["message_started"]
+    message_id: str
+    step: int
+    run_depth: int
+    child_run_id: str | None
+
+
+class MessageUpdatedEvent(TypedDict):
+    type: Literal["message_updated"]
+    message_id: str
+    # {"type": "text" | "thinking", "text": str} or
+    # {"type": "tool_use_args", "tool_use_id": str, "delta": str}
+    delta: dict[str, JsonValue]
+    run_depth: int
+    child_run_id: str | None
+
+
+class MessageEndedEvent(TypedDict):
+    type: Literal["message_ended"]
+    message_id: str
+    content: list[JsonValue]
+    stop_reason: str | None
+    run_depth: int
+    child_run_id: str | None
+
+
+class RequestOpenedEvent(TypedDict):
+    type: Literal["request_opened"]
+    # {"id", "run_id", "kind", "payload", "target"}
+    request: dict[str, JsonValue]
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolDispatchedEvent(TypedDict):
+    type: Literal["tool_dispatched"]
+    tool_use_id: str
+    tool_name: str
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolSettledEvent(TypedDict):
+    type: Literal["tool_settled"]
+    tool_use_id: str
+    is_error: bool
+    error_code: str | None
+    run_depth: int
+    child_run_id: str | None
+
+
+class RequestResolvedEvent(TypedDict):
+    type: Literal["request_resolved"]
+    request_id: str
+    kind: str
+    resolution: JsonValue
     run_depth: int
     child_run_id: str | None
 
@@ -378,6 +478,17 @@ class RunRestartedEvent(TypedDict):
 class RunAbortedEvent(TypedDict):
     type: Literal["run_aborted"]
     reason: str | None
+    # "user" | "timeout" | "upstream" | "host_disconnected" | "watcher";
+    # None when the supervisor gave up on a crashed worker.
+    cancel_reason: CancelReason | None
+    run_depth: int
+    child_run_id: str | None
+
+
+class ProcessesTerminatedEvent(TypedDict):
+    type: Literal["processes_terminated"]
+    terminated: int | None
+    error: str | None
     run_depth: int
     child_run_id: str | None
 
@@ -392,11 +503,86 @@ class EventsDroppedEvent(TypedDict):
     child_run_id: str | None
 
 
+class ModelRetryEvent(TypedDict):
+    type: Literal["model_retry"]
+    attempt: int
+    error: str
+    next_delay: dict[str, int]
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolCallRetryEvent(TypedDict):
+    type: Literal["tool_call_retry"]
+    tool: str
+    attempt: int
+    previous_error: JsonValue
+    next_delay: dict[str, int]
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolCallBatchStartedEvent(TypedDict):
+    type: Literal["tool_call_batch_started"]
+    batch_id: str
+    tool_count: int
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolCallBatchItemStartedEvent(TypedDict):
+    type: Literal["tool_call_batch_item_started"]
+    batch_id: str
+    tool: str
+    requested_order: int
+    run_depth: int
+    child_run_id: str | None
+
+
+class ToolCallBatchItemCompletedEvent(TypedDict):
+    type: Literal["tool_call_batch_item_completed"]
+    batch_id: str
+    tool: str
+    requested_order: int
+    completion_order: int
+    run_depth: int
+    child_run_id: str | None
+
+
+class SubAgentEvent(TypedDict):
+    type: Literal["sub_agent_event"]
+    parent_run_id: str
+    child_run_id: str
+    event: "RuntimeEvent"
+    run_depth: int
+
+
+class HookPanickedEvent(TypedDict):
+    type: Literal["hook_panicked"]
+    hook_name: str
+    message: str
+    run_depth: int
+    child_run_id: str | None
+
+
+class AgentUpdatedEvent(TypedDict):
+    type: Literal["agent_updated"]
+    previous_agent: str
+    new_agent: str
+    run_depth: int
+    child_run_id: str | None
+
+
 RuntimeEvent: TypeAlias = (
     RunStartedEvent
     | ModelCallStartedEvent
     | ModelStreamChunkEvent
     | ModelCallCompletedEvent
+    | MessageStartedEvent
+    | MessageUpdatedEvent
+    | MessageEndedEvent
+    | ToolDispatchedEvent
+    | ToolSettledEvent
     | ToolCallStartedEvent
     | ToolCallUpdateEvent
     | ToolCallCompletedEvent
@@ -405,9 +591,12 @@ RuntimeEvent: TypeAlias = (
     | AsyncToolProgressEvent
     | AsyncToolCompletedEvent
     | SkillContentReadEvent
+    | PermissionDecidedEvent
     | ApprovalRequestedEvent
     | ApprovalGrantedEvent
     | ApprovalDeniedEvent
+    | RequestOpenedEvent
+    | RequestResolvedEvent
     | BudgetWarningEvent
     | RuntimeWarningEvent
     | SkillMissingCapabilitiesEvent
@@ -419,9 +608,18 @@ RuntimeEvent: TypeAlias = (
     | SubAgentFailedEvent
     | RunRestartedEvent
     | RunAbortedEvent
+    | ProcessesTerminatedEvent
     | EventsDroppedEvent
     | RunCompletedEvent
     | RunFailedEvent
+    | ModelRetryEvent
+    | ToolCallRetryEvent
+    | ToolCallBatchStartedEvent
+    | ToolCallBatchItemStartedEvent
+    | ToolCallBatchItemCompletedEvent
+    | SubAgentEvent
+    | HookPanickedEvent
+    | AgentUpdatedEvent
 )
 
 class AgentError(Exception):
@@ -480,20 +678,73 @@ def transcribe(
     format: str,
     language: str | None = None,
     provider: str | None = None,
+    model: str | None = None,
     api_key: str | None = None,
     api_key_env: str | None = None,
     api_url: str | None = None,
     options: dict[str, Any] | None = None,
 ) -> str: ...
 
-AsrStreamEvent: TypeAlias = dict[str, Any]
-
 class AsrContextMessage(TypedDict):
     role: Literal["user", "assistant"]
     text: str
 
+
+class AsrDraftEvent(TypedDict):
+    kind: Literal["draft"]
+    text: str
+    segment_id: str | None
+
+class AsrStableEvent(TypedDict):
+    kind: Literal["stable"]
+    text: str
+    segment_id: str | None
+    update: Literal["append", "snapshot"]
+
+class AsrTurnEvent(TypedDict):
+    kind: Literal["turn"]
+    segment_id: str | None
+
+class AsrSessionStartedEvent(TypedDict):
+    kind: Literal["session_started"]
+    session_id: str | None
+
+class AsrRouteSelectedEvent(TypedDict):
+    kind: Literal["route_selected"]
+    provider: str
+    model: str
+
+class AsrSessionClosedEvent(TypedDict):
+    kind: Literal["session_closed"]
+
+class AsrErrorEvent(TypedDict):
+    kind: Literal["error"]
+    code: str | None
+    message: str
+    fatal: bool
+    # "finalize" when the error answers finalize(); such an error is non-fatal
+    operation: str | None
+    # the upstream's own error detail ({"code", "message", ...}), when it sent one
+    upstream: dict[str, object] | None
+
+class AsrExtrasEvent(TypedDict):
+    kind: Literal["extras"]
+    data: JsonValue
+
+AsrStreamEvent: TypeAlias = (
+    AsrDraftEvent
+    | AsrStableEvent
+    | AsrTurnEvent
+    | AsrSessionStartedEvent
+    | AsrRouteSelectedEvent
+    | AsrSessionClosedEvent
+    | AsrErrorEvent
+    | AsrExtrasEvent
+)
+
 class AsrStream:
     async def send_audio(self, audio: bytes) -> None: ...
+    async def finalize(self) -> None: ...
     def finish(self) -> None: ...
     async def wait(self) -> None: ...
 
@@ -504,12 +755,120 @@ async def start_asr_stream(
     on_event: Callable[[AsrStreamEvent], None],
     language: str | None = None,
     provider: str | None = None,
+    model: str | None = None,
     api_key: str | None = None,
     api_key_env: str | None = None,
     api_url: str | None = None,
     context: list[AsrContextMessage] | None = None,
     options: dict[str, Any] | None = None,
 ) -> AsrStream: ...
+
+CancelReason: TypeAlias = Literal["user", "timeout", "upstream", "host_disconnected", "watcher"]
+ApprovalScope: TypeAlias = Literal["once", "session"]
+Enforcement: TypeAlias = Literal["none", "soft", "hard"]
+ToolEffect: TypeAlias = Literal[
+    "read", "write_workspace", "write_outside", "network", "credential", "destructive", "process"
+]
+
+
+class ApproveRequest(TypedDict):
+    type: Literal["approve"]
+
+
+class DenyRequest(TypedDict):
+    type: Literal["deny"]
+    reason: NotRequired[str | None]
+
+
+class AnswerRequest(TypedDict):
+    type: Literal["answer"]
+    payload: JsonValue
+
+
+class RequestResponse(TypedDict):
+    decision: Literal["approve", "deny"] | ApproveRequest | DenyRequest | AnswerRequest
+    scope: NotRequired[ApprovalScope]
+    session_rules: NotRequired[JsonValue]
+
+
+class EnforcementFacts(TypedDict):
+    backend: str | None
+    isolation: Enforcement
+    permission_gate: Enforcement
+    code_execution: Enforcement | None
+    read_only: Enforcement
+
+
+class Capabilities(TypedDict):
+    resume: bool
+    preemptive_cancel: bool
+    approval_scopes: list[ApprovalScope]
+    builtin_request_kinds: list[str]
+    host_request_kinds: bool
+    parallel_tools: bool
+    delegation: bool
+    effects: list[ToolEffect]
+    enforcement: EnforcementFacts
+    lossless_events: bool
+
+
+class AttemptStarted(TypedDict):
+    kind: Literal["attempt_started"]
+    attempt_id: str
+    run_id: str
+    step: int
+    ordinal: int
+    purpose: Literal["agent_step", "compaction_summary"]
+    provider: str | None
+    model: str | None
+
+
+class AttemptFinished(TypedDict):
+    kind: Literal["attempt_finished"]
+    attempt_id: str
+    run_id: str
+    step: int
+    outcome: Literal["returned", "adapter_error", "cancelled"]
+
+
+AttemptMetadata: TypeAlias = AttemptStarted | AttemptFinished
+
+
+class AttemptPage(TypedDict):
+    records: list[AttemptMetadata]
+    next_cursor: str | None
+    invalid_records: int
+    expired_records: int
+    observed_drops: int
+
+
+class AttemptReader:
+    async def read(self, cursor: str | None = None, *, limit: int | None = None) -> AttemptPage: ...
+    async def revoke(self) -> None: ...
+
+
+class EvidenceStore:
+    @staticmethod
+    async def open(path: str) -> EvidenceStore: ...
+    async def authorize(self, sqlite_path: str, session_id: str) -> AttemptReader: ...
+
+
+class SessionOptions(TypedDict):
+    evidence: NotRequired[EvidenceStore]
+    sqlite_path: str
+    session_id: str
+
+
+class Run:
+    def __aiter__(self) -> Run: ...
+    async def __anext__(self) -> RuntimeEvent: ...
+    async def __aenter__(self) -> Run: ...
+    async def __aexit__(self, *exc_info: object) -> None: ...
+    def cancel(self, reason: CancelReason | None = None, message: str | None = None) -> bool: ...
+    async def respond(self, request_id: str, payload: RequestResponse) -> None: ...
+    def capabilities(self) -> Capabilities: ...
+    async def wait(self) -> RunCompletedEvent | RunFailedEvent | RunAbortedEvent: ...
+    async def aclose(self) -> None: ...
 
 class Agent:
     def __init__(
@@ -537,12 +896,23 @@ class Agent:
         func: Callable[..., Any] | None = None,
         side_effect: bool = False,
         approval: str | None = None,
+        execution_mode: str | None = None,
+        commit_tool: str | None = None,
+        draft_tool: str | None = None,
+        # Declared effects ("read", "write_workspace", "write_outside",
+        # "network", "credential", "destructive", "process"); overrides
+        # side_effect when given.
+        effects: list[str] | None = None,
     ) -> Callable[..., Any]: ...
     def register_tool(
         self,
         func: Callable[..., Any],
         side_effect: bool = False,
         approval: str | None = None,
+        execution_mode: str | None = None,
+        commit_tool: str | None = None,
+        draft_tool: str | None = None,
+        effects: list[str] | None = None,
     ) -> None: ...
     def register_agent_tool(
         self,
@@ -556,9 +926,28 @@ class Agent:
     # dicts (same serde shape as session snapshots, e.g.
     # {"role": "user", "content": [{"Text": "..."}]}); forwarded to
     # AgentRun.start_with_messages as the run's initial history.
+    def start_run(
+        self, input: str, messages: list[dict[str, Any]] | None = None,
+        *, session: SessionOptions | None = None,
+    ) -> Awaitable[Run]: ...
+    def resume_session(
+        self, session: SessionOptions, input: str | None = None
+    ) -> Awaitable[Run]: ...
     def run_sync(self, input: str, messages: list[dict[str, Any]] | None = None) -> list[RuntimeEvent]: ...
     def run(self, input: str, messages: list[dict[str, Any]] | None = None) -> list[RuntimeEvent]: ...
     def run_stream(self, input: str, on_event: Callable[[RuntimeEvent], None], messages: list[dict[str, Any]] | None = None) -> None: ...
-    def respond_approval(self, run_id_str: str, approved: bool) -> None: ...
+    # Answer request `request_id` of the active run, e.g.
+    # {"decision": "approve"}, {"decision": "deny"},
+    # {"decision": {"type": "answer", "payload": ...}}, optionally with
+    # "scope": "session".
+    def respond(self, request_id: str, payload: dict[str, Any]) -> None: ...
+    # Cancel the active run; reason is "user" (default), "timeout",
+    # "upstream", "host_disconnected" or "watcher". True when this call
+    # cancelled it.
+    def abort(self, reason: str | None = None, message: str | None = None) -> bool: ...
+    # What a run of this agent supports (resume, preemptive_cancel,
+    # approval_scopes, request kinds, parallel_tools, delegation, effects,
+    # enforcement, lossless_events).
+    def capabilities(self) -> dict[str, Any]: ...
 
 __all__: list[str]

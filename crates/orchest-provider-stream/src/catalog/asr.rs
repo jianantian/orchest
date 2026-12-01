@@ -7,12 +7,20 @@
 use std::sync::LazyLock;
 
 use orchest_protocol::{Capability, Modality};
-use orchest_provider_core::catalog::{AsrCatalogExt, CatalogExt, ModelRecord, ModelStatus};
+use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
 
 /// Stream-tier ASR models exposed for discovery and model-pinned registry entries.
 pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
     vec![
         // Source: docs/external/aliyun/asr/realtime/base.md
+        // Deprecated 2026-10-29: aliyun support told the maintainer that
+        // Fun-ASR Realtime is being retired. There is no public announcement
+        // yet, so the docs/external mirror still lists it. The maintainer
+        // also reports poor recognition quality on the Singapore
+        // (dashscope-intl) endpoint, so it is not recommended there either.
+        // The row stays
+        // resolvable by id for 1.x (ADR-0003 D4 catalog rules) but is no
+        // longer the provider default.
         ModelRecord {
             id: "aliyun/fun-asr-realtime",
             provider: "aliyun",
@@ -27,10 +35,11 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             interruptible: false,
             tools: false,
             thinking: false,
-            status: ModelStatus::Stable,
-            default_for_provider: true,
+            status: ModelStatus::Deprecated,
+            default_for_provider: false,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
         },
         // Source: https://help.aliyun.com/zh/model-studio/fun-asr-client-events
         // Same inference-WS dialect as Fun-ASR (run-task/finish-task). Not
@@ -42,7 +51,7 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             capability: Capability::Asr,
             display_name: "Qwen-Audio 3.0 ASR Flash Streaming",
             description:
-                "阿里云 DashScope Qwen-Audio 3.0 流式语音识别，与 Fun-ASR Realtime 共用 inference WebSocket（run-task）方言",
+                "阿里云 DashScope Qwen-Audio 3.0 流式语音识别，inference WebSocket（run-task）方言",
             input_modalities: vec![Modality::Audio],
             output_modalities: vec![Modality::Text],
             streaming: true,
@@ -51,9 +60,10 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             tools: false,
             thinking: false,
             status: ModelStatus::Stable,
-            default_for_provider: false,
+            default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: Some(crate::asr::aliyun::QWEN_STREAM_PRICE),
+            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
         },
         // Source: docs/external/volceengine/asr.md
         ModelRecord {
@@ -73,7 +83,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::volcengine::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -93,7 +104,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: Some(crate::asr::deepgram::NOVA_3_PRICE),
+            ext: CatalogExt::Asr(crate::asr::deepgram::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -113,7 +125,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::soniox::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -133,7 +146,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::elevenlabs::CATALOG_EXT),
         },
     ]
 });

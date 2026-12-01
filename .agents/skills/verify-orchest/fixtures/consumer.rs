@@ -8,7 +8,7 @@ use orchest::model::{
     RequestOptions, StopReason, StreamEvent, TokenUsage,
 };
 use orchest::run::{AgentConfig, AgentRun};
-use orchest::session::{SessionStore, SqliteSessionStore};
+use orchest::session::{SessionError, SessionLog, SessionStore, SqliteSessionStore};
 use orchest::tool::{
     registry::ToolRegistry, Approval, JsonSchema, Tool, ToolContext, ToolDef, ToolError,
     ToolMetadata, ToolOutput,
@@ -147,7 +147,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut tools = ToolRegistry::new();
         tools.register(Arc::new(RecordProbe {
             schema: json!({"type":"object","properties":{"nonce":{"type":"string"}},"required":["nonce"]}),
-            metadata: ToolMetadata { side_effect: true, approval: Approval::Never, ..Default::default() },
+            metadata: ToolMetadata { effects: orchest::tool::ToolEffects::of([orchest::tool::ToolEffect::WriteWorkspace]), approval: Approval::Never, ..Default::default() },
         }))?;
         AgentRun::start(
             config,
@@ -158,8 +158,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         let store: Arc<dyn SessionStore> = Arc::new(SqliteSessionStore::open("session.sqlite")?);
         let session = "verify-restart";
+        if mode == "inspect" {
+            let log = SessionLog::from_events(store.read(session, 1).await?)?;
+            let projection = log.projection();
+            println!(
+                "{}",
+                json!({"projection": {"run_id": projection.run_id,
+                "messages": projection.messages, "step": projection.step,
+                "budget_used": projection.budget_used}, "events": log.events(),
+                "meta": store.get_meta(session).await?})
+            );
+            return Ok(());
+        }
         if mode == "save" {
-            if store.load(session).await?.is_some() {
+            if !store.read(session, 1).await?.is_empty() {
                 return Err("session is not empty".into());
             }
             let config = AgentConfig::builder("verify-restart", "verification/memory")
@@ -173,25 +185,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ToolRegistry::new(),
             )
         } else if mode == "resume" {
-            let mut snapshot = store.load(session).await?.ok_or("no persisted session")?;
-            // Resume must reject a deserialized snapshot before the store is reattached.
-            if AgentRun::resume(
-                snapshot.clone(),
-                Arc::new(MemoryModel { resumed: true }),
-                ToolRegistry::new(),
-            )
-            .is_ok()
-            {
-                return Err("missing session store unexpectedly accepted".into());
+            let unconfigured =
+                AgentConfig::builder("verify-restart", "verification/memory").build()?;
+            if !matches!(
+                AgentRun::resume(
+                    unconfigured,
+                    Arc::new(MemoryModel { resumed: true }),
+                    ToolRegistry::new()
+                )
+                .await,
+                Err(SessionError::NotConfigured)
+            ) {
+                return Err("unconfigured session resume did not return NotConfigured".into());
             }
             println!("{}", json!({"precondition":"missing_store_rejected"}));
-            snapshot.active_config = snapshot.active_config.with_session_store(store, session);
+            let config = AgentConfig::builder("verify-restart", "verification/memory")
+                .max_steps(4)
+                .session_store(store, session)
+                .build()?;
             AgentRun::resume_with_input(
-                snapshot,
+                config,
                 "Recall the original marker.".into(),
                 Arc::new(MemoryModel { resumed: true }),
                 ToolRegistry::new(),
-            )?
+            )
+            .await?
         } else {
             return Err("unknown mode".into());
         }

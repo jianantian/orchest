@@ -9,16 +9,21 @@ mod asr_stream;
 mod atomic;
 mod decision;
 mod error;
+mod evidence;
+mod run_stream;
+mod tts;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use pyo3::exceptions::PyRuntimeError;
+use orchest::bindings::run::{BindingAgent, BindingRunSlot};
+use orchest::bindings::tools::{agent_tool, write_file_tool};
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use run_stream::{run_error, session_options, wrap_run, NativeRun};
 use serde_json::Value;
-use tokio::sync::Mutex as TokioMutex;
 
 use orchest::bindings::{
     budget_config_from_binding, messages_from_wire_values, parse_binding_approval,
@@ -31,15 +36,14 @@ use orchest::model::{
     ThinkingLevel,
 };
 use orchest::run::{
-    AgentConfig, AgentRun, ApprovalMode, ModelConfig, RetryPolicy, RunHandle, RunInput,
-    SkillDisclosure, SkillsConfig,
+    AgentConfig, AgentRun, ApprovalMode, ModelConfig, RetryPolicy, RunInput, SkillDisclosure,
+    SkillsConfig,
 };
 use orchest::tool::async_job::{JobHandle, JobStatus};
-use orchest::tool::builtin::WriteFileTool;
 use orchest::tool::registry::ToolRegistry;
 use orchest::tool::{
-    Approval, JsonSchema, Tool, ToolContext, ToolError, ToolExecutionMode, ToolMetadata,
-    ToolOutput, ToolSource,
+    Approval, JsonSchema, Tool, ToolContext, ToolEffects, ToolError, ToolExecutionMode,
+    ToolMetadata, ToolOutput, ToolSource,
 };
 use orchest_provider::{create_adapter_from_config, normalize_provider_model};
 
@@ -108,7 +112,7 @@ struct Agent {
     retry: Option<bool>,
     tools: Vec<PyToolDef>,
     native_tools: Vec<Arc<dyn Tool>>,
-    run_handle: Arc<TokioMutex<Option<RunHandle>>>,
+    run_slot: BindingRunSlot,
 }
 
 #[derive(Clone)]
@@ -125,7 +129,7 @@ struct PyToolDef {
     description: String,
     input_schema: Value,
     approval: Approval,
-    side_effect: bool,
+    effects: ToolEffects,
     execution_mode: ToolExecutionMode,
     callback: Py<PyAny>,
 }
@@ -385,7 +389,11 @@ fn runtime_event_to_dict(py: Python<'_>, event: &RuntimeEvent) -> PyResult<Py<Py
     // Target-language glue remains here: core produces JSON, PyO3 converts it to a Python dict.
     let event_obj = runtime_event_to_wire_value(event)
         .map_err(|e| PyRuntimeError::new_err(format!("failed to serialize event: {e}")))?;
-    let json_str = serde_json::to_string(&event_obj)
+    wire_event_to_dict(py, &event_obj)
+}
+
+fn wire_event_to_dict(py: Python<'_>, event_obj: &Value) -> PyResult<Py<PyDict>> {
+    let json_str = serde_json::to_string(event_obj)
         .map_err(|e| PyRuntimeError::new_err(format!("failed to serialize event dict: {e}")))?;
 
     let json_mod = py.import("json")?;
@@ -523,6 +531,17 @@ impl Agent {
         Ok(config)
     }
 
+    fn prepare_agent(&self) -> PyResult<BindingAgent> {
+        let config = self.build_config()?;
+        let registry = self.build_registry()?;
+        let model = self.build_model()?;
+        Ok(BindingAgent {
+            config,
+            model,
+            registry,
+        })
+    }
+
     fn build_registry(&self) -> Result<ToolRegistry, PyErr> {
         let mut registry = ToolRegistry::new();
         for tool in &self.native_tools {
@@ -534,7 +553,7 @@ impl Agent {
             let tool = PyTool {
                 def: tool_def.clone(),
                 metadata: ToolMetadata {
-                    side_effect: tool_def.side_effect,
+                    effects: tool_def.effects,
                     approval: tool_def.approval,
                     execution_mode: tool_def.execution_mode.clone(),
                     source: ToolSource::InProcess,
@@ -615,7 +634,7 @@ impl Agent {
             retry,
             tools: Vec::new(),
             native_tools: Vec::new(),
-            run_handle: Arc::new(TokioMutex::new(None)),
+            run_slot: BindingRunSlot::default(),
         })
     }
 
@@ -624,7 +643,7 @@ impl Agent {
     }
 
     /// Register a tool. Supports `@agent.tool` (bare decorator).
-    #[pyo3(signature = (func=None, side_effect=false, approval=None, execution_mode=None, commit_tool=None, draft_tool=None))]
+    #[pyo3(signature = (func=None, side_effect=false, approval=None, execution_mode=None, commit_tool=None, draft_tool=None, effects=None))]
     #[allow(clippy::too_many_arguments)] // justified: Python decorator metadata surface
     fn tool(
         &mut self,
@@ -635,6 +654,7 @@ impl Agent {
         execution_mode: Option<String>,
         commit_tool: Option<String>,
         draft_tool: Option<String>,
+        effects: Option<Vec<String>>,
     ) -> PyResult<Py<PyAny>> {
         if let Some(func) = func {
             let name: String = func.getattr(py, "__name__")?.extract(py)?;
@@ -646,13 +666,15 @@ impl Agent {
             let resolved = parse_binding_approval(approval.as_deref(), Approval::Never);
             let execution_mode =
                 parse_execution_mode(execution_mode.as_deref(), commit_tool, draft_tool)?;
+            let effects = orchest::bindings::parse_binding_effects(effects.as_deref(), side_effect)
+                .map_err(PyValueError::new_err)?;
 
             self.tools.push(PyToolDef {
                 name,
                 description,
                 input_schema,
                 approval: resolved,
-                side_effect,
+                effects,
                 execution_mode,
                 callback: func.clone_ref(py),
             });
@@ -666,7 +688,7 @@ impl Agent {
     }
 
     /// Explicitly register a tool with metadata options.
-    #[pyo3(signature = (func, side_effect=false, approval=None, execution_mode=None, commit_tool=None, draft_tool=None))]
+    #[pyo3(signature = (func, side_effect=false, approval=None, execution_mode=None, commit_tool=None, draft_tool=None, effects=None))]
     #[allow(clippy::too_many_arguments)] // justified: Python tool metadata surface
     fn register_tool(
         &mut self,
@@ -677,6 +699,7 @@ impl Agent {
         execution_mode: Option<String>,
         commit_tool: Option<String>,
         draft_tool: Option<String>,
+        effects: Option<Vec<String>>,
     ) -> PyResult<()> {
         let name: String = func.getattr(py, "__name__")?.extract(py)?;
         let description: String = func
@@ -687,13 +710,15 @@ impl Agent {
         let resolved = parse_binding_approval(approval.as_deref(), Approval::Never);
         let execution_mode =
             parse_execution_mode(execution_mode.as_deref(), commit_tool, draft_tool)?;
+        let effects = orchest::bindings::parse_binding_effects(effects.as_deref(), side_effect)
+            .map_err(PyValueError::new_err)?;
 
         self.tools.push(PyToolDef {
             name,
             description,
             input_schema,
             approval: resolved,
-            side_effect,
+            effects,
             execution_mode,
             callback: func,
         });
@@ -709,61 +734,61 @@ impl Agent {
         agent: &Agent,
         input_key: Option<String>,
     ) -> PyResult<()> {
-        let input_key = input_key.unwrap_or_else(|| "question".to_string());
-        let child_config = agent.build_config()?;
-        let child_registry = agent.build_registry()?;
-        let child_model = agent.build_model()?;
-        let input_schema = serde_json::json!({
-            "type": "object",
-            "properties": {
-                input_key.clone(): {
-                    "type": "string",
-                    "description": "Task or question to delegate to the child agent"
-                }
-            },
-            "required": [input_key.clone()]
-        });
-        let mapper_key = input_key.clone();
-        let input_mapper = Arc::new(move |value: Value| {
-            value
-                .get(&mapper_key)
-                .and_then(Value::as_str)
-                .map(String::from)
-                .ok_or_else(|| {
-                    ToolError::fatal(format!("missing required parameter '{mapper_key}'"))
-                        .with_code("MISSING_PARAM")
-                })
-        });
-        let output_mapper = Arc::new(|details: Value| {
-            details
-                .get("output")
-                .cloned()
-                .unwrap_or_else(|| details.clone())
-        });
-
-        self.native_tools.push(
-            child_config
-                .as_tool(&name, &description)
-                .model(child_model)
-                .registry(child_registry)
-                .input_schema(input_schema)
-                .input_mapper(move |v| input_mapper(v))
-                .output_extractor(move |v| output_mapper(v))
-                .build()
-                .map_err(|e| {
-                    PyRuntimeError::new_err(format!("failed to build sub-agent tool: {e}"))
-                })?,
-        );
-
+        let tool = agent_tool(&name, &description, agent.prepare_agent()?, input_key).map_err(
+            |error| PyRuntimeError::new_err(format!("failed to build sub-agent tool: {error}")),
+        )?;
+        self.native_tools.push(tool);
         Ok(())
     }
 
     #[pyo3(signature = (approval=None))]
     fn register_write_file_tool(&mut self, approval: Option<String>) -> PyResult<()> {
-        let resolved = parse_binding_approval(approval.as_deref(), Approval::Always);
-        self.native_tools
-            .push(Arc::new(WriteFileTool::new_with_approval(resolved)));
+        self.native_tools.push(write_file_tool(approval.as_deref()));
         Ok(())
+    }
+
+    /// Start a run for asynchronous, pull-based event consumption.
+    #[pyo3(signature = (input, messages=None, *, session=None))]
+    fn start_run<'py>(
+        &self,
+        py: Python<'py>,
+        input: String,
+        messages: Option<Vec<Py<PyAny>>>,
+        session: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let session = session.map(session_options).transpose()?;
+        let agent = self.prepare_agent()?;
+        let messages = py_messages_to_core(py, messages)?;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let stream = reservation
+                .start(agent, RunInput::text(input), messages, session)
+                .await
+                .map_err(run_error)?;
+            wrap_run(stream)
+        })
+    }
+
+    /// Resume a local session, optionally appending a new user turn.
+    #[pyo3(signature = (session=None, input=None))]
+    fn resume_session<'py>(
+        &self,
+        py: Python<'py>,
+        session: Option<&Bound<'py, PyDict>>,
+        input: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let session = session
+            .ok_or_else(|| run_error(orchest::session::SessionError::NotConfigured.into()))?;
+        let session = session_options(session)?;
+        let agent = self.prepare_agent()?;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let stream = reservation
+                .resume(agent, session, input.map(RunInput::text))
+                .await
+                .map_err(run_error)?;
+            wrap_run(stream)
+        })
     }
 
     /// Synchronous run: collects all events and returns as a list.
@@ -780,11 +805,11 @@ impl Agent {
         input: String,
         messages: Option<Vec<Py<PyAny>>>,
     ) -> PyResult<Bound<'py, pyo3::types::PyList>> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
         let config = self.build_config()?;
         let registry = self.build_registry()?;
         let model_adapter = self.build_model()?;
         let initial_messages = py_messages_to_core(py, messages)?;
-        let run_handle_ref = Arc::clone(&self.run_handle);
 
         let rt = tokio::runtime::Runtime::new()
             .map_err(|e| PyRuntimeError::new_err(format!("failed to create runtime: {e}")))?;
@@ -798,26 +823,12 @@ impl Agent {
                     model_adapter,
                     registry,
                 );
-
-                // Store the handle for respond_approval
-                {
-                    let mut guard = run_handle_ref.lock().await;
-                    *guard = Some(handle);
-                }
-
+                let run = reservation.attach(handle);
                 let mut events = Vec::new();
                 while let Some(event) = event_rx.recv().await {
                     events.push(event);
                 }
-
-                // Wait for run to finish and clear handle
-                {
-                    let mut guard = run_handle_ref.lock().await;
-                    if let Some(h) = guard.take() {
-                        h.wait().await;
-                    }
-                }
-
+                run.join().await;
                 events
             })
         });
@@ -864,89 +875,105 @@ impl Agent {
         on_event: Py<PyAny>,
         messages: Option<Vec<Py<PyAny>>>,
     ) -> PyResult<()> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
         let config = self.build_config()?;
         let registry = self.build_registry()?;
         let model_adapter = self.build_model()?;
         let initial_messages = py_messages_to_core(py, messages)?;
-        let run_handle_ref = Arc::clone(&self.run_handle);
+        let rt = tokio::runtime::Runtime::new()
+            .map_err(|e| PyRuntimeError::new_err(format!("failed to create runtime: {e}")))?;
+        let (run, mut events) = {
+            let _runtime = rt.enter();
+            let (handle, events) = AgentRun::start_with_messages(
+                config,
+                initial_messages,
+                RunInput::text(input),
+                model_adapter,
+                registry,
+            );
+            (reservation.attach(handle), events)
+        };
 
-        let (tx, rx) = std::sync::mpsc::channel::<RuntimeEvent>();
-
-        std::thread::spawn(move || {
-            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-            rt.block_on(async move {
-                let (handle, mut event_rx) = AgentRun::start_with_messages(
-                    config,
-                    initial_messages,
-                    RunInput::text(input),
-                    model_adapter,
-                    registry,
-                );
-                {
-                    let mut guard = run_handle_ref.lock().await;
-                    *guard = Some(handle);
-                }
-                while let Some(event) = event_rx.recv().await {
-                    if tx.send(event).is_err() {
-                        break;
-                    }
-                }
-                // channel drop signals Python side we are done
-            });
-        });
-
-        loop {
+        let result = (|| loop {
             py.check_signals()?;
-            match rx.try_recv() {
+            match events.try_recv() {
                 Ok(event) => {
                     let dict = runtime_event_to_dict(py, &event)?;
                     on_event.call1(py, (dict,))?;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    // Release GIL while sleeping so Python signal handlers can run.
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
                     py.detach(|| std::thread::sleep(Duration::from_millis(10)));
                 }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
             }
+        })();
+        if result.is_err() {
+            run.cancel(orchest::run::Cancellation::user());
         }
-
-        Ok(())
+        drop(events);
+        py.detach(|| rt.block_on(run.join()));
+        result
     }
 
-    /// Respond to an approval request for an active run.
-    fn respond_approval(&self, run_id_str: String, approved: bool) -> PyResult<()> {
-        let run_handle_ref = Arc::clone(&self.run_handle);
-
-        let rt = tokio::runtime::Runtime::new()
-            .map_err(|e| PyRuntimeError::new_err(format!("failed to create runtime: {e}")))?;
-
-        rt.block_on(async {
-            let guard = run_handle_ref.lock().await;
-            if let Some(ref handle) = *guard {
-                let run_id: orchest::run::RunId = orchest::run::RunId(
-                    uuid::Uuid::parse_str(&run_id_str)
-                        .map_err(|e| PyRuntimeError::new_err(format!("invalid run_id: {e}")))?,
-                );
-                handle
-                    .respond_approval(run_id, approved)
-                    .await
-                    .map_err(PyRuntimeError::new_err)?;
-                Ok(())
-            } else {
-                Err(PyRuntimeError::new_err(
-                    "no active run to respond to — call run() or run_sync() first",
-                ))
-            }
+    /// Answer the request `request_id` of the active run. `payload` is the
+    /// response: `{"decision": "approve" | "deny"}` or
+    /// `{"decision": {"type": "answer", "payload": ...}}`, optionally with
+    /// `"scope": "session"` to remember an approval for the session.
+    fn respond(&self, py: Python<'_>, request_id: String, payload: Py<PyAny>) -> PyResult<()> {
+        let payload: String = py
+            .import("json")?
+            .call_method1("dumps", (payload.bind(py),))?
+            .extract()?;
+        let payload: Value = serde_json::from_str(&payload)
+            .map_err(|e| PyValueError::new_err(format!("invalid response payload: {e}")))?;
+        let response =
+            orchest::bindings::parse_binding_response(payload).map_err(PyValueError::new_err)?;
+        let handle = self.run_slot.current().ok_or_else(|| {
+            PyRuntimeError::new_err("no active run to respond to — start a run first")
+        })?;
+        let request_id = orchest::run::RequestId::from(request_id);
+        py.detach(|| {
+            pyo3_async_runtimes::tokio::get_runtime()
+                .block_on(handle.respond(&request_id, response))
+                .map_err(|e| PyRuntimeError::new_err(e.to_string()))
         })
+    }
+
+    /// Cancel the active run. `reason` is "user" (default), "timeout",
+    /// "upstream", "host_disconnected" or "watcher". Returns `True` when this
+    /// call cancelled the run, `False` when it was already cancelled or no run
+    /// is active.
+    #[pyo3(signature = (reason=None, message=None))]
+    fn abort(&self, reason: Option<String>, message: Option<String>) -> PyResult<bool> {
+        let cancellation =
+            orchest::bindings::parse_binding_cancellation(reason.as_deref(), message)
+                .map_err(PyValueError::new_err)?;
+        Ok(self
+            .run_slot
+            .current()
+            .is_some_and(|handle| handle.cancel(cancellation)))
+    }
+
+    /// What a run of this agent supports, as a dict (see `Capabilities`).
+    fn capabilities<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let capabilities = serde_json::to_string(&self.build_config()?.capabilities())
+            .map_err(|e| PyRuntimeError::new_err(format!("failed to serialize: {e}")))?;
+        py.import("json")?.call_method1("loads", (capabilities,))
     }
 }
 
 #[pymodule]
 fn orchest_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Agent>()?;
+    m.add_class::<NativeRun>()?;
+    m.add_class::<evidence::PyEvidenceStore>()?;
+    m.add_class::<evidence::PyAttemptReader>()?;
     m.add_function(wrap_pyfunction!(atomic::complete, m)?)?;
     m.add_function(wrap_pyfunction!(decision::decide, m)?)?;
     m.add_function(wrap_pyfunction!(asr::transcribe, m)?)?;
+    m.add_class::<tts::NativeTtsStream>()?;
+    m.add_function(wrap_pyfunction!(tts::synthesize, m)?)?;
+    m.add_function(wrap_pyfunction!(tts::open_stream, m)?)?;
     m.add_class::<asr_stream::NativeAsrStream>()?;
     m.add_function(wrap_pyfunction!(asr_stream::start_asr_stream, m)?)?;
     Ok(())

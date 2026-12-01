@@ -1,27 +1,47 @@
 # SDK · Python
 
-Orchest 的 Python SDK 是 `orchest` 包（PyO3 绑定到 Rust 核心）。Rust 核心概念见 [quickstart](./quickstart.md)；本文聚焦 Python 用法。
+Orchest 的 Python SDK 是 PyPI 上的 `orchest-py` 包，导入名 `orchest`（PyO3 绑定到 Rust 核心）。Rust 核心概念见 [quickstart](./quickstart.md)；本文聚焦 Python 用法。
 
 ## 1. 安装
 
-开发模式用 [maturin](https://www.maturin.rs/) 在本地构建扩展：
+```bash
+pip install orchest-py      # 或：uv add orchest-py
+```
+
+需要 Python ≥ 3.11。每个平台一个 stable-ABI（`cp311-abi3`）wheel，覆盖 3.11 及以后所有 CPython 版本，不需要 Rust 工具链：
+
+| 平台 | 安装方式 |
+| --- | --- |
+| Linux x86_64（glibc ≥ 2.28） | 预编译 wheel |
+| Linux arm64（glibc ≥ 2.28） | 预编译 wheel |
+| macOS arm64 | 预编译 wheel |
+| 其他平台（Windows、Intel macOS、musl/Alpine） | pip 回退到 sdist 从源码构建，需要 Rust 工具链 |
+
+Linux wheel 静态链接 OpenSSL，不依赖系统的 `libssl` / `libcrypto`，证书仍从系统 CA 库读取。
+
+> **导入名冲突**：orchest.io 的无关项目 `orchest` 包也导入为 `orchest`。`orchest-py` 不能和它装在同一个环境里，两者会互相覆盖文件。
+
+### 版本
+
+当前发布的 Python SDK 是 PyPI 上的 `orchest-py 0.2.0`。从下一版 `0.3.0` 起，Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
+
+SDK 0.x 的 minor 版本可能改动 Python API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本（如 `0.2.0rc1`）需要显式指定版本或加 `--pre`。
+
+### 从源码构建（贡献者）
+
+开发 Orchest 本身时用 [maturin](https://www.maturin.rs/) 在本地构建扩展：
 
 ```bash
 pip install maturin
 maturin develop          # 或：uvx maturin develop
 ```
 
-> PyPI 发布计划于 v1.0。在那之前用 `maturin develop` 从源码构建。
-
-下游项目使用 uv 时，可直接从 Orchest checkout 构建 editable 包：
+下游项目要跟随未发布的改动时，可直接从 Orchest checkout 构建 editable 包：
 
 ```bash
 uv add --editable /absolute/path/to/orchest
 uv run maturin develop --manifest-path /absolute/path/to/orchest/crates/orchest-py/Cargo.toml
 ```
-
-原生扩展绑定 CPython ABI；切换到 CPython 3.12 或重建虚拟环境后，需要在该解释器环境中重新执行
-`uv run maturin develop`，不能复用其他 Python 小版本构建的扩展。
 
 ## 2. 基础用法
 
@@ -41,6 +61,46 @@ events = agent.run("What's the weather in Tokyo?")
 `Agent(...)` 必填参数：`name`（日志与 handoff 使用的人类可读名称）、`model`（`provider/model` 字符串）、`system_prompt`。常用可选参数：`api_key_env`（也可用 `api_key` 显式传，或 `api_url` 指向自建端点）、`max_tokens`、`budget`、`request_options`、`retry`（`True` 开启推荐模型重试：429/5xx/timeout/流中断，3 次指数退避；默认不重试）。
 
 `run(input, messages=None)` 和 `run_sync(input, messages=None)` 都返回 `list[RuntimeEvent]`（一次性返回事件列表，不是流式 generator）。`messages` 是多轮历史（session 快照同款 serde 形状），经 `AgentRun::start_with_messages` 带入；`run_stream(input, on_event, messages=None)` 同理。事件 `run_completed.stop_reason` 标记完成原因：`"MaxTokens"` 表示输出被截断，消费方应续写/重试/报错，而非直接使用。
+
+### 0.3.0 异步运行与本地恢复
+
+宿主需要边接收事件边处理审批时，用 `await agent.start_run(input)` 返回的 `Run`。在 `async with run` 内用 `async for` 读取事件。收到 `approval_requested` 时，按 `request_id` 调用 `await run.respond(request_id, {"decision": "approve"})`，也可拒绝或提供结构化答案。用 `run.capabilities()` 查询当前运行的能力。
+
+读完事件后调用 `await run.wait()`，取得根运行最终的 `run_completed`、`run_failed` 或 `run_aborted`。过早等待会返回 `AgentError`，其 `code` 为 `run_events_pending`，之后仍可继续读。用 `run.cancel()` 请求取消后可以读到终止事件。退出上下文或调用 `await run.aclose()` 会释放接收器并等待运行清理。
+
+配置本地会话时，将 `{"sqlite_path": "/path/to/sessions.sqlite", "session_id": "example"}` 作为 `start_run` 的关键字参数 `session`。重建 Agent 和工具后，用 `await agent.resume_session(session)` 恢复，或传入第二个参数追加新用户输入。SQLite 存储由宿主管理。同一数据库中的同一 Session 同时只允许一个写入者。占用时收到 `session_writer_conflict`，已有会话重复新建时收到 `session_already_exists`。
+
+原有 `run`、`run_sync`、`run_stream` 的成功调用和返回形状沿用 0.2。单个 Agent 的全部运行入口共用一个占用槽，重叠启动返回 `run_active`。完整流程见 [异步审批与恢复示例](../../examples/python/agents/async_run.py)。
+
+### 本地 Session 证据
+
+在宿主管理的独立 SQLite 文件中记录模型尝试的元数据。新建或恢复运行时，用 `session["evidence"]` 显式开启。默认关闭，每次恢复都需要重新选择。
+
+```python
+from orchest import EvidenceStore
+
+store = await EvidenceStore.open("/path/to/evidence.sqlite")
+session = {"sqlite_path": "/path/to/sessions.sqlite", "session_id": "example"}
+
+async with await agent.start_run("Summarize this session", session={**session, "evidence": store}) as run:
+    async for event in run:
+        pass
+    await run.wait()
+
+reader = await store.authorize(**session)
+cursor = None
+while True:
+    page = await reader.read(cursor, limit=16)
+    for record in page["records"]:
+        print(record["attempt_id"], record["kind"])
+    cursor = page["next_cursor"]
+    if cursor is None:
+        break
+```
+
+开始记录包含尝试 ID、运行 ID、步骤、尝试序号、用途、provider 和 model。结束记录包含同一尝试 ID、运行 ID、步骤和结果（`returned`、`adapter_error` 或 `cancelled`）。用 `attempt_id` 跨页关联，尚无结束记录时结果为未知。分页按原始记录推进，筛选后可以返回空页，直到 `next_cursor` 为 `None` 才结束。
+
+`invalid_records`、`expired_records` 和 `observed_drops` 描述可观测的证据缺口。丢弃数来自当前打开的证据库对象，重启后无法补计之前的丢弃。删除会话、同名重建、替换 Session 数据库文件或撤销后，已有句柄返回 `evidence_session_unavailable`。页大小超过 1–64 返回 `evidence_invalid_page_size`，无效或来自其他句柄的游标返回 `evidence_invalid_cursor`。
 
 ### GIL 行为
 
@@ -73,7 +133,7 @@ agent.register_tool(get_weather, approval="never")   # "never" | "when_risky" | 
 
 `requires_approval` 参数已移除；使用 `approval="always"` 表达必须审批，使用 `approval="never"` 表达不审批。`approval_mode="side_effect_only"` 也已移除；用默认 `approval_mode="per_tool"`，并在有副作用的 tool metadata 上设置 `approval="when_risky"` 与 `side_effect=True`。
 
-异步 tool（长任务轮询）返回 `{"async_job": {...}}` 形状，见 [`examples/python/async_tool.py`](../../examples/python/async_tool.py)。
+异步 tool（长任务轮询）返回 `{"async_job": {...}}` 形状，见 [`examples/python/agents/async_tool.py`](../../examples/python/agents/async_tool.py)。
 
 ## 4. 原子下游 API
 
@@ -113,13 +173,23 @@ transcript = transcribe(
     api_key_env="DASHSCOPE_API_KEY",
 )
 
+def on_event(event) -> None:
+    if event["kind"] == "draft":
+        print("…", event["text"])            # 临时结果，同段下一条会整段替换
+    elif event["kind"] == "stable":
+        print("✓", event["text"])            # 已确认文稿；update 为 append 或 snapshot
+    elif event["kind"] == "turn":
+        print("turn", event["segment_id"])   # 一轮说完，可交给业务或 Agent
+
 async def realtime() -> None:
     stream = await start_asr_stream(
         format="pcm",
         sample_rate=16_000,
+        provider="aliyun",
+        model="qwen-audio-3.0-asr-flash-streaming",
         context=[{"role": "user", "text": "Emile，Orchest，Murmur"}],
         api_key_env="DASHSCOPE_API_KEY",
-        on_event=lambda event: print(event),
+        on_event=on_event,
     )
     await stream.send_audio(Path("chunk.pcm").read_bytes())
     stream.finish()
@@ -132,8 +202,29 @@ asyncio.run(realtime())
 `score`；结果保持 snake_case。`confidence`、概率分布、usage 等可选字段未返回时不会补默认值。
 完整客服路由示例见 [`examples/python/providers/decisions.py`](../../examples/python/providers/decisions.py)。
 
-省略 ASR provider 时，一次性识别固定使用 `aliyun/qwen-audio-3.0-asr-flash`，realtime 固定使用
-`aliyun/qwen-audio-3.0-asr-flash-streaming`。`on_event` 必须是同步 callback；返回 coroutine 或抛出异常会终止输入，
+`provider` 只写厂商名（如 `"deepgram"`），模型用独立的 `model` 参数；`provider/model` 合写会被拒绝。
+两者都省略时，一次性识别使用 aliyun 的 `qwen-audio-3.0-asr-flash`，realtime 使用 aliyun 在目录里的默认流式模型
+（目前是 `qwen-audio-3.0-asr-flash-streaming`，与只给 `provider="aliyun"` 时相同）；只给 `provider` 时，一次性识别只在该厂商的一次性模型里选默认，realtime 只在流式模型里选。厂商只有另一类模型时报 `UnsupportedOperation` 并指明该用哪个接口；有多个候选且没有默认时，报错列出可选的 `model`。
+
+realtime 事件按 [ADR-0006](../adr/0006-voice-session-model.md) 的语音模型带 `kind`：
+
+| `kind` | 含义 | 字段 |
+|---|---|---|
+| `draft` | 临时结果，同段下一条整段替换 | `text`、`segment_id` |
+| `stable` | 已确认文稿 | `text`、`segment_id`、`update`（`append` / `snapshot`） |
+| `turn` | 一轮说话结束 | `segment_id`（它结束的那段 stable） |
+| `session_started` / `route_selected` / `session_closed` | 会话生命周期 | — |
+| `error` | provider 错误；`fatal` 为真时 `wait()` 也会抛出 | `code`、`message`、`fatal`、`operation`（回应 `finalize()` 时为 `"finalize"`）、`upstream`（上游自己的错误码等，没有时为 `None`） |
+| `extras` | 厂商特有数据 | `data` |
+
+端侧 VAD 检测到停顿后调用 `await stream.finalize()`：要求 provider 尽快定稿并给出 `turn`，会话保持打开，
+可以继续 `send_audio`。`finalize()` 返回只表示请求已提交，结果看随后的事件：一个 `turn`，或一个
+`operation == "finalize"`、`fatal` 为假的 `error`。上游超时时之后流仍可用；上游报错或会话先结束时，
+这条回执之后会话也随之结束（上游报错时紧跟一条 `fatal` 的 `error`，`wait()` 会抛出）。不支持的模型会同步抛出
+`code == "unsupported_option"` 的 `ModelError`，不发送；会话已结束时调用也会抛出。
+`finish()` 关闭输入并结束会话。
+
+`on_event` 必须是同步 callback；返回 coroutine 或抛出异常会终止输入，
 并由 `wait()` 抛出原始异常。
 
 ## 5. 消费事件
@@ -189,3 +280,51 @@ run_failed
 ## 8. 类型提示
 
 完整签名与 TypedDict 见类型存根 [`python/orchest/__init__.pyi`](../../python/orchest/__init__.pyi)，覆盖 `Agent`、`BudgetOptions`、`RequestOptions`、`RuntimeEvent` 等。
+
+## Speech synthesis
+
+`orchest-py` 0.3.0 uses Rust Orchest 0.3.0 for TTS. Pass a provider,
+its voice ID, and an audio format. The provider's only catalog model is
+selected when `model` is omitted. For Volcengine, use
+`provider_options={"resource_id": "seed-tts-2.0"}` with a compatible voice.
+
+```python
+from orchest import start_tts_duplex, stream_synthesize, synthesize
+
+config = {"provider": "minimax", "voice": "English_expressive_narrator", "format": "mp3"}
+result = await synthesize("Hello.", **config)
+assert isinstance(result["audio"], bytes)
+
+async with await stream_synthesize("Hello again.", **config) as stream:
+    async for event in stream:
+        if event["kind"] == "audio":
+            play(event["audio"])
+    usage = await stream.usage()
+```
+
+For duplex TTS, use `async with await start_tts_duplex(**config) as stream`.
+Run one task to consume `async for event in stream` while another calls
+`append(text)`, `flush()`, `cancel()` or `close()`. Flush submission and
+completion produce `flush_accepted` and `flushed` events with the same
+`context_id` and `flush_id`. Closing drains remaining audio. The async context
+releases the stream if the consumer exits early or raises. Fatal provider
+failures raise `ModelError` with the provider error code.
+
+| Provider | One-shot | Stream complete text | Duplex, Flush, cancel |
+| --- | --- | --- | --- |
+| Aliyun CosyVoice | Yes | Yes | Yes |
+| Volcengine | Yes | Yes | Yes |
+| MiniMax | Yes | Yes | Yes |
+
+The table reflects the protocol and offline contract tests. The live status
+and alignment limitations are recorded in the [Rust acceptance matrix](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md).
+
+Read `usage` on the result or call `await stream.usage()` after draining.
+Provider-reported amounts take precedence. Locally counted characters are
+Unicode scalar values, listed separately from provider billable characters.
+Cost is an estimate when a matching published rate is available. Unknown
+values are `None`.
+
+For private WSS endpoints, `provider_options.ca_cert_pem` accepts an
+additional CA certificate in PEM format. The connection still verifies TLS
+and the endpoint hostname.

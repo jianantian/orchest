@@ -9,7 +9,7 @@ use orchest::model::{
     RequestOptions, Role, StopReason, StreamEvent, TokenUsage,
 };
 use orchest::run::{AgentConfig, AgentRun};
-use orchest::session::{InMemorySessionStore, SessionStore};
+use orchest::session::{InMemorySessionStore, SessionLog, SessionStore};
 use orchest::tool::{
     registry::ToolRegistry, Approval, JsonSchema, Tool, ToolContext, ToolDef, ToolError,
     ToolMetadata, ToolOutput,
@@ -80,7 +80,7 @@ impl Hook for Rewrite {
 }
 
 #[tokio::test]
-async fn terminal_snapshot_keeps_accepted_assistant_content_once() {
+async fn terminal_log_keeps_accepted_assistant_content_once() {
     for stop in [StopReason::EndTurn, StopReason::MaxTokens] {
         for rewrite in [false, true] {
             let store = Arc::new(InMemorySessionStore::new());
@@ -111,8 +111,9 @@ async fn terminal_snapshot_keeps_accepted_assistant_content_once() {
             handle.wait().await;
             let expected = if rewrite { "rewritten" } else { "original" };
             assert_eq!(terminal, Some((json!(expected), stop.clone())));
-            let snapshot = store.load("history").await.unwrap().unwrap();
-            let assistants: Vec<_> = snapshot
+            let log = SessionLog::from_events(store.read("history", 1).await.unwrap()).unwrap();
+            let assistants: Vec<_> = log
+                .projection()
                 .messages
                 .iter()
                 .filter(|m| m.role == Role::Assistant)
@@ -175,8 +176,9 @@ async fn tool_turn_and_terminal_turn_are_each_persisted_once() {
     let (handle, mut events) = AgentRun::start(config, "question".into(), adapter, tools);
     while events.recv().await.is_some() {}
     handle.wait().await;
-    let snapshot = store.load("history").await.unwrap().unwrap();
-    let assistants: Vec<_> = snapshot
+    let log = SessionLog::from_events(store.read("history", 1).await.unwrap()).unwrap();
+    let assistants: Vec<_> = log
+        .projection()
         .messages
         .iter()
         .filter(|m| m.role == Role::Assistant)

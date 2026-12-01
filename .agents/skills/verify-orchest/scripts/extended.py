@@ -1,6 +1,7 @@
 """Build isolated SDK consumers and verify public cross-boundary behavior."""
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shlex
@@ -90,20 +91,28 @@ def bootstrap(root, run, execute, write, digest):
                     addon = Path(name)
     if addon is None:
         raise RuntimeError("Cargo did not report the Node addon")
+    key = {("Darwin", "arm64"): "darwin-arm64", ("Linux", "x86_64"): "linux-x64-gnu",
+           ("Linux", "aarch64"): "linux-arm64-gnu"}.get((platform.system(), platform.machine()))
+    if key is None:
+        raise RuntimeError("No supported native package for this platform")
     package = scratch / "node-package"
     package.mkdir()
-    shutil.copy2(root / "package.json", package / "package.json")
+    for name in ("package.json", "LICENSE-MIT", "LICENSE-APACHE"):
+        shutil.copy2(root / name, package / name)
     shutil.copytree(root / "js", package / "js")
-    shutil.copy2(addon, package / "orchest_node.node")
-    execute(["npm", "pack", "--ignore-scripts", "--json", "--pack-destination", str(scratch)], package,
-            run / "pack-node", 120)
-    archives = list(scratch.glob("*.tgz"))
-    if len(archives) != 1:
-        raise RuntimeError("Expected one npm archive")
+    shutil.copytree(root / "npm", package / "npm")
+    (package / "scripts").mkdir()
+    shutil.copy2(root / "scripts/pack-node-sdk.sh", package / "scripts/pack-node-sdk.sh")
+    shutil.copy2(addon, package / f"orchest_node.{key}.node")
+    execute(["bash", str(package / "scripts/pack-node-sdk.sh"), str(scratch / "packages")],
+            package, run / "pack-node", 120)
+    archives = sorted((scratch / "packages").glob("*.tgz"))
+    if len(archives) != 2:
+        raise RuntimeError("Expected main and current-platform npm archives")
     consumer = scratch / "typescript"
     consumer.mkdir()
     (consumer / "package.json").write_text('{"name":"verify-orchest-user","private":true,"type":"commonjs"}')
-    execute(["npm", "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", str(archives[0])],
+    execute(["npm", "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", *map(str, archives)],
             consumer, run / "install-node", 120)
     shutil.copy2(fixtures / "binding.ts", consumer / "binding.ts")
     execute([str(root / "node_modules/.bin/tsc"), "--strict", "--module", "node16", "--moduleResolution",
@@ -112,8 +121,10 @@ def bootstrap(root, run, execute, write, digest):
     # Tests are verification scaffolding, not published package contents. Copy
     # them beside the installed wrapper so their existing relative imports use
     # this run's addon rather than an old addon in the checkout.
-    installed = consumer / "node_modules/@orchest/sdk"
+    installed = consumer / "node_modules/orchest-sdk"
     shutil.copytree(root / "js/tests", installed / "js/tests")
+    shutil.copy2(root / "crates/orchest/tests/fixtures/sdk-runtime-events.json", installed / "js/tests/sdk-runtime-events.json")
+    shutil.copytree(root / "crates/orchest/tests/fixtures", installed / "crates/orchest/tests/fixtures")
     execute(["node", "--test", *map(str, sorted((installed / "js/tests").glob("*.test.cjs")))],
             consumer, run / "node-package-tests", 90,
             dict(os.environ, ORCHEST_NODE_TEST_PACKAGE=str(installed)))
@@ -121,11 +132,13 @@ def bootstrap(root, run, execute, write, digest):
     # Hash installed public package code and the staged consumer as well as binaries.
     paths = [scratch / "bin/verify-orchest-consumer", scratch / "binding.py",
              consumer / "dist/binding.js", consumer / "binding.ts"]
-    paths.extend((consumer / "node_modules/@orchest/sdk").rglob("*"))
+    paths.extend((consumer / "node_modules/orchest-sdk").rglob("*"))
+    paths.extend((consumer / f"node_modules/orchest-sdk-{key}").rglob("*"))
     paths.extend((scratch / "venv/lib").glob("python*/site-packages/orchest/*"))
     artifacts = {str(p.relative_to(run)): digest(p) for p in paths if p.is_file()}
     write(run / "packages.json", {"wheel": wheels[0].name, "wheel_sha256": digest(wheels[0]),
-          "npm": archives[0].name, "npm_sha256": digest(archives[0]), "build": "local debug; not registry/release validation"})
+          "npm_archives": [{"name": archive.name, "sha256": digest(archive)} for archive in archives],
+          "platform": key, "build": "local debug; not registry/release validation"})
     return artifacts
 
 
@@ -149,6 +162,9 @@ def validate_live(output, nonce, journal, write, prefix):
     if any(k in kinds for k in ("run_failed", "run_aborted", "tool_call_failed")):
         raise RuntimeError("Live run emitted a failure; see event transcript")
     required = ["run_started", "model_call_started", "tool_call_started", "tool_call_completed", "run_completed"]
+    missing = [kind for kind in required if kind not in kinds]
+    if missing:
+        raise RuntimeError(f"Missing required live lifecycle events: {missing}")
     positions = [kinds.index(kind) for kind in required]
     if positions != sorted(positions) or kinds.count("run_completed") != 1:
         raise RuntimeError("Invalid live event lifecycle")
@@ -179,18 +195,38 @@ def validate_live(output, nonce, journal, write, prefix):
         raise RuntimeError("Independent journal readback did not match exactly one callback")
     shutil.copy2(journal, prefix.with_suffix(".journal.jsonl"))
     proof = {"nonce": nonce, "text_chunks": len(text_chunks), "usage": usage,
-             "tool_calls": 1, "identity": next(r["identity"] for r in records if "identity" in r)}
+             "tool_calls": 1, "run_id": next(e["run_id"] for e in observed if e["type"] == "run_started"), "identity": next(r["identity"] for r in records if "identity" in r)}
     write(prefix.with_suffix(".observed.json"), proof)
     return proof
 
 
-def read_snapshot(db):
+def read_session(db, session_id="verify-restart"):
     with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as connection:
-        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-        rows = connection.execute("SELECT session_id,snapshot_json FROM sessions").fetchall()
-    if len(rows) != 1 or rows[0][0] != "verify-restart":
-        raise RuntimeError("Expected exactly one persisted session")
-    return json.loads(rows[0][1])
+        if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("SQLite integrity check failed")
+        metadata = connection.execute("SELECT schema_version,meta_json FROM session_meta WHERE session_id=?", (session_id,)).fetchone()
+        rows = connection.execute("SELECT seq,event_json FROM session_events WHERE session_id=? ORDER BY seq", (session_id,)).fetchall()
+    if metadata is None or metadata[0] != "2" or not rows:
+        raise RuntimeError("Expected a nonempty Session v2 log with schema 2 metadata")
+    events = [json.loads(value) for _, value in rows]
+    if [seq for seq, _ in rows] != list(range(1, len(rows) + 1)) or [e["seq"] for e in events] != [seq for seq, _ in rows]:
+        raise RuntimeError("Session event sequence has gaps/repeats or disagrees with the row key")
+    return {"meta": json.loads(metadata[1]), "events": events}
+
+
+def retain_database(source, destination):
+    with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as reader, sqlite3.connect(destination) as copy:
+        reader.backup(copy)
+
+
+def verify_log_extension(before, after):
+    prefix = before["events"]
+    if len(after["events"]) <= len(prefix) or after["events"][:len(prefix)] != prefix:
+        raise RuntimeError("Resume replaced prior log entries instead of appending")
+    def budget(state):
+        return [e["kind"]["budget_used"] for e in state["events"] if e["kind"]["type"] == "step_ended"][-1]["tokens_used"]
+    if budget(after) <= budget(before):
+        raise RuntimeError("Resumed usage did not grow in the durable event log")
 
 
 def drive(root, run, feature, work, env, execute, write):
@@ -199,24 +235,31 @@ def drive(root, run, feature, work, env, execute, write):
     env["VERIFY_NONCE"] = nonce
     if feature == "restart":
         first = execute([binary, "save"], work, run / "restart-save", 60, env)
-        before = read_snapshot(work / "session.sqlite")
-        write(run / "restart.before.json", before)
-        # execute waits for process exit; no nonce/config injection into restart.
+        def inspect(label):
+            data = json.loads(execute([binary, "inspect"], work, run / f"restart-inspect-{label}", 60, env))
+            raw = read_session(work / "session.sqlite")
+            if data["events"] != raw["events"] or data["meta"] != raw["meta"]:
+                raise RuntimeError("Public log projection does not match independent SQLite rows")
+            write(run / f"restart.{label}.json", data)
+            return data
+        before = inspect("before")
+        # execute waits for process exit; the second process gets no nonce.
         del env["VERIFY_NONCE"]
         second = execute([binary, "resume"], work, run / "restart-resume", 60, env)
-        after = read_snapshot(work / "session.sqlite")
-        write(run / "restart.after.json", after)
+        after = inspect("after")
+        verify_log_extension(before, after)
+        before_projection, after_projection = before["projection"], after["projection"]
         a, first_events = events(first)
         b, second_events = events(second)
         identity_a = next(r["identity"] for r in a if "identity" in r)
         identity_b = next(r["identity"] for r in b if "identity" in r)
         if identity_a["pid"] == identity_b["pid"] or identity_a["run_id"] != identity_b["run_id"]:
             raise RuntimeError("Not separate processes resuming the same run ID")
-        if before["run_id"] != after["run_id"] or before["run_id"] != identity_a["run_id"]:
+        if before_projection["run_id"] != after_projection["run_id"] or before_projection["run_id"] != identity_a["run_id"]:
             raise RuntimeError("On-disk run identity changed")
-        if after["budget_used"]["tokens_used"] <= before["budget_used"]["tokens_used"]:
+        if after_projection["budget_used"]["tokens_used"] <= before_projection["budget_used"]["tokens_used"]:
             raise RuntimeError("Resumed budget was not persisted")
-        if len(after["messages"]) <= len(before["messages"]):
+        if len(after_projection["messages"]) <= len(before_projection["messages"]):
             raise RuntimeError("Resumed history did not grow")
         if {"precondition": "missing_store_rejected"} not in b:
             raise RuntimeError("Missing-store rejection was not exercised")
@@ -224,16 +267,21 @@ def drive(root, run, feature, work, env, execute, write):
             raise RuntimeError("Restart did not recall the original history marker")
         if not any(e["type"] == "run_completed" for e in first_events):
             raise RuntimeError("Initial process did not complete")
-        shutil.copy2(work / "session.sqlite", run / "restart.sqlite")
+        retain_database(work / "session.sqlite", run / "restart.sqlite")
         return {"scope": "real SQLite; deterministic model; process exit and reopen (not crash recovery)",
-                "save": identity_a, "resume": identity_b, "tokens_before": before["budget_used"]["tokens_used"],
-                "tokens_after": after["budget_used"]["tokens_used"]}
+                "save": identity_a, "resume": identity_b, "tokens_before": before_projection["budget_used"]["tokens_used"],
+                "tokens_after": after_projection["budget_used"]["tokens_used"]}
 
     selected, provider = credentials(root)
     env.update(selected)
     write(run / f"{feature}.provider.json", provider)
     proofs = []
-    for mode in (["live"] if feature == "live-provider" else ["sync", "stream"]):
+    saved = None
+    for mode in (["live"] if feature == "live-provider" else ["sync", "stream", "async", "resume"]):
+        if mode in ("async", "resume"):
+            env["VERIFY_DB"] = str(work / "binding.sqlite")
+        if mode == "resume":
+            del env["VERIFY_NONCE"]
         cwd = work / mode
         cwd.mkdir()
         prefix = run / (feature if mode == "live" else f"{feature}-{mode}")
@@ -256,7 +304,21 @@ def drive(root, run, feature, work, env, execute, write):
                 raise RuntimeError("Python imported outside the installed run wheel")
         if feature == "typescript-binding":
             package_path = Path(proof["identity"]["package"])
-            if not package_path.is_relative_to(run / "scratch/typescript/node_modules/@orchest/sdk"):
+            if not package_path.is_relative_to(run / "scratch/typescript/node_modules/orchest-sdk"):
                 raise RuntimeError("TypeScript loaded outside the installed npm package")
+        if mode in ("async", "resume"):
+            records, _ = events(output)
+            if {"waited": "run_completed"} not in records:
+                raise RuntimeError("Async Run.wait did not observe the terminal event after EOF")
+            state = read_session(work / "binding.sqlite", "verify-binding")
+            write(prefix.with_suffix(".session.json"), state)
+            if mode == "async":
+                saved = state
+            else:
+                verify_log_extension(saved, state)
+                previous = proofs[-1]["run_id"]
+                if proof["run_id"] != previous or proof["identity"]["pid"] == proofs[-1]["identity"]["pid"]:
+                    raise RuntimeError("Binding restart did not resume the same run in a new process")
+                retain_database(work / "binding.sqlite", run / f"{feature}.sqlite")
         proofs.append(proof)
     return {"scope": "live provider, real callback journal, public consumer APIs", "provider": provider, "paths": proofs}

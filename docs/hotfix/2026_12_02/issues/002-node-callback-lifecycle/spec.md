@@ -1,34 +1,39 @@
-# 002 — Node callback lifecycle and streaming dispatch
+# 002 — Unblock legacy Node streaming on the current SDK
 
 GitHub: [#377](https://github.com/jianantian/orchest/issues/377).
 
 ## Background
 
-The installed TypeScript consumer completed a real DeepSeek request, invoked its
-JavaScript tool, emitted RunCompleted, then failed to exit within 120 seconds.
-Evidence: `/tmp/orchest-verification-extended.rZu5Us/typescript-binding-sync.stdout.txt`
-and `.exit.json`. Registered tool ThreadsafeFunctions retain the event loop.
-Code inspection also found `runStream` uses `Runtime::block_on` on the JavaScript
-thread, preventing queued JavaScript tool/event callbacks from running.
+The original 1.1 installed consumer completed a live provider/tool run but stayed
+alive for 120 seconds. Main now centralizes idle callback unref in tool_callback
+and introduces RunSlot plus async Run APIs. Its legacy runStream still block_on
+waits on the JS thread, preventing JavaScript tool/event callbacks from executing.
 
 ## Goal / scope
 
-Fix only Node FFI lifecycle/delivery: idle registered handlers must not pin the
-Node event loop, and runStream must return promptly while keeping its event
-callback alive until the runtime finishes. No public JS/TS signature changes,
-no process.exit workaround in the verification consumer, and no runtime policy changes.
+Preserve current tool_callback unref, RunSlot reserve/attach/join, cancellation,
+ToolEffects, and SDK Run APIs. Move only legacy runStream forwarding onto the
+shared async runtime. Serialization failure still cancels/drains/joins the owned
+run; the background error is logged. No public signature or policy changes.
 
 ## Acceptance Criteria
 
-- [x] A Node consumer registering a synchronous tool exits normally without explicit process.exit.
-- [x] Registering async tool/poll handlers also does not pin an idle process.
-- [x] runStream returns before the first callback, executes a real JavaScript tool callback, delivers exactly one RunCompleted, and exits normally.
-- [x] Installed TypeScript package runSync and runStream both pass the real-provider nonce/journal journey without force-exit.
-- [x] Workspace tests, clippy, fmt, and repo lint pass; Node child-process regressions fail before and pass after repair.
+- [x] Idle sync and async/poll handler registration permits natural Node exit.
+- [x] Legacy runStream returns before callbacks, executes the real JavaScript tool, emits exactly one terminal completion, releases the run, and exits naturally.
+- [x] The installed orchest-sdk main/platform packages load the built addon through the public loader; strict TypeScript consumption succeeds.
+- [x] Live sync, callback stream, async startRun and new-process resumeSession all validate the nonce, actual journal write, streamed response, positive usage and successful terminal state.
+- [x] Async Run iteration reaches EOF before wait, close releases resources, and resumed processes preserve run identity plus an immutable event prefix with growing budget.
+- [x] Installed Python/Node suites, workspace test/clippy/fmt, repo lint, event-wire checks and TypeScript typecheck pass.
 
-## Plan
+## Plan / validation
 
-1. Reproduce with bounded Node child processes and a local HTTP fixture only at the production provider boundary; keep these tests separate from live-provider proof.
-2. Unref registered tool handler TSFNs on the JS thread; leave the active streaming event TSFN referenced.
-3. Move runStream's event-forwarding work onto the shared async runtime so the JS event loop is free to execute callbacks.
-4. Rebuild the isolated npm package, run regressions and the live sync/stream journeys, then retain evidence after cleanup.
+1. Retain main registration/run-slot logic while resolving merge conflicts; move legacy forwarding off the JS thread.
+2. Preserve child-process lifecycle regressions and run the complete installed package suites with their upstream fixture helpers.
+3. Exercise both legacy delivery APIs and modern async/session APIs against the real provider in separate processes; never add process.exit or mock fallback.
+4. Retain current-main and historical proof separately, then update PR #378 and its review state.
+
+Discovery proof additionally orders event-receiver records and verifies explicit
+ToolCallCompleted data, rather than imposing an order on independent callback
+and receiver stdout tasks. Actual callback arguments and count remain checked.
+
+Evidence: `docs/review/evidence/verify_orchest/2026-12-02-main-v2/`.

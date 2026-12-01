@@ -581,6 +581,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs2"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
+dependencies = [
+ "libc",
+ "winapi",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1367,6 +1377,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
+name = "openssl-src"
+version = "300.6.1+3.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openssl-sys"
 version = "0.9.116"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1374,15 +1393,18 @@ checksum = "f28a22dc7140cda5f096e5e7724a6962ca81a7f8bfd2979f9b18c11af56318c4"
 dependencies = [
  "cc",
  "libc",
+ "openssl-src",
  "pkg-config",
  "vcpkg",
 ]
 
 [[package]]
 name = "orchest"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
+ "bytes",
+ "fs2",
  "futures-util",
  "httparse",
  "libc",
@@ -1410,13 +1432,14 @@ dependencies = [
 
 [[package]]
 name = "orchest-node"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
  "napi",
  "napi-build",
  "napi-derive",
+ "native-tls",
  "orchest",
  "orchest-protocol",
  "orchest-provider",
@@ -1429,7 +1452,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-protocol"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1441,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1450,19 +1473,21 @@ dependencies = [
  "orchest-provider-http",
  "orchest-provider-stream",
  "orchest-provider-visual",
+ "serde",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "orchest-provider-core"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
  "hex",
  "hmac",
+ "native-tls",
  "orchest-protocol",
  "reqwest",
  "serde",
@@ -1478,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-http"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1499,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-stream"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1517,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-visual"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1531,10 +1556,11 @@ dependencies = [
 
 [[package]]
 name = "orchest-py"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
+ "native-tls",
  "orchest",
  "orchest-protocol",
  "orchest-provider",
@@ -1547,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-storage"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

@@ -11,6 +11,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bytes = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util", "process", "fs", "net"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,10 +31,12 @@ metrics = "0.24"
 tiktoken-rs = "0.6"
 httparse = "1"
 ractor = { version = "0.15", features = ["message_span_propogation"] }
+fs2 = { version = "0.4.3", optional = true }
 rusqlite = { version = "0.31", features = ["bundled"], optional = true }
 
 [features]
-sqlite-session = ["dep:rusqlite"]
+sqlite-session = ["dep:rusqlite", "dep:fs2"]
+session-evidence = ["dep:rusqlite"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -1,0 +1,200 @@
+{
+  "events": [
+    {
+      "kind": {
+        "agent_name": "verify-restart",
+        "run_id": "aa1f242d-430b-4a12-8a0a-cfe637b90280",
+        "type": "run_started"
+      },
+      "seq": 1,
+      "timestamp_ms": 1796144866583
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": ""
+          }
+        ],
+        "type": "system_message"
+      },
+      "seq": 2,
+      "timestamp_ms": 1796144866583
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "Remember marker: orchest-2375d301280e4c3587953e039231b081"
+          }
+        ],
+        "type": "user_message"
+      },
+      "seq": 3,
+      "timestamp_ms": 1796144866583
+    },
+    {
+      "kind": {
+        "step": 0,
+        "type": "step_started"
+      },
+      "seq": 4,
+      "timestamp_ms": 1796144866584
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "stored"
+          }
+        ],
+        "type": "assistant_message"
+      },
+      "seq": 5,
+      "timestamp_ms": 1796144866584
+    },
+    {
+      "kind": {
+        "budget_used": {
+          "cost_usd": 0.0,
+          "tokens_used": 15,
+          "tool_calls_used": 0
+        },
+        "step": 0,
+        "type": "step_ended"
+      },
+      "seq": 6,
+      "timestamp_ms": 1796144866584
+    },
+    {
+      "kind": {
+        "output": "stored",
+        "stop_reason": "EndTurn",
+        "type": "run_ended"
+      },
+      "seq": 7,
+      "timestamp_ms": 1796144866584
+    },
+    {
+      "kind": {
+        "agent_name": "verify-restart",
+        "run_id": "aa1f242d-430b-4a12-8a0a-cfe637b90280",
+        "type": "run_started"
+      },
+      "seq": 8,
+      "timestamp_ms": 1796144866602
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "Recall the original marker."
+          }
+        ],
+        "type": "user_message"
+      },
+      "seq": 9,
+      "timestamp_ms": 1796144866602
+    },
+    {
+      "kind": {
+        "step": 1,
+        "type": "step_started"
+      },
+      "seq": 10,
+      "timestamp_ms": 1796144866602
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "restored:orchest-2375d301280e4c3587953e039231b081"
+          }
+        ],
+        "type": "assistant_message"
+      },
+      "seq": 11,
+      "timestamp_ms": 1796144866603
+    },
+    {
+      "kind": {
+        "budget_used": {
+          "cost_usd": 0.0,
+          "tokens_used": 30,
+          "tool_calls_used": 0
+        },
+        "step": 1,
+        "type": "step_ended"
+      },
+      "seq": 12,
+      "timestamp_ms": 1796144866603
+    },
+    {
+      "kind": {
+        "output": "restored:orchest-2375d301280e4c3587953e039231b081",
+        "stop_reason": "EndTurn",
+        "type": "run_ended"
+      },
+      "seq": 13,
+      "timestamp_ms": 1796144866603
+    }
+  ],
+  "meta": {
+    "agent_name": "verify-restart",
+    "checkpoint_policy": "every_step",
+    "created_at_ms": 1796144866583,
+    "schema_version": "2",
+    "session_id": "verify-restart"
+  },
+  "projection": {
+    "budget_used": {
+      "cost_usd": 0.0,
+      "tokens_used": 30,
+      "tool_calls_used": 0
+    },
+    "messages": [
+      {
+        "content": [
+          {
+            "Text": ""
+          }
+        ],
+        "role": "system"
+      },
+      {
+        "content": [
+          {
+            "Text": "Remember marker: orchest-2375d301280e4c3587953e039231b081"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "Text": "stored"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": [
+          {
+            "Text": "Recall the original marker."
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "Text": "restored:orchest-2375d301280e4c3587953e039231b081"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "run_id": "aa1f242d-430b-4a12-8a0a-cfe637b90280",
+    "step": 2
+  }
+}

@@ -1,29 +1,48 @@
 # SDK · TypeScript
 
-Orchest 的 TypeScript SDK 是 `@orchest/sdk` 包（napi-rs 绑定到 Rust 核心）。Rust 核心概念见 [quickstart](./quickstart.md)；本文聚焦 TS/Node 用法。
+Orchest 的 TypeScript SDK 是 npm 上的 `orchest-sdk` 包（napi-rs 绑定到 Rust 核心）。Rust 核心概念见 [quickstart](./quickstart.md)；本文聚焦 TS/Node 用法。
 
 ## 1. 安装
 
-需要 Node ≥ 18。开发模式从源码构建原生插件：
+```bash
+npm install orchest-sdk
+```
+
+需要 Node ≥ 18。`orchest-sdk` 只含 JavaScript 和类型声明；原生插件在按平台拆分的包里（`orchest-sdk-linux-x64-gnu`、`orchest-sdk-linux-arm64-gnu`、`orchest-sdk-darwin-arm64`），作为 `optionalDependencies` 由 npm 只下载当前平台那一个，不需要 Rust 工具链：
+
+| 平台 | 支持 |
+| --- | --- |
+| Linux x86_64（glibc ≥ 2.28） | 预编译插件 |
+| Linux arm64（glibc ≥ 2.28） | 预编译插件 |
+| macOS arm64 | 预编译插件 |
+| 其他平台（Windows、Intel macOS、musl/Alpine） | 不支持：加载时报错，错误信息给出当前平台和支持的平台列表 |
+
+用 `--omit=optional`（或 `--no-optional`）安装会跳过平台包，加载时报错提示重新安装。Linux 插件静态链接 OpenSSL，不依赖系统的 `libssl` / `libcrypto`，证书仍从系统 CA 库读取。
+
+### 版本
+
+当前发布的 Node SDK 是 npm 上的 `orchest-sdk 0.2.0`。从下一版 `0.3.0` 起，Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
+
+SDK 0.x 的 minor 版本可能改动 TypeScript API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本在 `next` dist-tag 下（`npm install orchest-sdk@next`）。
+
+### 从源码构建（贡献者）
+
+开发 Orchest 本身时从源码构建原生插件：
 
 ```bash
 npm install
-npm run build:native     # cargo build -p orchest-node + 复制 .node 插件
+npm run build:native     # napi build，生成仓库根目录的 orchest_node.<platform>.node
+npm test
 ```
 
-> npm 发布计划于 v1.0。在那之前用 `npm run build:native` 从源码构建。
-
-要在另一个本地项目里使用，先构建并打包 native addon，再安装生成的 tarball：
+加载器优先使用仓库根目录里本地构建的插件，其次才找平台包。要在另一个本地项目里试未发布的改动，打包后安装两个 tarball：
 
 ```bash
 cd /absolute/path/to/orchest
-npm run build:native
-npm pack
+npm run pack:local       # 构建插件，打包到 target/npm-pack/
 cd /absolute/path/to/downstream
-npm install /absolute/path/to/orchest/orchest-sdk-0.1.0.tgz
+npm install /absolute/path/to/orchest/target/npm-pack/*.tgz
 ```
-
-不要只复制 `js/`；运行时同时需要与当前平台和 Node ABI 匹配的 `orchest_node.node`。
 
 ### 运行示例
 
@@ -38,12 +57,12 @@ OPENROUTER_API_KEY=sk-or-... node examples/typescript/providers/decisions.ts
 `examples/typescript/agents|streaming|basic.ts` 直接从 `target/debug` 取原生插件，先跑 `cargo build -p orchest-node`。
 Node < 22.18 需要自备 TS runner，例如 `npx tsx examples/typescript/providers/decisions.ts`（tsx 也能直接跑这些示例）。
 
-`import { decide } from "@orchest/sdk"` 在 ESM/TS 工程里同样可用（具名导出已声明），示例用 `require` 只是为了能在本仓库零依赖直接执行。
+`import { decide } from "orchest-sdk"` 在 ESM/TS 工程里同样可用（具名导出已声明），示例用 `require` 只是为了能在本仓库零依赖直接执行。
 
 ## 2. 基础用法
 
 ```typescript
-import { Agent } from "@orchest/sdk";
+import { Agent } from "orchest-sdk";
 
 const agent = new Agent({
   name: "assistant",
@@ -58,6 +77,51 @@ const events = await agent.runSync("What's the weather in Tokyo?");
 必填构造参数：`name`（日志与 handoff 使用的人类可读名称）、`model`（`provider/model`）、`systemPrompt`。常用可选参数：`apiKeyEnv`（或显式 `apiKey`、自建端点 `apiUrl`）、`maxTokens`、`budget`、`requestOptions`、`retry`（`true` 开启推荐模型重试：429/5xx/timeout/流中断，3 次指数退避；默认不重试）。
 
 `runSync(input, messages?)` 返回 `RuntimeEvent[]`；`messages` 是多轮历史（session 快照同款 serde 形状），经 `AgentRun::start_with_messages` 带入；`runStream(input, onEvent, messages?)` 同理。事件 `run_completed.stop_reason` 标记完成原因：`"MaxTokens"` 表示输出被截断，消费方应续写/重试/报错，而非直接使用。
+
+### 0.3.0 异步运行与本地恢复
+
+用 `await agent.startRun(input)` 启动运行，用 `for await (const event of run)` 消费事件。收到 `approval_requested` 时，按 `event.request_id` 调用 `await run.respond(event.request_id, { decision: "approve" })`，也可拒绝或提供结构化答案。用 `run.capabilities()` 查询目标运行的能力。
+
+消费到迭代结束后，`await run.wait()` 返回根运行最终的完成、失败或取消事件。过早等待会返回 `RunError`，其 `code` 为 `run_events_pending`，之后仍可继续消费。调用 `run.cancel()` 后仍可读到终止事件。提前退出循环时，迭代器会关闭并清理运行，也可显式调用 `await run.close()`。
+
+持久化运行用 `agent.startRun(input, undefined, { sqlitePath, sessionId })`。重建 Agent 和工具后，调用 `agent.resumeSession(session)` 恢复，或用 `agent.resumeSession(session, input)` 追加用户输入。同一数据库中的同一 Session 同时只允许一个写入者，冲突返回 `session_writer_conflict`，已有会话重复新建返回 `session_already_exists`。
+
+`runSync` 和 `runStream` 沿用 0.2 的返回形状。所有运行入口共用同一 Agent 占用槽，重叠启动返回 `run_active`。完整流程见 [异步审批与恢复示例](../../examples/typescript/agents/async_run.ts)。
+
+### 本地 Session 证据
+
+在宿主管理的独立 SQLite 文件中记录模型尝试的元数据。新建或恢复运行时，用 `session.evidence` 显式开启。默认关闭，每次恢复都需要重新选择。
+
+```typescript
+import { EvidenceStore } from "orchest-sdk";
+
+const store = await EvidenceStore.open("/path/to/evidence.sqlite");
+const session = { sqlitePath: "/path/to/sessions.sqlite", sessionId: "example" };
+const run = await agent.startRun("Summarize this session", undefined, { ...session, evidence: store });
+
+try {
+  for await (const event of run) {
+    // Handle runtime events here.
+  }
+  await run.wait();
+} finally {
+  await run.close();
+}
+
+const reader = await store.authorize(session.sqlitePath, session.sessionId);
+let cursor: string | null = null;
+do {
+  const page = await reader.read(cursor, 16);
+  for (const record of page.records) {
+    console.log(record.attempt_id, record.kind);
+  }
+  cursor = page.next_cursor;
+} while (cursor !== null);
+```
+
+开始记录包含尝试 ID、运行 ID、步骤、尝试序号、用途、provider 和 model。结束记录包含同一尝试 ID、运行 ID、步骤和结果（`returned`、`adapter_error` 或 `cancelled`）。用 `attempt_id` 跨页关联，尚无结束记录时结果为未知。分页按原始记录推进，筛选后可以返回空页，直到 `next_cursor` 为 `null` 才结束。
+
+`invalid_records`、`expired_records` 和 `observed_drops` 描述可观测的证据缺口。丢弃数来自当前打开的证据库对象，重启后无法补计之前的丢弃。删除会话、同名重建、替换 Session 数据库文件或撤销后，已有句柄返回 `evidence_session_unavailable`。页大小超过 1–64 返回 `evidence_invalid_page_size`，无效或来自其他句柄的游标返回 `evidence_invalid_cursor`。
 
 ## 3. 注册 tool
 
@@ -87,6 +151,8 @@ agent.registerTool({
 });
 ```
 
+用 `registerAgentTool(name, description, childAgent, inputKey?)` 委派给已配置的子 Agent。默认输入键是 `question`。用 `registerWriteFileTool(approval?)` 注册 Rust 内建 `write_file` 工具，默认审批模式为 `always`，输入为 `path` 与 UTF-8 文本 `content`。
+
 ### v0.9.9 迁移说明
 
 `requiresApproval` 选项已移除；使用 `approval: "always"` 表达必须审批，使用 `approval: "never"` 表达不审批。`approvalMode: "sideEffectOnly"` 也已移除；使用默认 `approvalMode: "perTool"`，并在有副作用的 tool 上设置 `approval: "whenRisky"` 和 `sideEffect: true`。
@@ -97,7 +163,7 @@ completion、结构化判断、一次性 ASR 和 realtime ASR 都可绕过 agent
 
 ```typescript
 import { readFile } from "node:fs/promises";
-import { complete, decide, startAsrStream, transcribe } from "@orchest/sdk";
+import { complete, decide, startAsrStream, transcribe } from "orchest-sdk";
 
 const text = await complete({
   model: "deepseek/deepseek-flash",
@@ -131,10 +197,24 @@ const stream = await startAsrStream(
   {
     format: "pcm",
     sampleRate: 16_000,
+    provider: "aliyun",
+    model: "qwen-audio-3.0-asr-flash-streaming",
     context: [{ role: "user", text: "Emile，Orchest，Murmur" }],
     apiKeyEnv: "DASHSCOPE_API_KEY",
   },
-  (event) => console.log(event),
+  (event) => {
+    switch (event.kind) {
+      case "draft": // 临时结果，同段下一条会整段替换
+        console.log("…", event.text);
+        break;
+      case "stable": // 已确认文稿；update 为 append 或 snapshot
+        console.log("✓", event.text);
+        break;
+      case "turn": // 一轮说完，可交给业务或 Agent
+        console.log("turn", event.segment_id);
+        break;
+    }
+  },
 );
 await stream.sendAudio(await readFile("chunk.pcm"));
 stream.finish();
@@ -145,8 +225,23 @@ await stream.wait();
 响应字段保持 snake_case；`confidence`、概率分布和 usage 未返回时保持缺失。
 完整客服路由示例见 [`examples/typescript/providers/decisions.ts`](../../examples/typescript/providers/decisions.ts)。
 
-省略 ASR provider 时，一次性识别固定使用 `aliyun/qwen-audio-3.0-asr-flash`，realtime 固定使用
-`aliyun/qwen-audio-3.0-asr-flash-streaming`。event callback 必须同步返回；返回 Promise 或抛出异常会终止输入，
+`provider` 只写厂商名（如 `"deepgram"`），模型用独立的 `model` 选项；`provider/model` 合写会被拒绝。
+两者都省略时，一次性识别使用 aliyun 的 `qwen-audio-3.0-asr-flash`，realtime 使用 aliyun 在目录里的默认流式模型
+（目前是 `qwen-audio-3.0-asr-flash-streaming`，与只给 `provider="aliyun"` 时相同）；只给 `provider` 时，一次性识别只在该厂商的一次性模型里选默认，realtime 只在流式模型里选。厂商只有另一类模型时报 `UnsupportedOperation` 并指明该用哪个接口；有多个候选且没有默认时，报错列出可选的 `model`。
+
+realtime 事件是按 `kind` 区分的联合类型 `AsrStreamEvent`（[ADR-0006](../adr/0006-voice-session-model.md)）：
+`draft`（临时结果）、`stable`（已确认文稿，带 `update: "append" | "snapshot"`）、`turn`（一轮说完，
+`segment_id` 指向它结束的 stable）、`session_started` / `route_selected` / `session_closed`、`error`
+（`code`、`message`、`fatal`、`operation`、`upstream`；回应 `finalize()` 时 `operation` 为 `"finalize"`，`upstream` 是上游自己的错误码等，没有时为 `null`）和 `extras`（厂商特有数据）。字段保持 snake_case。
+
+端侧 VAD 检测到停顿后调用 `await stream.finalize()`：要求 provider 尽快定稿并给出 `turn`，会话保持打开，
+可以继续 `sendAudio`。`finalize()` resolve 只表示请求已提交，结果看随后的事件：一个 `turn`，或一个
+`operation === "finalize"`、`fatal` 为假的 `error`。上游超时时之后流仍可用；上游报错或会话先结束时，
+这条回执之后会话也随之结束（上游报错时紧跟一条 `fatal` 的 `error`，`wait()` 会拒绝）。不支持的模型会以
+`code === "unsupported_option"` 的 `ProviderError` 拒绝，不发送；会话已结束时调用也会拒绝。
+`finish()` 关闭输入并结束会话。
+
+event callback 必须同步返回；返回 Promise 或抛出异常会终止输入，
 并由 `wait()` 抛出原始异常。
 
 ## 5. 消费事件
@@ -177,7 +272,7 @@ for (const event of await agent.runSync("What's the weather in Tokyo?")) {
 
 ## 6. Event type 速查
 
-来自 `js/types.d.ts`（37 个变体，与 `crates/orchest/src/events.rs` 的 `RuntimeEvent` 一一对应，由 `scripts/check-ts-event-variants.sh` 守卫；Python 绑定走同一个 wire 转换，形状一致）：
+来自 `js/types.d.ts`（与 `crates/orchest/src/events.rs` 的 `RuntimeEvent` 一一对应，由 `scripts/check-ts-event-variants.sh` 同时校验 Python 和 TypeScript 的变体）：
 
 ```
 run_started                      model_call_started               model_stream_chunk
@@ -208,3 +303,53 @@ run_aborted
 | `js/public.d.ts` | 包的 `types` 入口：re-export 上述三份 |
 
 本仓库验证：`npm install` 后 `npm run typecheck`（`tsc --noEmit`，含 `js/index.js` 的 `checkJs` 与 `examples/typescript/**`）；改动 `index.js` 签名后跑 `npm run build:types` 重新生成声明。CI 里对应 `npm ci` + typecheck + 生成后 `git diff --exit-code`。
+
+## Speech synthesis
+
+`orchest-sdk` 0.3.0 uses Rust Orchest 0.3.0 for TTS. Pass a provider,
+its voice ID, and an audio format. The provider's only catalog model is
+selected when `model` is omitted. For Volcengine, use
+`providerOptions: { resource_id: "seed-tts-2.0" }` with a compatible voice.
+
+```ts
+import { startTtsDuplex, streamSynthesize, synthesize, type TtsOptions } from "orchest-sdk";
+
+const config: TtsOptions = {
+  provider: "minimax",
+  voice: "English_expressive_narrator",
+  format: "mp3",
+};
+const result = await synthesize("Hello.", config); // result.audio is a Uint8Array
+const stream = await streamSynthesize("Hello again.", config);
+for await (const event of stream) {
+  if (event.kind === "audio") play(event.audio);
+}
+const usage = await stream.usage();
+```
+
+For duplex TTS, call `startTtsDuplex(config)` and consume events with
+`for await` while submitting `append(text)`, `flush()`, `cancel()` or
+`close()` calls. The `flush_accepted` and `flushed` events share their
+`context_id` and `flush_id`. Closing drains remaining audio. Returning or
+throwing from a `for await` loop releases the stream. Fatal errors reject with
+`ProviderError`, including its provider error code.
+
+| Provider | One-shot | Stream complete text | Duplex, Flush, cancel |
+| --- | --- | --- | --- |
+| Aliyun CosyVoice | Yes | Yes | Yes |
+| Volcengine | Yes | Yes | Yes |
+| MiniMax | Yes | Yes | Yes |
+
+The table reflects the protocol and offline contract tests. See the
+[Rust acceptance matrix](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md)
+for live coverage and alignment limitations.
+
+Read `usage` on the result or call `await stream.usage()` after draining.
+Provider-reported amounts take precedence. Locally counted characters are
+Unicode scalar values, listed separately from provider billable characters.
+Cost is an estimate when a matching published rate is available. Unknown
+values are `null`.
+
+For private WSS endpoints, `providerOptions.ca_cert_pem` accepts an
+additional CA certificate in PEM format. The connection still verifies TLS
+and the endpoint hostname.

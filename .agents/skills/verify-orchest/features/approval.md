@@ -11,7 +11,7 @@ An SDK consumer lets a read-only tool run directly and approves a side-effecting
 ## How to get to it (user POV)
 
 Register tools with `ToolRegistry`, start the agent, consume `ApprovalRequested`,
-and call `RunHandle::respond_approval`. The executable recipe is
+and call `RunHandle::respond(request_id, RequestResponse::approve())`. The executable recipe is
 `examples/rust/resilience/approval_when_risky_side_effect.rs`, Cargo example
 `approval_when_risky_side_effect`.
 

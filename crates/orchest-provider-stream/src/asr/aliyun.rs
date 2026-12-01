@@ -7,7 +7,9 @@
 //! `result-generated` carries a `sentence` whose `sentence_end` flags whether it
 //! is committed.
 
+use crate::metering::VoiceMeter;
 use async_trait::async_trait;
+use orchest_protocol::AsrCapability;
 use orchest_protocol::{
     Asr, AudioFormat, Capability, CapabilityDescriptor, ErrorCode, EventStream, Language,
     LifecycleEvent, Modality, ProtocolError, RealtimeHandle, SegmentRef, SessionInput, StreamEvent,
@@ -15,6 +17,7 @@ use orchest_protocol::{
     TranscriptUpdateKind,
 };
 use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
+use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use orchest_provider_core::ws::{connect_async, tungstenite};
 use serde::{Deserialize, Serialize};
@@ -24,8 +27,29 @@ use tokio::sync::oneshot;
 
 use crate::transport::{ByteDuplex, WsDuplex, WsFrame};
 
+pub(crate) const QWEN_STREAM_PRICE: orchest_provider_core::voice::VoicePrice =
+    orchest_provider_core::voice::VoicePrice {
+        currency: "USD",
+        unit: orchest_protocol::VoiceRateUnit::AudioSecond,
+        price_per_unit: 0.000047,
+        scope: "Qwen Audio 3.0 ASR Flash Streaming, Beijing",
+        source_url: "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+    };
+
 const DEFAULT_WS_URL: &str = "wss://dashscope.aliyuncs.com/api-ws/v1/inference/";
-const DEFAULT_MODEL: &str = "fun-asr-realtime";
+const DEFAULT_MODEL: &str = "qwen-audio-3.0-asr-flash-streaming";
+
+/// Whether this dialect honours `SessionInput::Finalize`. The DashScope
+/// realtime ASR protocol only has `run-task` / `continue-task` /
+/// `finish-task`, and `finish-task` ends the task, so there is no way to
+/// finalize mid-session. See `docs/external/aliyun/asr/realtime/client-event.md`
+/// and <https://help.aliyun.com/zh/model-studio/fun-asr-realtime-websocket-api>.
+pub const CLIENT_FINALIZE: bool = false;
+
+pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
+    "dashscope_inference_ws",
+    &[AsrCapability::ServerEndpointing],
+);
 
 #[derive(Serialize)]
 struct ClientMessage {
@@ -60,6 +84,13 @@ pub struct ServerHeader {
 pub struct ServerPayload {
     #[serde(default)]
     pub output: Option<Output>,
+    #[serde(default)]
+    pub usage: Option<ServerUsage>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct ServerUsage {
+    pub duration: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -184,8 +215,10 @@ pub fn parse_server_event(text: &str) -> Result<ServerEvent, ProtocolError> {
 
 /// Stateful projector of DashScope events onto unified events:
 /// `result-generated` → `Transcript` (`Committed` once `sentence_end`, else
-/// `Provisional`); `task-finished` → `EndOfSpeech` (stream-level, no segment);
-/// `task-failed` → a fatal `Error`.
+/// `Provisional`); a committed sentence is a whole-sentence Stable, so the
+/// mapper synthesizes the Turn (`EndOfSpeech` on the same segment) right after
+/// it (ADR-0006 D6); `task-finished` → `SessionClosed`; `task-failed` → a
+/// fatal `Error`.
 ///
 /// Segment identity comes from the sentence's native `begin_time`
 /// (`seg{begin_time}`, `Snapshot`); when the wire omits it, a synthesized
@@ -220,25 +253,30 @@ impl AliyunMapper {
                                 id
                             }
                         };
-                        vec![StreamEvent::Transcript {
+                        let segment = Some(SegmentRef {
+                            segment_id: Some(segment_id),
+                            update_kind: TranscriptUpdateKind::Snapshot,
+                        });
+                        let mut events = vec![StreamEvent::Transcript {
                             text: s.text,
                             stability: if s.sentence_end {
                                 TranscriptStability::Committed
                             } else {
                                 TranscriptStability::Provisional
                             },
-                            segment: Some(SegmentRef {
-                                segment_id: Some(segment_id),
-                                update_kind: TranscriptUpdateKind::Snapshot,
-                            }),
-                        }]
+                            segment: segment.clone(),
+                        }];
+                        if s.sentence_end {
+                            events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
+                                segment,
+                            }));
+                        }
+                        events
                     }
                     _ => Vec::new(),
                 }
             }
-            "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
-                segment: None,
-            })],
+            "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)],
             "task-failed" => {
                 let message = event
                     .header
@@ -266,6 +304,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
     mut input: mpsc::Receiver<SessionInput>,
     events: mpsc::Sender<StreamEvent>,
     ready: oneshot::Sender<Result<(), ProtocolError>>,
+    mut meter: VoiceMeter,
 ) {
     if transport.send(WsFrame::Text(run_task)).await.is_err() {
         let _ = ready.send(Err(ProtocolError::new(
@@ -334,8 +373,12 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         }).await;
                         break;
                     }
+                    meter.audio_sent(bytes.len());
                 }
-                None | Some(SessionInput::Interrupt) => {
+                end @ (None | Some(SessionInput::Interrupt)) => {
+                    if end.is_some() {
+                        meter.cancel();
+                    }
                     input_open = false;
                     if transport.send(WsFrame::Text(finish_task.clone())).await.is_err() {
                         let _ = events.send(StreamEvent::Error {
@@ -348,11 +391,29 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         break;
                     }
                 }
+                Some(SessionInput::Finalize) => {
+                    if events.send(super::finalize_unsupported("aliyun")).await.is_err() {
+                        return;
+                    }
+                }
                 Some(_) => {}
             },
             maybe_frame = transport.recv() => match maybe_frame.as_ref().and_then(WsFrame::as_text) {
                 Some(text) => match parse_server_event(text) {
                     Ok(event) => {
+                        if let Some(seconds) = event.payload.as_ref().and_then(|payload| payload.usage.as_ref()).and_then(|usage| usage.duration) {
+                            let source = match meter.model() {
+                                Some("qwen-audio-3.0-asr-flash-streaming" | "fun-asr-realtime") =>
+                                    orchest_protocol::VoiceUsageSource::ProviderBilled,
+                                _ => orchest_protocol::VoiceUsageSource::ProviderReported,
+                            };
+                            meter.reported_audio(orchest_provider_core::voice::duration_from_seconds(
+                                seconds, source,
+                            ));
+                        }
+                        if event.header.event == "task-finished" {
+                            meter.complete();
+                        }
                         let terminal = matches!(
                             event.header.event.as_str(),
                             "task-finished" | "task-failed"
@@ -437,6 +498,7 @@ pub fn entry_descriptor() -> CapabilityDescriptor {
         .duplex(true)
         .with_input_modalities([Modality::Audio])
         .with_output_modalities([Modality::Text])
+        .with_ext(CATALOG_EXT.to_descriptor_ext())
 }
 
 /// Build an [`AliyunAsr`] from a registry [`ProviderConfig`].
@@ -478,6 +540,7 @@ impl Asr for AliyunAsr {
             .duplex(true)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
+            .with_ext(CATALOG_EXT.to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -496,8 +559,9 @@ impl Asr for AliyunAsr {
 
     async fn start_stream(
         &self,
-        request: StreamingTranscribeRequest,
+        mut request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
+        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -522,6 +586,9 @@ impl Asr for AliyunAsr {
         if let Some(language) = request.language {
             options.insert("language_hints".into(), json!([language.0]));
         }
+        let sample_rate = options.get("sample_rate").map_or(Some(16_000), |value| {
+            value.as_u64().or_else(|| value.as_str()?.parse().ok())
+        });
         let run_task = build_run_task(&task_id, &self.config.model, &Value::Object(options))?;
         let finish_task = build_finish_task(&task_id)?;
 
@@ -550,14 +617,24 @@ impl Asr for AliyunAsr {
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
+        let (meter, events) = VoiceMeter::attach(
+            events,
+            "aliyun",
+            &self.config.model,
+            sample_rate.and_then(|rate| crate::metering::pcm16(request.format, rate, 1)),
+            (self.config.model == "qwen-audio-3.0-asr-flash-streaming"
+                && self.config.ws_url == DEFAULT_WS_URL)
+                .then_some(QWEN_STREAM_PRICE),
+        );
         let (ready_tx, ready_rx) = oneshot::channel();
         tokio::spawn(run_aliyun_stream(
-            WsDuplex::new(ws_stream),
+            crate::fixture::live(WsDuplex::new(ws_stream)),
             run_task,
             finish_task,
             input_rx,
             events_tx,
             ready_tx,
+            meter,
         ));
         ready_rx.await.map_err(|_| {
             ProtocolError::new(
@@ -635,10 +712,16 @@ mod tests {
         let committed = parse_server_event(&event("result-generated", Some("hi"), true)).unwrap();
         assert!(matches!(
             mapper.map(committed).as_slice(),
-            [StreamEvent::Transcript {
-                stability: TranscriptStability::Committed,
-                ..
-            }]
+            [
+                StreamEvent::Transcript {
+                    stability: TranscriptStability::Committed,
+                    segment: Some(SegmentRef { segment_id: Some(stable), .. }),
+                    ..
+                },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
+                    segment: Some(SegmentRef { segment_id: Some(turn), .. }),
+                }),
+            ] if stable == turn
         ));
     }
 
@@ -699,9 +782,7 @@ mod tests {
         let finished = parse_server_event(&event("task-finished", None, false)).unwrap();
         assert!(matches!(
             mapper.map(finished).as_slice(),
-            [StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
-                segment: None
-            })]
+            [StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)]
         ));
         let failed = parse_server_event(
             &json!({"header": {"event": "task-failed", "error_message": "boom"}}).to_string(),
@@ -740,12 +821,19 @@ mod tests {
             inbound: in_rx,
         };
         let (input_tx, input_rx) = mpsc::channel(8);
-        let (events_tx, mut events_rx) = mpsc::channel(8);
+        let (events_tx, events) = EventStream::channel(8);
+        let (meter, mut events_rx) = VoiceMeter::attach(
+            events,
+            "aliyun",
+            "qwen-audio-3.0-asr-flash-streaming",
+            Some((16_000, 2)),
+            Some(QWEN_STREAM_PRICE),
+        );
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let run = build_run_task("t", "m", &json!({})).unwrap();
         let finish = build_finish_task("t").unwrap();
         let handle = tokio::spawn(run_aliyun_stream(
-            transport, run, finish, input_rx, events_tx, ready_tx,
+            transport, run, finish, input_rx, events_tx, ready_tx, meter,
         ));
 
         // first frame is the run-task text
@@ -755,7 +843,7 @@ mod tests {
         }
         // audio in -> binary
         input_tx
-            .send(SessionInput::Audio(bytes::Bytes::from_static(b"pcm")))
+            .send(SessionInput::Audio(bytes::Bytes::from(vec![0; 3_200])))
             .await
             .unwrap();
         assert!(
@@ -770,27 +858,45 @@ mod tests {
         ready_rx.await.unwrap().unwrap();
         assert!(matches!(out_rx.recv().await.unwrap(), WsFrame::Binary(_)));
 
-        // a committed result, then task-finished -> Transcript + EndOfSpeech, then ends
+        // a committed result, then task-finished -> Stable + Turn, then SessionClosed
         in_tx
             .send(WsFrame::Text(event("result-generated", Some("done"), true)))
             .await
             .unwrap();
+        for seconds in [1, 2] {
+            let mut result: Value =
+                serde_json::from_str(&event("result-generated", None, false)).unwrap();
+            result["payload"]["usage"] = json!({"duration": seconds});
+            in_tx.send(WsFrame::Text(result.to_string())).await.unwrap();
+        }
         in_tx
             .send(WsFrame::Text(event("task-finished", None, false)))
             .await
             .unwrap();
         assert!(matches!(
-            events_rx.recv().await.unwrap(),
+            events_rx.next().await.unwrap(),
             StreamEvent::Transcript {
                 stability: TranscriptStability::Committed,
                 ..
             }
         ));
         assert!(matches!(
-            events_rx.recv().await.unwrap(),
+            events_rx.next().await.unwrap(),
             StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { .. })
         ));
+        while events_rx.next().await.is_some() {}
         handle.await.unwrap();
+        let usage = events_rx.take_voice_usage().await.unwrap();
+        assert_eq!(usage.outcome, orchest_protocol::VoiceOutcome::Completed);
+        assert_eq!(
+            usage.audio_duration_ms,
+            Some(orchest_protocol::VoiceQuantity {
+                value: 2_000,
+                source: orchest_protocol::VoiceUsageSource::ProviderBilled,
+            })
+        );
+        assert!(usage.cost_estimate.is_some());
+        assert!(events_rx.take_voice_usage().await.is_none());
     }
 
     #[tokio::test]
@@ -802,12 +908,19 @@ mod tests {
             inbound: in_rx,
         };
         let (_input_tx, input_rx) = mpsc::channel(8);
-        let (events_tx, mut events_rx) = mpsc::channel(8);
+        let (events_tx, events) = EventStream::channel(8);
+        let (meter, mut events_rx) = VoiceMeter::attach(
+            events,
+            "aliyun",
+            "qwen-audio-3.0-asr-flash-streaming",
+            Some((16_000, 2)),
+            Some(QWEN_STREAM_PRICE),
+        );
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let run = build_run_task("t", "m", &json!({})).unwrap();
         let finish = build_finish_task("t").unwrap();
         let handle = tokio::spawn(run_aliyun_stream(
-            transport, run, finish, input_rx, events_tx, ready_tx,
+            transport, run, finish, input_rx, events_tx, ready_tx, meter,
         ));
 
         assert!(matches!(out_rx.recv().await, Some(WsFrame::Text(_))));
@@ -819,7 +932,7 @@ mod tests {
         drop(in_tx);
 
         assert!(matches!(
-            events_rx.recv().await,
+            events_rx.next().await,
             Some(StreamEvent::Error {
                 fatal: true,
                 error: ProtocolError {
@@ -829,5 +942,56 @@ mod tests {
             })
         ));
         handle.await.unwrap();
+        let usage = events_rx.take_voice_usage().await.unwrap();
+        assert_eq!(usage.outcome, orchest_protocol::VoiceOutcome::Failed);
+        assert_eq!(usage.audio_duration_ms, None);
+        assert!(usage.cost_estimate.is_none());
+    }
+
+    #[tokio::test]
+    async fn run_aliyun_stream_answers_finalize_with_unsupported_option() {
+        let (out_tx, mut out_rx) = mpsc::channel(8);
+        let (in_tx, in_rx) = mpsc::channel(8);
+        let transport = ChannelDuplex {
+            out: out_tx,
+            inbound: in_rx,
+        };
+        let (input_tx, input_rx) = mpsc::channel(8);
+        let (events_tx, mut events_rx) = mpsc::channel(8);
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let run = build_run_task("t", "m", &json!({})).unwrap();
+        let finish = build_finish_task("t").unwrap();
+        let _handle = tokio::spawn(run_aliyun_stream(
+            transport,
+            run,
+            finish,
+            input_rx,
+            events_tx,
+            ready_tx,
+            VoiceMeter::default(),
+        ));
+        assert!(matches!(out_rx.recv().await.unwrap(), WsFrame::Text(_)));
+        in_tx
+            .send(WsFrame::Text(event("task-started", None, false)))
+            .await
+            .unwrap();
+        ready_rx.await.unwrap().unwrap();
+
+        input_tx.send(SessionInput::Finalize).await.unwrap();
+        crate::asr::assert_finalize_error(
+            &events_rx.recv().await.unwrap(),
+            ErrorCode::UnsupportedOption,
+        );
+        // the session stays open: no finish-task was sent, and audio still flows
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), out_rx.recv())
+                .await
+                .is_err()
+        );
+        input_tx
+            .send(SessionInput::Audio(bytes::Bytes::from_static(b"pcm")))
+            .await
+            .unwrap();
+        assert!(matches!(out_rx.recv().await.unwrap(), WsFrame::Binary(_)));
     }
 }

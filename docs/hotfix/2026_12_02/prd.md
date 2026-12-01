@@ -1,29 +1,31 @@
-# Verification-blocking session and Node lifecycle repair
+# Verification and lifecycle hotfix on the 2.0 contracts
 
 ## Background
 
-The verify-orchest real SQLite process-restart journey found that a normally
-completed run persists the original user history and consumed budget, but omits
-the final assistant response. `run_one_step` terminates before the tool phase,
-which is currently the only place appending assistant content.
+The original 1.1 verification found missing terminal assistant snapshots (#376)
+and Node callback lifecycle/blocking delivery (#377). Main at `378a56cc` has since
+adopted Session v2 append-only logs, ToolEffects, SDK Run handles, and platform
+npm packages; current Rust/SDK package version is 0.3.0. PR #378 must preserve
+these changes while adapting the verification harness and regressions.
 
 ## Scope
 
-Preserve accepted, after-model-hook-rewritten assistant content in the durable
-conversation for normal EndTurn and truncated MaxTokens completions, before
-terminal hooks and snapshot persistence. Keep tool-turn history exactly once.
-Also repair Node FFI lifecycle: idle registered callbacks must not pin Node,
-and runStream must deliver callbacks without blocking the JS thread.
-No public JS/TS API or session schema changes, crash recovery, or v2 event-log redesign.
+- Keep main's assistant-log recording and exactly-once projection; port #376
+  regression tests to SessionLog/SessionProjection instead of resurrecting snapshots.
+- Keep main's unreferenced tool callbacks and RunSlot occupancy/cancellation;
+  move legacy Node runStream event forwarding off the JS thread for #377.
+- Verify separate-process SQLite log reopen/resume, the configured live provider,
+  installed Python wheel and installed main/platform npm packages. Cover sync,
+  callback streaming, async Run iteration/wait, and binding session restart.
+- Retain the historical 1.1 proof as historical, add fresh evidence on the current
+  main API, run required checks, push and mark PR #378 ready once verified.
 
-## Success
+## Out of scope
 
-A separately started SQLite consumer recovers the original user and assistant
-messages, retains the run ID, continues with new input, and persists increased
-budget/history. Regression checks cover EndTurn, MaxTokens, and tool-turn duplication.
+No API compatibility layer, schema migration from snapshots, crash/power-loss
+proof, new provider implementation, release publication, or changes to 2.0 policy.
 
-## Issue
+## Issues
 
-- [001 — Terminal history](issues/001-terminal-history/spec.md)
-
-- [002 — Node callback lifecycle](issues/002-node-callback-lifecycle/spec.md), [#377](https://github.com/jianantian/orchest/issues/377).
+- [001 — Terminal history](issues/001-terminal-history/spec.md), #376.
+- [002 — Node callback lifecycle](issues/002-node-callback-lifecycle/spec.md), #377.

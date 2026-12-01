@@ -1,9 +1,6 @@
 # Orchest
 
-[![crates.io](https://img.shields.io/crates/v/orchest.svg)](https://crates.io/crates/orchest)
-[![docs.rs](https://img.shields.io/docsrs/orchest)](https://docs.rs/orchest)
 [![CI](https://github.com/jianantian/orchest/actions/workflows/ci.yml/badge.svg)](https://github.com/jianantian/orchest/actions/workflows/ci.yml)
-[![license](https://img.shields.io/crates/l/orchest.svg)](#license)
 
 **Skill-first agent runtime.** Rust core, Python/TypeScript SDKs.  
 Aligns with the [Anthropic Agent Skills](https://agentskills.io) open standard.
@@ -16,7 +13,7 @@ Orchest is the engine, not the product — it handles the agent loop, state mana
 
 - **Skill-first** — progressive disclosure via filesystem-organized `SKILL.md` packages
 - **MCP-native** — MCP is a transport protocol for tools, not a separate tool type
-- **Provider-agnostic** — Anthropic, OpenAI, DeepSeek, OpenRouter through a single `ModelAdapter` trait
+- **Provider-agnostic** — Anthropic, OpenAI, DeepSeek, OpenRouter, Vercel AI Gateway, Fireworks through a single `ModelAdapter` trait
 - **Streaming by default** — every model response chunk and tool result is an event
 - **Minimal core** — the runtime does loop + state + events; capabilities live in tools and skills
 
@@ -31,25 +28,47 @@ Tool / MCP / Skill are distinct layers:
 
 ## Quick start
 
+### Choose your package version
+
+| You use | Packages | Availability |
+|---------|----------|----------------|
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.2.0](https://github.com/jianantian/orchest/releases/tag/v0.2.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.2.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.2.0) |
+
+Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. The [SDK changelog](./CHANGELOG-SDK.md) lists the Rust version used for each released SDK.
+
 ### Rust
 
-The Rust crates are published on [crates.io](https://crates.io/crates/orchest):
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.2.0).
 
 ```toml
 [dependencies]
-orchest = "1"
-orchest-provider = { version = "1", features = ["llm"] }
+orchest = "0.2"
+orchest-provider = { version = "0.2", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
-`orchest-provider` features select which providers are compiled in (`llm` pulls only the REST tier). The [Rust quickstart](./docs/guide/quickstart.md) walks from zero to a running agent with a tool and the event stream; API docs are on [docs.rs](https://docs.rs/orchest).
+`orchest-provider` features select which providers are compiled in (`llm` pulls only the REST tier). The [Rust quickstart](./docs/guide/quickstart.md) walks from zero to a running agent with a tool and the event stream.
+
+### Python and TypeScript
+
+The SDKs are published as [`orchest-py`](https://pypi.org/project/orchest-py/) on PyPI and [`orchest-sdk`](https://www.npmjs.com/package/orchest-sdk) on npm, with prebuilt binaries, so no Rust toolchain is needed:
+
+| Platform | Python (3.11+) | Node.js (18+) |
+|----------|----------------|---------------|
+| Linux x86_64 (glibc 2.28+) | prebuilt wheel | prebuilt addon |
+| Linux arm64 (glibc 2.28+) | prebuilt wheel | prebuilt addon |
+| macOS arm64 | prebuilt wheel | prebuilt addon |
+| Anything else (Windows, Intel macOS, musl/Alpine) | pip builds the sdist; needs a Rust toolchain | not supported; loading fails with an error naming the platform |
+
+Orchest is at version 0.x. A minor release may change the Python or TypeScript API. See [`CHANGELOG-SDK.md`](./CHANGELOG-SDK.md).
+
+`orchest-py` imports as `orchest`, like the unrelated `orchest` package from orchest.io; the two cannot be installed in the same environment.
 
 ### Python
 
-> The Python and TypeScript SDKs are not published to PyPI / npm yet; build them from this repository.
-
 ```bash
-uvx maturin develop
+pip install orchest-py
 ```
 
 ```python
@@ -70,11 +89,11 @@ for event in agent.run("What is 2 + 2?"):
 ### TypeScript
 
 ```bash
-npm install && npm run build:native
+npm install orchest-sdk
 ```
 
 ```typescript
-import { Agent } from "@orchest/sdk";
+import { Agent } from "orchest-sdk";
 
 const agent = new Agent({
   name: "assistant",
@@ -100,8 +119,10 @@ Model strings use `provider/model` syntax:
 | `openai/` | OpenAI (GPT, o-series) |
 | `deepseek/` | DeepSeek |
 | `openrouter/` | OpenRouter (any routed model) |
+| `vercel/` | Vercel AI Gateway (any routed model, e.g. `vercel/openai/gpt-5.4`) |
+| `fireworks/` | Fireworks AI (`fireworks/<name>` or `fireworks/accounts/<account>/models/<name>`) |
 
-API keys are read from the standard env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.) or passed explicitly.
+API keys are read from the standard env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AI_GATEWAY_API_KEY` for Vercel, `FIREWORKS_API_KEY`, etc.) or passed explicitly.
 
 ---
 
@@ -112,7 +133,7 @@ crates/
   orchest/                # Pure Rust — run loop, tool registry, skill loading, events
   orchest-protocol/       # Unified protocol spine (adapter traits, capabilities, streaming/error model)
   orchest-provider-core/  # Shared building blocks: HTTP client, auth, OSS, SSE, WS, telemetry, pricing
-  orchest-provider-http/  # LLM (Anthropic, OpenAI, DeepSeek, OpenRouter, Volcengine, Minimax) + one-shot ASR
+  orchest-provider-http/  # LLM (Anthropic, OpenAI, DeepSeek, OpenRouter, Vercel, Fireworks, Volcengine, Minimax) + one-shot ASR
   orchest-provider-stream/# Streaming ASR/TTS + omni realtime (WebSocket tier)
   orchest-provider-visual/# Image/video generation (signed/polled tier)
   orchest-provider/       # Umbrella facade + registry — the provider surface consumers depend on
@@ -137,12 +158,13 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 
-# Python
+# Python SDK from source
 uvx maturin develop
 .venv/bin/python -m pytest python/tests/ -v
 
-# Node.js
-npm run build:native
+# Node.js SDK from source
+npm install && npm run build:native
+npm test
 ```
 
 See [`AGENTS.md`](./AGENTS.md) for conventions, [`WORKFLOW.md`](./WORKFLOW.md) for the development workflow.
@@ -155,8 +177,8 @@ See [`AGENTS.md`](./AGENTS.md) for conventions, [`WORKFLOW.md`](./WORKFLOW.md) f
 |----------|----------|
 | [`docs/polaris/overview.md`](./docs/polaris/overview.md) | Everyone — concepts and philosophy |
 | [`docs/guide/quickstart.md`](./docs/guide/quickstart.md) | New users — zero to a running Rust agent |
-| [`docs/guide/sdk-python.md`](./docs/guide/sdk-python.md) | Python users — `orchest` package guide |
-| [`docs/guide/sdk-typescript.md`](./docs/guide/sdk-typescript.md) | TypeScript users — `@orchest/sdk` guide |
+| [`docs/guide/sdk-python.md`](./docs/guide/sdk-python.md) | Python users — `orchest-py` package guide |
+| [`docs/guide/sdk-typescript.md`](./docs/guide/sdk-typescript.md) | TypeScript users — `orchest-sdk` guide |
 | [`docs/polaris/`](./docs/polaris/) | Contributors — design principles, non-goals, observability contract |
 | [`docs/iteration/direction.md`](./docs/iteration/direction.md) | Contributors — forward direction, milestones, success metrics |
 | [`docs/iteration/`](./docs/iteration/) | Contributors — per-version PRDs and issue specs |
