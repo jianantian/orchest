@@ -23,6 +23,7 @@ use async_trait::async_trait;
 use napi::threadsafe_function::{
     ErrorStrategy, ThreadSafeCallContext, ThreadsafeFunction, ThreadsafeFunctionCallMode,
 };
+use napi::Env;
 use napi_derive::napi;
 use serde_json::Value;
 use tokio::sync::Mutex as TokioMutex;
@@ -510,6 +511,7 @@ impl Agent {
     #[allow(clippy::too_many_arguments)] // justified: NAPI binding mirrors JS API surface
     pub fn register_tool_with_handler(
         &mut self,
+        env: Env,
         name: String,
         description: String,
         input_schema: serde_json::Value,
@@ -529,11 +531,15 @@ impl Agent {
         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
         let execution_mode = execution_mode_from_options(options.as_ref())?;
 
-        let tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
+        let mut tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
                 let js_value = ctx.env.to_js_value(&ctx.value)?;
                 Ok(vec![js_value])
             })?;
+
+        // Registration may outlive any active run; an idle handler must not
+        // keep a short-lived Node consumer's event loop alive.
+        tsfn.unref(&env)?;
 
         let tool = JsTool {
             name: name.clone(),
@@ -564,6 +570,7 @@ impl Agent {
     #[allow(clippy::too_many_arguments)] // justified: napi-rs exposes the JavaScript registration API as positional arguments.
     pub fn register_async_tool_with_handler(
         &mut self,
+        env: Env,
         name: String,
         description: String,
         input_schema: serde_json::Value,
@@ -584,17 +591,20 @@ impl Agent {
         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
         let execution_mode = execution_mode_from_options(options.as_ref())?;
 
-        let handler_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
+        let mut handler_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
                 let js_value = ctx.env.to_js_value(&ctx.value)?;
                 Ok(vec![js_value])
             })?;
 
-        let poll_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = poll_handler
+        let mut poll_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = poll_handler
             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
                 let js_value = ctx.env.to_js_value(&ctx.value)?;
                 Ok(vec![js_value])
             })?;
+
+        handler_tsfn.unref(&env)?;
+        poll_tsfn.unref(&env)?;
 
         let tool = JsAsyncTool {
             name,
@@ -711,7 +721,9 @@ impl Agent {
 
         let rt = shared_runtime();
 
-        rt.block_on(async {
+        // Return to JavaScript so queued event and tool callbacks can execute.
+        // The active event TSFN remains referenced until forwarding completes.
+        rt.spawn(async move {
             let (handle, mut event_rx) = AgentRun::start_with_messages(
                 config,
                 initial_messages,
@@ -727,8 +739,13 @@ impl Agent {
 
             while let Some(event) = event_rx.recv().await {
                 // Target-language glue remains here: core produces JSON, napi converts it to JS values.
-                let value = runtime_event_to_wire_value(&event)
-                    .map_err(|e| napi::Error::from_reason(format!("serialize error: {e}")))?;
+                let value = match runtime_event_to_wire_value(&event) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        tracing::error!("node event serialization failed: {error}");
+                        continue;
+                    }
+                };
                 let status = tsfn.call(value, ThreadsafeFunctionCallMode::NonBlocking);
                 if status != napi::Status::Ok {
                     tracing::warn!("node event callback dropped: {:?}", status);
@@ -741,9 +758,7 @@ impl Agent {
                     h.wait().await;
                 }
             }
-
-            Ok::<(), napi::Error>(())
-        })?;
+        });
 
         Ok(())
     }

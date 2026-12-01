@@ -1,4 +1,4 @@
-# Terminal session history repair
+# Verification-blocking session and Node lifecycle repair
 
 ## Background
 
@@ -12,7 +12,9 @@ which is currently the only place appending assistant content.
 Preserve accepted, after-model-hook-rewritten assistant content in the durable
 conversation for normal EndTurn and truncated MaxTokens completions, before
 terminal hooks and snapshot persistence. Keep tool-turn history exactly once.
-No public API/schema changes, crash recovery, or v2 event-log redesign.
+Also repair Node FFI lifecycle: idle registered callbacks must not pin Node,
+and runStream must deliver callbacks without blocking the JS thread.
+No public JS/TS API or session schema changes, crash recovery, or v2 event-log redesign.
 
 ## Success
 
@@ -23,3 +25,5 @@ budget/history. Regression checks cover EndTurn, MaxTokens, and tool-turn duplic
 ## Issue
 
 - [001 — Terminal history](issues/001-terminal-history/spec.md)
+
+- [002 — Node callback lifecycle](issues/002-node-callback-lifecycle/spec.md), [#377](https://github.com/jianantian/orchest/issues/377).
