@@ -1,0 +1,3 @@
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+   Compiling verify-orchest-consumer v0.0.0 (/private/tmp/orchest-verification-extended.rrtwMM/scratch/consumer)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.29s

@@ -1,0 +1,2 @@
+   Compiling orchest-node v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-node)
+error: could not compile `orchest-node` (lib) due to 2 previous errors

@@ -1,0 +1,20 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--locked",
+    "-p",
+    "orchest",
+    "--message-format=json",
+    "--example",
+    "session_persist_resume",
+    "--example",
+    "approval_when_risky_side_effect",
+    "--example",
+    "tool_search_discovery",
+    "--example",
+    "code_execution_executor"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796142740.6469069
+}

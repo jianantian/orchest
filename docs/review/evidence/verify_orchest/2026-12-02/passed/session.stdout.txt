@@ -1,0 +1,16 @@
+=== Phase 1: Starting first run ===
+[run1] completed: "Task complete."
+
+=== Phase 2: Loading snapshot ===
+[snapshot] run_id: 7879a9a1-ded3-46a5-9845-2ac197293797
+[snapshot] step: 0
+[snapshot] messages: 3
+[snapshot] tokens used: 15
+
+=== Phase 3: Resuming run ===
+[resume] run_id: 7879a9a1-ded3-46a5-9845-2ac197293797 (same as original: 7879a9a1-ded3-46a5-9845-2ac197293797)
+[run2] completed: "Task complete."
+
+[final snapshot] tokens used: 30
+
+Done. Session persisted and resumed successfully.

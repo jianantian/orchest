@@ -1,0 +1,78 @@
+{
+  "passed": true,
+  "feature": "python-binding",
+  "scope": "live provider, real callback journal, public consumer APIs",
+  "provider": {
+    "model": "deepseek/deepseek-flash",
+    "key_source": "DEEPSEEK_API_KEY",
+    "endpoint": "provider default",
+    "live_network": true,
+    "mock_fallback": false
+  },
+  "paths": [
+    {
+      "nonce": "orchest-1f23473522e34138822bc53265c6dbdc",
+      "text_chunks": 22,
+      "usage": [
+        {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 341
+          },
+          "input_tokens": 341,
+          "output_tokens": 75,
+          "reasoning_tokens": 16
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 197
+          },
+          "input_tokens": 453,
+          "output_tokens": 21,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "identity": {
+        "pid": 43883,
+        "mode": "sync",
+        "module": "/private/tmp/orchest-verification-extended.rZu5Us/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    },
+    {
+      "nonce": "orchest-1f23473522e34138822bc53265c6dbdc",
+      "text_chunks": 22,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 213
+          },
+          "input_tokens": 341,
+          "output_tokens": 82,
+          "reasoning_tokens": 23
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 204
+          },
+          "input_tokens": 460,
+          "output_tokens": 21,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "identity": {
+        "pid": 43902,
+        "mode": "stream",
+        "module": "/private/tmp/orchest-verification-extended.rZu5Us/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    }
+  ]
+}

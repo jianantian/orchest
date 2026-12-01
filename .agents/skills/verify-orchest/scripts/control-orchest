@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Drive existing public SDK examples; keep proof separate from scratch state."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+import extended
+
+ROOT = Path(__file__).resolve().parents[4]
+FEATURES = {
+    "session": "session_persist_resume",
+    "approval": "approval_when_risky_side_effect",
+    "discovery": "tool_search_discovery",
+    "python": "code_execution_executor",
+}
+ALL_FEATURES = (*FEATURES, *extended.FEATURES)
+BUILD_SETTINGS = {"CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_INCREMENTAL": "0"}
+for setting, default in BUILD_SETTINGS.items():
+    os.environ.setdefault(setting, default)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def source_digest():
+    paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock"]
+    for directory in (ROOT / "crates", ROOT / "examples/rust", ROOT / "python/orchest",
+                      ROOT / "js", ROOT / ".agents/skills/verify-orchest/fixtures",
+                      ROOT / ".agents/skills/verify-orchest/scripts"):
+        paths.extend(p for p in directory.rglob("*") if p.is_file() and
+                     (p.suffix in (".rs", ".toml", ".py", ".js", ".ts", ".cjs") or p.name == "control-orchest"))
+    paths.extend(ROOT / name for name in ("package.json", "package-lock.json", "pyproject.toml") if (ROOT / name).exists())
+    h = hashlib.sha256()
+    for path in sorted(paths):
+        h.update(str(path.relative_to(ROOT)).encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n")
+
+
+def execute(command, cwd, prefix, timeout, env=None):
+    write(prefix.with_suffix(".action.json"), {"command": command, "cwd": str(cwd), "started_at": time.time(),
+          "build_settings": {name: os.environ[name] for name in BUILD_SETTINGS}})
+    status = "finished"
+    child = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        stdout, stderr = child.communicate(timeout=timeout)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        status = "interrupted-or-timed-out"
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        stdout, stderr = child.communicate()
+    # Credentials are passed only in the environment. Redact before writing logs.
+    secrets = [v for k, v in (env or os.environ).items() if re.search(r"KEY|TOKEN|SECRET", k) and len(v) >= 8]
+    for suffix, raw in (("stdout", stdout), ("stderr", stderr)):
+        text = raw.decode("utf-8", errors="replace")
+        for secret in secrets:
+            text = text.replace(secret, "[REDACTED]")
+        prefix.with_suffix(f".{suffix}.txt").write_text(text)
+    code = child.returncode
+    write(prefix.with_suffix(".exit.json"), {"exit_code": code, "status": status,
+          "pid": child.pid, "finished_at": time.time()})
+    if code != 0 or status != "finished":
+        raise RuntimeError(f"Command failed: see {prefix}.stderr.txt ({status}, exit {code})")
+    return prefix.with_suffix(".stdout.txt").read_text()
+
+
+def manifest(run):
+    data = json.loads((run / "manifest.json").read_text())
+    if data["root"] != str(ROOT):
+        raise RuntimeError("Evidence belongs to another checkout")
+    return data
+
+
+def doctor(run):
+    data = manifest(run)
+    if set(data["binaries"]) != set(FEATURES.values()):
+        raise RuntimeError("Launch did not finish; launch a fresh run")
+    if data["source_sha256"] != source_digest():
+        raise RuntimeError("Sources changed: launch a fresh run")
+    for name, checksum in data["binaries"].items():
+        binary = run / "scratch/bin" / name
+        if not binary.is_file() or not os.access(binary, os.X_OK) or digest(binary) != checksum:
+            raise RuntimeError(f"Missing/changed executable: {binary}; launch a fresh run")
+    for path, checksum in data.get("artifacts", {}).items():
+        if not (run / path).is_file() or digest(run / path) != checksum:
+            raise RuntimeError(f"Missing/changed binding artifact: {path}")
+    return {"ready": True, "root": str(ROOT), "source_sha256": data["source_sha256"],
+            "extended": data.get("extended", False), "surfaces": list(ALL_FEATURES if data.get("extended") else FEATURES)}
+
+
+def launch(run, full=False):
+    # The caller supplies a fresh mktemp directory. Refuse to reuse prior proof.
+    if any(run.iterdir()):
+        raise RuntimeError("Launch requires an empty evidence directory")
+    scratch = run / "scratch"
+    scratch.mkdir()
+    write(run / "manifest.json", {"root": str(ROOT), "source_sha256": source_digest(), "binaries": {}})
+    try:
+        command = ["cargo", "build", "--locked", "-p", "orchest", "--message-format=json"]
+        for name in FEATURES.values():
+            command.extend(["--example", name])
+        output = execute(command, ROOT, run / "launch", 600)
+        binaries = scratch / "bin"
+        binaries.mkdir()
+        found = {}
+        for line in output.splitlines():
+            message = json.loads(line)
+            name = message.get("target", {}).get("name")
+            if message.get("executable") and name in FEATURES.values():
+                dest = binaries / name
+                shutil.copy2(message["executable"], dest)
+                found[name] = digest(dest)
+        if set(found) != set(FEATURES.values()):
+            raise RuntimeError("Cargo did not report every required example executable")
+        data = manifest(run)
+        if data["source_sha256"] != source_digest():
+            raise RuntimeError("Sources changed during build; launch a fresh run")
+        data["binaries"] = found
+        if full:
+            data["artifacts"] = extended.bootstrap(ROOT, run, execute, write, digest)
+        data["extended"] = full
+        if data["source_sha256"] != source_digest():
+            raise RuntimeError("Sources changed during extended build; launch a fresh run")
+        data["rustc"] = subprocess.check_output(["rustc", "--version"], text=True).strip()
+        write(run / "manifest.json", data)
+        print(json.dumps(doctor(run)))
+    except BaseException:
+        cleanup(run)
+        raise
+
+
+def validate(feature, output):
+    if "failed:" in output.lower():
+        raise RuntimeError("Example reported a runtime failure")
+    required = {
+        "session": ['[run1] completed: "Task complete."', "[snapshot] messages:",
+                    "[resume] run_id:", '[run2] completed: "Task complete."',
+                    "Done. Session persisted and resumed successfully."],
+        "approval": ["[tool] read_file:", "[approval] requested for tool 'write_file'",
+                     "[tool] write_file:", "(approved!)", '[run] completed: "All done."'],
+        "discovery": ["[run] started search_tools", "[run] started send_email_17",
+                      "[tool] send_email_17 called with", '[run] completed: "Discovered and called send_email_17."'],
+        "python": ["execute_python:", '\n"done"\n'],
+    }[feature]
+    missing = [text for text in required if text not in output]
+    if missing:
+        raise RuntimeError(f"Missing expected output: {missing!r}")
+    positions = [output.index(text) for text in required]
+    if positions != sorted(positions):
+        raise RuntimeError("Actions/results were observed out of order")
+    if feature == "session":
+        initial = int(re.search(r"\[snapshot\] tokens used: (\d+)", output)[1])
+        final = int(re.search(r"\[final snapshot\] tokens used: (\d+)", output)[1])
+        if final <= initial:
+            raise RuntimeError("Resumed snapshot did not increase token usage")
+        if int(re.search(r"\[snapshot\] messages: (\d+)", output)[1]) == 0:
+            raise RuntimeError("Empty persisted message history")
+    if feature == "approval" and output.count("[approval] requested") != 1:
+        raise RuntimeError("Expected exactly one approval request")
+    if feature == "discovery":
+        call = next(line for line in output.splitlines() if line.startswith("[tool] send_email_17 called with "))
+        arguments = json.loads(call.split(" called with ", 1)[1])
+        if arguments != {"to": "ops@example.com", "subject": "Discovery worked"}:
+            raise RuntimeError("Discovered tool received unexpected arguments")
+    if feature == "python":
+        line = next(line for line in output.splitlines() if line.startswith("execute_python: "))
+        result = json.loads(line.split(": ", 1)[1])
+        if result.get("stdout") != "6\n" or result.get("exit_code") != 0 or result.get("stderr") != "":
+            raise RuntimeError(f"Unexpected Python subprocess result: {result!r}")
+
+
+def drive(run, feature):
+    health = doctor(run)
+    prefix = run / feature
+    if prefix.with_suffix(".action.json").exists():
+        raise RuntimeError("Feature already attempted; use a fresh run to preserve evidence")
+    write(prefix.with_suffix(".doctor.json"), health)
+    work = run / "scratch" / feature
+    work.mkdir()
+    env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(work), "TMPDIR": str(work),
+           "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    try:
+        if feature in extended.FEATURES:
+            if not health["extended"]:
+                raise RuntimeError("This feature requires launch --extended")
+            proof = extended.drive(ROOT, run, feature, work, env, execute, write)
+            write(prefix.with_suffix(".result.json"), {"passed": True, "feature": feature, **proof})
+            print(json.dumps({"passed": True, "feature": feature}))
+            return
+        output = execute([str(run / "scratch/bin" / FEATURES[feature])], work, prefix, 60, env)
+        validate(feature, output)
+        write(prefix.with_suffix(".result.json"), {"passed": True, "feature": feature,
+              "entry_point": FEATURES[feature], "scope": "SDK with deterministic model; no live provider",
+              "scratch_files": sorted(str(p.relative_to(work)) for p in work.rglob("*") if p.is_file())})
+        print(output, end="")
+    except BaseException as error:
+        write(prefix.with_suffix(".result.json"), {"passed": False, "feature": feature, "reason": str(error)})
+        raise
+    finally:
+        shutil.rmtree(work)
+
+
+def cleanup(run):
+    manifest(run)
+    scratch = run / "scratch"
+    if scratch.is_symlink():
+        raise RuntimeError("Refusing symlink scratch directory")
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    write(run / "cleanup.json", {"scratch_removed": not scratch.exists(), "evidence_retained": True})
+    print(f"Cleaned scratch; evidence retained: {run}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["launch", "doctor", "drive", "cleanup"])
+    parser.add_argument("--run", required=True, type=Path)
+    parser.add_argument("--feature", choices=ALL_FEATURES)
+    parser.add_argument("--extended", action="store_true", help="Build SQLite consumer and isolated Python/TypeScript packages")
+    args = parser.parse_args()
+    run = args.run.resolve(strict=True)
+    if args.action == "launch":
+        launch(run, args.extended)
+    elif args.action == "doctor":
+        print(json.dumps(doctor(run)))
+    elif args.action == "cleanup":
+        cleanup(run)
+    else:
+        if not args.feature:
+            parser.error("drive requires --feature")
+        drive(run, args.feature)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        sys.exit(1)

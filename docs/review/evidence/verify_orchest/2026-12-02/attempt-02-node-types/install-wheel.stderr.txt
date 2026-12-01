@@ -1,0 +1,5 @@
+Using Python 3.12.0 environment at: /private/tmp/orchest-verification-extended.l3xyNr/scratch/venv
+Resolved 1 package in 10ms
+Prepared 1 package in 135ms
+Installed 1 package in 2ms
+ + orchest-py==0.1.0 (from file:///private/tmp/orchest-verification-extended.l3xyNr/scratch/wheels/orchest_py-0.1.0-cp312-cp312-macosx_11_0_arm64.whl)

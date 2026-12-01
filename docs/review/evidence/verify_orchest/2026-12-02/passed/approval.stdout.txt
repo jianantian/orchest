@@ -1,0 +1,5 @@
+[tool] read_file: {"path":"/tmp/data.txt"} (no approval needed)
+[approval] requested for tool 'write_file' (InitialToolCall)
+[tool] write_file: {"content":"hello","path":"/tmp/out.txt"} (approved!)
+[run] completed: "All done."
+Done. write_file required approval; read_file did not.
