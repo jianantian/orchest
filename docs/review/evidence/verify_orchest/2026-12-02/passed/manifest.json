@@ -1,0 +1,34 @@
+{
+  "root": "/Users/emile/Develop/multivac-suite/orchest",
+  "source_sha256": "494a3c0331ba9dbdd6bbb74ba01fedb29ab0d816e8aad1ba6a141c22ab0d9446",
+  "binaries": {
+    "code_execution_executor": "e6cc87e4b57a5d4228b23441ea270b3225dbbe37b0cac16c96bb4b5c46c02420",
+    "approval_when_risky_side_effect": "510bc8ad353f7ac1fd7e38d84b4ffc740d2a982833f3a9db55d2c79406d8bb0f",
+    "tool_search_discovery": "16c3ab0a2d4b46bc30a3778d8134eb174ca168d7ca4842b5823b19c5a8c378b9",
+    "session_persist_resume": "df28d7979688b8c0ddb49ceed268fcea98e2ac8c5c45e0ee68ff0d143a0b09cb"
+  },
+  "artifacts": {
+    "scratch/bin/verify-orchest-consumer": "4536c3be6ad6ab33f74ffd361f68cefab2a26cd4d91a82e7373b9f3ce4d632cc",
+    "scratch/binding.py": "6356cbb33a27395a8d411a00f8d6dc55de2cabe7fa82d45fbb6c1ec2e5f7e0eb",
+    "scratch/typescript/dist/binding.js": "fdea6f46d5841e404ae92b9b7fc767cbb93cec172f4b9f1bd1b09577cf76f351",
+    "scratch/typescript/binding.ts": "6198556d95f357747f88894a2d0077eb295035010e758c3bcf885104b6d94198",
+    "scratch/typescript/node_modules/@orchest/sdk/package.json": "735b2c7f2843f5ace8c608b4d8a0c6abb6363ec5ae0bebfdac840c8ab360867e",
+    "scratch/typescript/node_modules/@orchest/sdk/orchest_node.node": "e8ea10dd0bc5a16d7418b0c77542a97b00fa14482516c836a04be487c8fc4320",
+    "scratch/typescript/node_modules/@orchest/sdk/js/types.d.ts": "bf70e3e1d1dc1fed2bb239ebf27f37fa2bd14aa8d6aa61952ce7b2e0c8265657",
+    "scratch/typescript/node_modules/@orchest/sdk/js/index.js": "e2f1849f85be3f996ee6e2294b4fec52a2de3aa1d47e31ad64973f7ac011b957",
+    "scratch/typescript/node_modules/@orchest/sdk/js/native.d.ts": "4b5d716934b5e8615383ebdf962ef05739348201a400f19005c249185137a60a",
+    "scratch/typescript/node_modules/@orchest/sdk/js/public.d.ts": "84eecca6b7ef6607865104463fa055b8d2527852ef0062a873ba6a6df0146954",
+    "scratch/typescript/node_modules/@orchest/sdk/js/index.d.ts": "62524775509d15b46a5ce46d6fb71bb2281fb19e5a7b6483f9fecd9fa992ee9f",
+    "scratch/typescript/node_modules/@orchest/sdk/js/tests/decision.test.cjs": "da80a21507f0e39c042a9a03b0d5e39697c5f9b0678ca09c15e78ab7e1614ed3",
+    "scratch/typescript/node_modules/@orchest/sdk/js/tests/atomic-api.test.cjs": "d08b703c43b515ef1522a7b0ff26371ef0b7e55fcd4a4fe45ed66088be1fe1b2",
+    "scratch/typescript/node_modules/@orchest/sdk/js/tests/agent-lifecycle.test.cjs": "53de610c4a507eaa98873ce718d3536a494ab11deefa979ca15f375ba0385715",
+    "scratch/venv/lib/python3.12/site-packages/orchest/__init__.pyi": "f09ad44ee4b12d4ca105e4c559cd7f241b266936cc3b4dbdc01af95b04f4d903",
+    "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.pyi": "0307d04db2f81d8abd2f4e682cb1894dfddc8e8362c48ae06bc4efdaf878b30a",
+    "scratch/venv/lib/python3.12/site-packages/orchest/__init__.py": "2a9c8fb3932a9acb8917ccfaaf251cc528ee3820218f13536d530f04f1779e71",
+    "scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.cpython-312-darwin.so": "80cd8b383942792a880ca303a9776f13b19fc8dabf983520fc0f8a597fbbaae2",
+    "scratch/venv/lib/python3.12/site-packages/orchest/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.py": "52a9f63df58eddb6ee64dc08fbb3e1cb864dc83d71685bc5ec0c148612aa8d95"
+  },
+  "extended": true,
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+}

@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/bin/session_persist_resume"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch/session",
+  "started_at": 1796143814.521753,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

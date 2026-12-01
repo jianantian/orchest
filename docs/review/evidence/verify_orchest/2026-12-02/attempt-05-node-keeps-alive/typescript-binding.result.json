@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "feature": "typescript-binding",
+  "reason": "Command failed: see /private/tmp/orchest-verification-extended.rZu5Us/typescript-binding-sync.stderr.txt (interrupted-or-timed-out, exit -9)"
+}

@@ -1,0 +1,18 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--manifest-path",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/consumer/Cargo.toml",
+    "--target-dir",
+    "/Users/emile/Develop/multivac-suite/orchest/target",
+    "--message-format=json"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796143784.1238542,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

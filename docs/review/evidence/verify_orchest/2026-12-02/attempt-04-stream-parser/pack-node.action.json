@@ -1,0 +1,12 @@
+{
+  "command": [
+    "npm",
+    "pack",
+    "--ignore-scripts",
+    "--json",
+    "--pack-destination",
+    "/private/tmp/orchest-verification-extended.rrtwMM/scratch"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.rrtwMM/scratch/node-package",
+  "started_at": 1796143154.479491
+}

@@ -1,0 +1,8 @@
+Using Python 3.12.0 environment at: /private/tmp/orchest-verify-v2.STHQoA/scratch/venv
+Resolved 5 packages in 2ms
+Installed 5 packages in 11ms
+ + iniconfig==2.3.1
+ + packaging==26.4
+ + pluggy==1.7.0
+ + pygments==2.21.0
+ + pytest==9.2.0

@@ -1,0 +1,38 @@
+✔ registered JavaScript tool does not pin an idle process (543.132917ms)
+✔ registered async and poll handlers do not pin an idle process (79.242458ms)
+✔ runStream returns and delivers JavaScript tool and terminal callbacks (231.070958ms)
+✔ async run streams without blocking Node and shares agent occupancy (1344.804583ms)
+✔ shared Node tool registrations use the Rust schema, results, and approvals (26.438125ms)
+✔ idle registered tool callbacks let a Node host exit (68.080125ms)
+✔ exports all atomic APIs without leaking native helpers (2.822709ms)
+✔ completion preserves structured model errors (5.465209ms)
+✔ transcribe preserves structured protocol errors (2.85125ms)
+✔ wait rethrows the first callback exception and suppresses later callbacks (0.568166ms)
+✔ wait rejects a Promise-returning callback (0.438084ms)
+✔ transcribe rejects a combined provider/model (2.190083ms)
+✔ native startAsrStream rejects a combined provider/model (0.54125ms)
+✔ finalize keeps the session open (0.318875ms)
+✔ finalize surfaces unsupported_option as a ProviderError (0.3785ms)
+✔ finalize after finish rejects (0.225958ms)
+✔ a runtime finalize rejection is a non-fatal error event (1.3735ms)
+✔ events are delivered with kind (0.209458ms)
+✔ decide uses the real addon and preserves the public contract (26.918125ms)
+✔ decide normalizes structured HTTP errors (5.214958ms)
+✔ decide rejects invalid requests (0.731833ms)
+✔ names win32-x64 and lists the supported platforms (1.763084ms)
+✔ names darwin-x64 and lists the supported platforms (0.139042ms)
+✔ names linux-x64 (musl) and lists the supported platforms (0.056458ms)
+✔ loads the platform package when no local addon is built (1.0185ms)
+✔ prefers a locally built addon (0.58625ms)
+✔ explains a missing platform package (0.7865ms)
+✔ TTS through the installed native package (165.450833ms)
+﹣ TTS fixture performance (0.121333ms) # SKIP
+✔ TTS transport and provider recovery (164.503125ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 2091.353958

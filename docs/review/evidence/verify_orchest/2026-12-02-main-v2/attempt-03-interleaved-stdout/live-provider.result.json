@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "feature": "live-provider",
+  "scope": "live provider, real callback journal, public consumer APIs",
+  "provider": {
+    "model": "deepseek/deepseek-flash",
+    "key_source": "DEEPSEEK_API_KEY",
+    "endpoint": "provider default",
+    "live_network": true,
+    "mock_fallback": false
+  },
+  "paths": [
+    {
+      "nonce": "orchest-2ad9179f512c4d2db0e316c60f3d81cd",
+      "text_chunks": 27,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 227
+          },
+          "input_tokens": 355,
+          "output_tokens": 93,
+          "reasoning_tokens": 29
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 234
+          },
+          "input_tokens": 490,
+          "output_tokens": 26,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "e68f9ac4-390c-40b0-bff5-354c64541191",
+      "identity": {
+        "mode": "live",
+        "pid": 84919,
+        "run_id": "e68f9ac4-390c-40b0-bff5-354c64541191"
+      }
+    }
+  ]
+}

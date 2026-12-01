@@ -1,0 +1,14 @@
+{
+  "command": [
+    "bash",
+    "scripts/check-ts-event-wire-naming.sh"
+  ],
+  "exit_code": 0,
+  "started_at": 1796144886.80562,
+  "finished_at": 1796144887.168791,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

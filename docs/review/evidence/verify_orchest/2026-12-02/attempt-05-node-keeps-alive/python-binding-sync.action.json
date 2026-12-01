@@ -1,0 +1,14 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.rZu5Us/scratch/venv/bin/python",
+    "/private/tmp/orchest-verification-extended.rZu5Us/scratch/binding.py",
+    "sync"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.rZu5Us/scratch/python-binding/sync",
+  "started_at": 1796143467.395635,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

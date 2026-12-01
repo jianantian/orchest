@@ -1,0 +1,3 @@
+Using CPython 3.12.0 interpreter at: .venv/bin/python
+Creating virtual environment at: /private/tmp/orchest-verify-v2.F1IovG/scratch/venv
+Activate with: source /private/tmp/orchest-verify-v2.F1IovG/scratch/venv/bin/activate

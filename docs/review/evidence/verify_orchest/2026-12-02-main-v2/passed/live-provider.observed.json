@@ -1,0 +1,33 @@
+{
+  "nonce": "orchest-0ead0ccbaaed458c82818b301e99ce63",
+  "text_chunks": 23,
+  "usage": [
+    {
+      "cache_read_tokens": 128,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 223
+      },
+      "input_tokens": 351,
+      "output_tokens": 60,
+      "reasoning_tokens": 0
+    },
+    {
+      "cache_read_tokens": 256,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 193
+      },
+      "input_tokens": 449,
+      "output_tokens": 22,
+      "reasoning_tokens": 0
+    }
+  ],
+  "tool_calls": 1,
+  "run_id": "5f99d041-1636-4d1b-ab84-01b04a9802b1",
+  "identity": {
+    "mode": "live",
+    "pid": 87901,
+    "run_id": "5f99d041-1636-4d1b-ab84-01b04a9802b1"
+  }
+}

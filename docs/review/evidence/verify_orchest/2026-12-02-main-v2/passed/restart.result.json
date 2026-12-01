@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "feature": "restart",
+  "scope": "real SQLite; deterministic model; process exit and reopen (not crash recovery)",
+  "save": {
+    "mode": "save",
+    "pid": 87877,
+    "run_id": "a567c2b9-6d89-45f1-892b-f414aa7dceda"
+  },
+  "resume": {
+    "mode": "resume",
+    "pid": 87897,
+    "run_id": "a567c2b9-6d89-45f1-892b-f414aa7dceda"
+  },
+  "tokens_before": 15,
+  "tokens_after": 30
+}

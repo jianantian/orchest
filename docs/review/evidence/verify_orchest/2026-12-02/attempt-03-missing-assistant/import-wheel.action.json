@@ -1,0 +1,9 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.vIEOAH/scratch/venv/bin/python",
+    "-c",
+    "import orchest; print(orchest.__file__)"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.vIEOAH/scratch",
+  "started_at": 1796142934.6937191
+}

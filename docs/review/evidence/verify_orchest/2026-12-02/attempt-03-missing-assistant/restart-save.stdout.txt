@@ -1,0 +1,7 @@
+{"identity":{"mode":"save","pid":18502,"run_id":"5f571e82-8a75-4755-9363-8cd34bdde049"}}
+{"event":{"RunStarted":{"run_id":"5f571e82-8a75-4755-9363-8cd34bdde049"}}}
+{"event":{"ModelCallStarted":{"step":0}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"stored"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Done":{"usage":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}}}
+{"event":{"ModelCallCompleted":{"tokens":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}
+{"event":{"RunCompleted":{"output":"stored","stop_reason":"EndTurn"}}}

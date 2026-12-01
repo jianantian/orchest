@@ -1,0 +1,18 @@
+{
+  "command": [
+    "npm",
+    "install",
+    "--offline",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/orchest-sdk-0.1.0.tgz"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch/typescript",
+  "started_at": 1796143802.2968252,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

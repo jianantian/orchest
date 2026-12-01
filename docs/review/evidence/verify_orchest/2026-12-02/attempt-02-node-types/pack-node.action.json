@@ -1,0 +1,12 @@
+{
+  "command": [
+    "npm",
+    "pack",
+    "--ignore-scripts",
+    "--json",
+    "--pack-destination",
+    "/private/tmp/orchest-verification-extended.l3xyNr/scratch"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.l3xyNr/scratch/node-package",
+  "started_at": 1796142890.5384161
+}

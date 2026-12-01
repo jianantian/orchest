@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "feature": "approval",
+  "entry_point": "approval_when_risky_side_effect",
+  "scope": "SDK with deterministic model; no live provider",
+  "scratch_files": []
+}

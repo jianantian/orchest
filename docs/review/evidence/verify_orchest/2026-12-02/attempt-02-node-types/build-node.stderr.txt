@@ -1,0 +1,40 @@
+   Compiling getrandom v0.2.17
+   Compiling thiserror v1.0.69
+   Compiling thiserror-impl v1.0.69
+   Compiling sha1 v0.10.6
+   Compiling data-encoding v2.11.0
+   Compiling byteorder v1.5.0
+   Compiling utf-8 v0.7.6
+   Compiling orchest-protocol v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-protocol)
+   Compiling crc32fast v1.5.0
+   Compiling memchr v2.8.0
+   Compiling rand_core v0.6.4
+   Compiling simd-adler32 v0.3.9
+   Compiling adler2 v2.0.1
+   Compiling unicode-segmentation v1.13.2
+   Compiling rand_chacha v0.3.1
+   Compiling miniz_oxide v0.8.9
+   Compiling hex v0.4.3
+   Compiling rand v0.8.6
+   Compiling napi-build v2.3.2
+   Compiling semver v1.0.28
+   Compiling orchest-node v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-node)
+   Compiling aho-corasick v1.1.4
+   Compiling convert_case v0.6.0
+   Compiling ractor v0.15.13
+   Compiling ctor v0.2.9
+   Compiling flate2 v1.1.9
+   Compiling napi-sys v2.4.0
+   Compiling napi v2.16.17
+   Compiling tungstenite v0.24.0
+   Compiling regex-automata v0.4.14
+   Compiling tokio-tungstenite v0.24.0
+   Compiling orchest-provider-core v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-core)
+   Compiling orchest-provider-stream v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-stream)
+   Compiling orchest-provider-http v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-http)
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+   Compiling orchest-provider v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider)
+   Compiling regex v1.12.3
+   Compiling napi-derive-backend v1.0.75
+   Compiling napi-derive v2.16.13
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.13s

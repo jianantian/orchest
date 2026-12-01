@@ -1,0 +1,8 @@
+{"precondition":"missing_store_rejected"}
+{"identity":{"mode":"resume","pid":26250,"run_id":"10a48ce7-fb00-4414-a316-2db7920ce4ff"}}
+{"event":{"RunStarted":{"run_id":"10a48ce7-fb00-4414-a316-2db7920ce4ff"}}}
+{"event":{"ModelCallStarted":{"step":0}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"restored:orchest-014685d0f8774f96bae0836763b60f7c"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Done":{"usage":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}}}
+{"event":{"ModelCallCompleted":{"tokens":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{},"input_tokens":10,"output_tokens":5,"reasoning_tokens":0}}}}
+{"event":{"RunCompleted":{"output":"restored:orchest-014685d0f8774f96bae0836763b60f7c","stop_reason":"EndTurn"}}}

@@ -739,7 +739,9 @@ impl Agent {
                 Ok(vec![js_value])
             })?;
 
-        shared_runtime().block_on(async {
+        // Keep the reservation and active event callback alive off the JS
+        // thread, so JavaScript can execute queued event and tool callbacks.
+        shared_runtime().spawn(async move {
             let (handle, mut events) = AgentRun::start_with_messages(
                 config,
                 initial_messages,
@@ -756,9 +758,8 @@ impl Agent {
                         run.cancel(orchest::run::Cancellation::user());
                         drop(events);
                         run.join().await;
-                        return Err(napi::Error::from_reason(format!(
-                            "serialize error: {error}"
-                        )));
+                        tracing::error!("node event serialization failed: {error}");
+                        return;
                     }
                 };
                 let status = tsfn.call(value, ThreadsafeFunctionCallMode::NonBlocking);
@@ -767,8 +768,8 @@ impl Agent {
                 }
             }
             run.join().await;
-            Ok(())
-        })
+        });
+        Ok(())
     }
 
     /// Answer the request `requestId` of the active run. `payload` is the

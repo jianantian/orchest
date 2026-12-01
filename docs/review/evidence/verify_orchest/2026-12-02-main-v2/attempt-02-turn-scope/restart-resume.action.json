@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/private/tmp/orchest-verify-v2.E6s466/scratch/bin/verify-orchest-consumer",
+    "resume"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.E6s466/scratch/restart",
+  "started_at": 1796144866.595242,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

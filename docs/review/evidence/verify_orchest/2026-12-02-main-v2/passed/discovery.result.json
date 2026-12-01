@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "feature": "discovery",
+  "entry_point": "tool_search_discovery",
+  "scope": "SDK with deterministic model; no live provider",
+  "scratch_files": []
+}

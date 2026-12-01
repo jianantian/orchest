@@ -1,0 +1,18 @@
+{
+  "command": [
+    "uv",
+    "pip",
+    "install",
+    "--python",
+    "/private/tmp/orchest-verification-extended.hSqRFq/scratch/venv/bin/python",
+    "--no-deps",
+    "/private/tmp/orchest-verification-extended.hSqRFq/scratch/wheels/orchest_py-0.1.0-cp312-cp312-macosx_11_0_arm64.whl"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796143714.039474,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "command": [
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/venv/bin/python",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/binding.py",
+    "async"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.STHQoA/scratch/python-binding/async",
+  "started_at": 1796145057.506916,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

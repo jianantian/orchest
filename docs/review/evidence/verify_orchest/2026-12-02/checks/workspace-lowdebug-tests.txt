@@ -1,0 +1,1635 @@
+    Blocking waiting for file lock on build directory
+   Compiling tokio v1.52.3
+   Compiling subtle v2.6.1
+   Compiling getrandom v0.2.17
+   Compiling thiserror v1.0.69
+   Compiling thiserror-impl v1.0.69
+   Compiling hex v0.4.3
+   Compiling byteorder v1.5.0
+   Compiling utf-8 v0.7.6
+   Compiling data-encoding v2.11.0
+   Compiling crc32fast v1.5.0
+   Compiling adler2 v2.0.1
+   Compiling rand_core v0.6.4
+   Compiling digest v0.10.7
+   Compiling simd-adler32 v0.3.9
+   Compiling rand_chacha v0.3.1
+   Compiling ahash v0.8.12
+   Compiling miniz_oxide v0.8.9
+   Compiling sha1 v0.10.6
+   Compiling hmac v0.12.1
+   Compiling sha2 v0.10.9
+   Compiling rand v0.8.6
+   Compiling find-msvc-tools v0.1.9
+   Compiling shlex v1.3.0
+   Compiling pkg-config v0.3.33
+   Compiling flate2 v1.1.9
+   Compiling cc v1.2.62
+   Compiling vcpkg v0.2.15
+   Compiling fallible-iterator v0.3.0
+   Compiling hashbrown v0.14.5
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-query v1.1.5
+   Compiling anstyle-parse v1.0.0
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.5
+   Compiling anstyle v1.0.14
+   Compiling clap_lex v1.1.0
+   Compiling clap_derive v4.6.1
+   Compiling target-lexicon v0.13.5
+   Compiling memchr v2.8.0
+   Compiling anstream v1.0.0
+   Compiling unicode-segmentation v1.13.2
+   Compiling md-5 v0.10.6
+   Compiling tungstenite v0.24.0
+   Compiling dashmap v6.2.1
+   Compiling hashlink v0.9.1
+   Compiling clap_builder v4.6.0
+   Compiling aho-corasick v1.1.4
+   Compiling convert_case v0.6.0
+   Compiling napi-build v2.3.2
+   Compiling semver v1.0.28
+   Compiling orchest-node v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-node)
+   Compiling ctor v0.2.9
+   Compiling libsqlite3-sys v0.28.0
+   Compiling napi-sys v2.4.0
+   Compiling pyo3-build-config v0.28.3
+   Compiling regex-automata v0.4.14
+   Compiling pyo3-macros-backend v0.28.3
+   Compiling pyo3-ffi v0.28.3
+   Compiling pyo3 v0.28.3
+   Compiling clap v4.6.1
+   Compiling tokio-util v0.7.18
+   Compiling tokio-native-tls v0.3.1
+   Compiling tower v0.5.3
+   Compiling orchest-protocol v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-protocol)
+   Compiling ractor v0.15.13
+   Compiling napi v2.16.17
+   Compiling tokio-tungstenite v0.24.0
+   Compiling regex v1.12.3
+   Compiling tower-http v0.6.11
+   Compiling h2 v0.4.14
+   Compiling napi-derive-backend v1.0.75
+   Compiling rusqlite v0.31.0
+   Compiling napi-derive v2.16.13
+   Compiling pyo3-macros v0.28.3
+   Compiling hyper v1.9.0
+   Compiling hyper-util v0.1.20
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.12.28
+   Compiling pyo3-async-runtimes v0.28.0
+   Compiling orchest-provider-core v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-core)
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+   Compiling orchest-storage v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-storage)
+   Compiling orchest-provider-http v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-http)
+   Compiling orchest-provider-stream v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-stream)
+   Compiling orchest-provider-visual v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-visual)
+   Compiling orchest-provider v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider)
+   Compiling research-pipeline-demo v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/examples/demo/research-pipeline)
+   Compiling briefing-desk-demo v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/examples/demo/briefing-desk)
+   Compiling orchest-py v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-py)
+    Finished `test` profile [unoptimized] target(s) in 1m 05s
+     Running unittests src/main.rs (target/debug/deps/briefing_desk-af957f395bcfceb0)
+
+running 158 tests
+test eval::artifact::tests::require_record_sensitive_blocks_without_flag ... ok
+test eval::artifact::tests::run_started_event_compiles_in_test ... ok
+test eval::artifact::tests::invalid_labels_rejected ... ok
+test eval::artifact::tests::harness_normalizes_crlf_without_trim ... ok
+test eval::artifact::tests::label_conflict_refuses_overwrite ... ok
+test eval::artifact::tests::preflight_rejects_non_harness_dirty_paths ... ok
+test eval::case::tests::rejects_empty_expectations ... ok
+test eval::case::tests::rejects_non_positive_weight ... ok
+test eval::case::tests::rejects_missing_validation_tag_coverage ... ok
+test eval::case::tests::rejects_scenario_family_crossing_splits ... ok
+test eval::case::tests::rejects_duplicate_case_ids ... ok
+test eval::case::tests::rejects_unknown_fixture_ref ... ok
+test eval::case::tests::rejects_seed_with_mutable_fields ... ok
+test eval::artifact::tests::harness_hash_changes_with_text_change ... ok
+test eval::case::tests::seed_hash_is_stable_and_changes_with_content ... ok
+test eval::artifact::tests::attempt_four_files_always_written_including_failure ... ok
+test eval::case::tests::committed_corpus_loads_and_validates ... ok
+test eval::artifact::tests::harness_snapshot_path_and_hash_match_disk ... ok
+test eval::case::tests::rejects_unknown_tag_with_case_context ... ok
+test eval::case::tests::rejects_unknown_split_with_case_context ... ok
+test eval::compare::tests::compare_report_renders_known_cost_as_numbers_and_never_as_a_gate ... ok
+test eval::artifact::tests::attempt_artifact_redacts_provider_model_and_pre_run_error_canaries ... ok
+test eval::compare::tests::effective_config_mismatch_incomparable ... ok
+test eval::compare::tests::compare_report_renders_unknown_cost_without_affecting_eligibility ... ok
+test eval::compare::tests::duplicate_case_is_rejected_by_load_and_compare ... ok
+test eval::compare::tests::candidate_must_pass_failure_has_its_own_gate ... ok
+test eval::compare::tests::extra_case_is_rejected_by_load_and_compare ... ok
+test eval::compare::tests::eligible_when_all_gates_pass ... ok
+test eval::compare::tests::incomplete_resource_fails_completeness_gate ... ok
+test eval::compare::tests::results_contract_accumulates_stale_token_latency_and_cost_summaries ... ok
+test eval::compare::tests::harness_diff_allowed ... ok
+test eval::compare::tests::results_contract_accumulates_cardinality_and_coverage_mismatches ... ok
+test eval::compare::tests::inconclusive_attempt_fails_completeness_gate ... ok
+test eval::compare::tests::invalid_baseline_skips_eligibility ... ok
+test eval::compare::tests::results_contract_rejects_a_case_assigned_to_the_wrong_selected_split ... ok
+test eval::compare::tests::missing_case_is_rejected_by_load_and_compare ... ok
+test eval::compare::tests::results_contract_rejects_case_policy_copied_from_mutable_result_rows ... ok
+test eval::compare::tests::missing_result_row_is_incomparable_before_gates ... ok
+test eval::compare::tests::results_contract_rejects_overall_and_tag_scores_not_supported_by_cases ... ok
+test eval::compare::tests::latency_over_130_fails ... ok
+test eval::compare::tests::results_contract_rejects_case_score_and_pass_not_supported_by_attempts ... ok
+test eval::compare::tests::results_contract_rejects_green_summaries_over_a_non_must_pass_grader_error ... ok
+test eval::credential::tests::redaction_preserves_benign_text ... ok
+test eval::credential::tests::redacts_split_flags_and_encoded_credential_carriers_fail_closed ... ok
+test eval::credential::tests::short_credential_flags_require_a_real_value_syntax ... ok
+test eval::effective_config::tests::credential_url_fails_preflight ... ok
+test eval::effective_config::tests::cloud_signed_url_query_credentials_fail_without_leaking_values ... ok
+test eval::effective_config::tests::custom_approval_label_stable ... ok
+test eval::effective_config::tests::enabled_code_executor_without_stable_label_fails_preflight ... ok
+test eval::compare::tests::non_must_pass_grader_error_fails_completeness_gate ... ok
+test eval::compare::tests::shared_must_pass_failure_is_an_invalid_baseline_before_candidate_gates ... ok
+test eval::effective_config::tests::fresh_and_followup_preparation_have_distinct_stable_session_profiles ... ok
+test eval::compare::tests::tampered_hash_file_rejected_on_load ... ok
+test eval::effective_config::tests::hash_changes_with_compaction_threshold_and_recent_messages ... ok
+test eval::effective_config::tests::injected_chat_rejects_nested_secret_option_before_normalization ... ok
+test eval::compare::tests::tag_drop_fails ... ok
+test eval::effective_config::tests::mcp_command_text_is_scanned_before_snapshot ... ok
+test eval::effective_config::tests::mcp_credential_flag_and_assignment_forms_fail_without_leaking_values ... ok
+test eval::effective_config::tests::mcp_header_and_auth_injection_forms_fail_without_leaking_values ... ok
+test eval::effective_config::tests::mcp_nested_json_strings_fail_without_leaking_values ... ok
+test eval::effective_config::tests::hash_stable_when_prompt_or_description_would_change ... ok
+test eval::effective_config::tests::mcp_query_credentials_fail_without_leaking_values ... ok
+test eval::effective_config::tests::hash_stable_when_only_api_key_env_changes ... ok
+test eval::effective_config::tests::hash_changes_with_mcp_webhook_and_code_execution_runtime ... ok
+test eval::effective_config::tests::nested_credentials_fail_in_injected_and_snapshot_preflight_without_leaking_values ... ok
+test eval::compare::tests::overall_insufficient_not_eligible ... ok
+test eval::compare::tests::token_over_115_fails ... ok
+test eval::compare::tests::tampered_score_summaries_never_reach_eligibility_gates ... ok
+test eval::effective_config::tests::secret_env_option_fails_preflight ... ok
+test eval::effective_config::tests::tool_surface_ids_only_for_known_tools ... ok
+test eval::effective_config::tests::percent_encoded_query_credentials_fail_without_leaking_values ... ok
+test eval::effective_config::tests::mcp_sensitive_semantic_name_variants_fail_without_leaking_values ... ok
+test eval::compare::tests::wrong_repetition_is_rejected_by_load_and_compare ... ok
+test eval::effective_config::tests::request_option_urls_and_benign_nested_values_have_cross_layer_semantics ... ok
+test eval::grader::aggregate::tests::attempt_null_on_missing_or_bad_weight ... ok
+test eval::grader::aggregate::tests::attempt_weighted_mean_and_required_gate ... ok
+test eval::grader::aggregate::tests::case_majority_vs_must_pass ... ok
+test eval::grader::aggregate::tests::multi_tag_case_weights_and_missing_tag_error ... ok
+test eval::grader::aggregate::tests::must_pass_not_offset_by_other_high_scores_in_split ... ok
+test eval::grader::tests::citation_extractor_ignores_markdown_slash_between_backtick_sources ... ok
+test eval::effective_config::tests::product_preparation_profiles_actual_tools_routes_and_request_options ... ok
+test eval::grader::tests::citation_rejects_parent_traversal_with_existing_fixture_basename ... ok
+test eval::effective_config::tests::temporary_ids_do_not_affect_hash ... ok
+test eval::grader::tests::followup_grounding_seed_and_forbidden_tools ... ok
+test eval::grader::tests::followup_requires_retained_resume_evidence ... ok
+test eval::grader::tests::modality_and_conflict_graders ... ok
+test eval::grader::tests::modality_rejects_failed_parallel_batch_item_without_canonical_completion ... ok
+test eval::grader::tests::modality_requires_completed_media_tool_calls ... ok
+test eval::grader::tests::tool_chaining_partial_order_and_retry_success ... ok
+test eval::grader::tests::report_and_citation_graders ... ok
+test eval::grader::tests::unknown_grader_and_bad_weight_are_errors ... ok
+test eval::grader::tests::tool_selection_pass_and_forbidden_fail ... ok
+test eval::resource::tests::collect_marks_missing_vision_usage_incomplete ... ok
+test eval::resource::tests::collect_vision_details_usage ... ok
+test eval::grader::tests::corpus_grader_contracts_are_known_and_cover_all_tags ... ok
+test eval::resource::tests::collect_vision_usage_from_structured_output_field ... ok
+test eval::resource::tests::cost_is_complete_only_when_each_known_call_reports_a_cost ... ok
+test eval::resource::tests::explicit_numeric_zero_is_usage_evidence ... ok
+test eval::effective_config::tests::mcp_non_secret_lookalikes_are_allowed ... ok
+test eval::resource::tests::mean_gate_equal_weight ... ok
+test eval::resource::tests::gate_total_excludes_reasoning_and_cache ... ok
+test eval::resource::tests::median_even_average ... ok
+test eval::resource::tests::usage_requires_recognized_nonnegative_numeric_evidence ... ok
+test eval::resource::tests::vision_usage_requires_recognized_numeric_evidence ... ok
+test eval::resource::tests::vision_wrapper_uses_nested_usage_once_when_outer_has_only_cost ... ok
+test eval::runner::tests::case_agg_must_pass_requires_all ... ok
+test eval::runner::tests::case_agg_normal_two_of_three ... ok
+test eval::runner::tests::case_agg_null_when_incomplete ... ok
+test eval::runner::tests::classify_completed_retains_terminal_and_stop_reason ... ok
+test eval::runner::tests::classify_drop_missing_terminal_early_close_and_cleanup_as_inconclusive ... ok
+test eval::runner::tests::classify_pre_run_failure_without_started_stream_as_execution_failure ... ok
+test eval::runner::tests::classify_retained_run_failed_as_execution_failure ... ok
+test eval::grader::tests::committed_grader_fixtures_execute_with_expected_boundaries ... ok
+test eval::runner::tests::parse_splits_ok ... ok
+test eval::runner::tests::parse_splits_unknown ... ok
+test eval::runner::tests::preflight_requires_sensitive ... ok
+test eval::evidence::tests::allowlist_excludes_raw_payload_and_free_text_fields ... ok
+test eval::runner::tests::preflight_scorecard_needs_sealed ... ok
+test eval::runner::tests::runner_error_payloads_redact_provider_model_and_pre_run_canaries ... ok
+test eval::runner::tests::sensitive_preflight_failure_keeps_model_call_count_zero ... ok
+test eval::scripted_model::tests::scripted_emits_tool_then_text ... ok
+test eval::trajectory::tests::drops_all_model_stream_chunks_including_thinking ... ok
+test eval::trajectory::tests::drops_nested_thinking_in_child_and_subagent_wrappers ... ok
+test eval::trajectory::tests::events_dropped_marks_inconclusive_and_retains_count ... ok
+test eval::effective_config::tests::hash_changes_with_max_steps_budget_retry_approval_tool_schema_routes ... ok
+test eval::trajectory::tests::keeps_benign_free_text_unchanged ... ok
+test eval::trajectory::tests::nested_child_preserves_relation_and_sanitizes_payload ... ok
+test eval::trajectory::tests::recorder_marks_inconclusive_on_events_dropped ... ok
+test eval::trajectory::tests::jsonl_writer_emits_independently_parseable_lines ... ok
+test eval::trajectory::tests::recursive_value_sanitizer_drops_thinking_and_masks_secrets ... ok
+test eval::trajectory::tests::retains_tool_name_order_approval_usage_and_terminal ... ok
+test eval::trajectory::tests::sanitizes_credential_canaries_across_trajectory_error_carriers ... ok
+test eval::trajectory::tests::sanitizes_semantic_credentials_in_every_error_text_path ... ok
+test eval::trajectory::tests::sub_agent_started_drops_config_summary ... ok
+test harness::tests::baseline_prompt_requires_complete_source_and_chart_evidence ... ok
+test eval::runner::tests::provider_failure_retains_run_failed_terminal ... ok
+test harness::tests::every_surface_has_nonempty_text ... ok
+test harness::tests::surface_ids_are_unique_and_stable ... ok
+test media::tests::describe_image_tool_rejects_disallowed_path ... ok
+test media::tests::fake_asr_transcribes_deterministically ... ok
+test media::tests::fake_tts_synthesizes_deterministically ... ok
+test media::tests::transcribe_audio_tool_rejects_disallowed_path ... ok
+test media::tests::describe_image_tool_calls_model_with_image_block ... ok
+test media::tests::synthesize_brief_tool_writes_exactly_one_file_and_marks_side_effect ... ok
+test eval::session::tests::sync_materialize_and_cleanup ... ok
+test tools::tests::read_disallowed_path_is_rejected_with_structured_error ... ok
+test tools::tests::search_missing_query_is_invalid_input ... ok
+test tools::tests::read_allowed_path_returns_content_with_source_metadata ... ok
+test tools::tests::search_ranks_matching_entries_and_respects_top_k ... ok
+test media::tests::transcribe_audio_tool_returns_transcript_for_allowed_path ... ok
+test tools::tests::write_report_missing_content_is_invalid_input ... ok
+test eval::session::tests::materialize_preserves_seed_messages_and_budget ... ok
+test eval::session::tests::cleanup_recorded_on_success_and_is_idempotent ... ok
+test tools::tests::write_report_approved_writes_exactly_one_file ... ok
+test eval::evidence::tests::verifier_enforces_scorecard_process_contract ... ok
+test eval::session::tests::materialize_uses_unique_ids_and_independent_stores ... ok
+test eval::evidence::tests::exporter_ignores_raw_attempt_files ... ok
+test eval::evidence::tests::verifier_rejects_numeric_and_hash_tampering ... ok
+
+test result: ok. 158 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/eval_cli.rs (target/debug/deps/eval_cli-5adbf63acfd17400)
+
+running 8 tests
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpwTXhCd/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpS8kduL/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpBcqmx9/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpKwXS3H/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpv8Ey0F/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpRx5IP1/.git/
+Initialized empty Git repository in /private/var/folders/16/854yyfds5hxfp5l5hwnhdh640000gn/T/.tmpxmrYFs/.git/
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+[main (root-commit) 2740604] init
+test compare_incomparable_when_labels_missing ... ok
+test preflight_scorecard_requires_confirm_sealed ... ok
+test preflight_requires_record_sensitive ... ok
+test scripted_scorecard_is_rejected_even_with_confirm_sealed ... ok
+test preflight_unknown_split ... ok
+test preflight_label_conflict ... ok
+test scripted_optimization_run_writes_artifacts ... ok
+test compare_eligible_path_with_identical_scripted_runs ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+     Running tests/smoke.rs (target/debug/deps/smoke-3411e5c16800c068)
+
+running 5 tests
+test run_produces_brief_and_audio ... ok
+test run_no_tts_skips_audio_file ... ok
+test session_persists_across_processes_and_resume_references_original_brief ... ok
+test run_without_chat_model_fails_clearly ... ok
+test resume_without_prior_session_fails_clearly ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest-89ceec87e955302d)
+
+running 385 tests
+test bindings::tests::approval_parser_covers_python_and_node_spellings ... ok
+test bindings::tests::budget_config_maps_duration_seconds ... ok
+test budget::tests::no_limits_never_violates ... ok
+test bindings::tests::approval_mode_parser_preserves_language_specific_spellings ... ok
+test budget::tests::tool_call_limit_exceeded ... ok
+test budget::tests::budget_skips_cost_when_adapter_reports_none ... ok
+test budget::tests::cost_tracking ... ok
+test budget::tests::token_limit_exceeded ... ok
+test budget::tests::budget_accumulates_reported_cost ... ok
+test bindings::tests::snake_case_conversion_handles_runtime_event_names ... ok
+test bindings::tests::run_completed_wire_value_carries_stop_reason ... ok
+test bindings::tests::event_value_conversion_flattens_tagged_runtime_event ... ok
+test events::tests::run_failed_kind_round_trips_through_serde ... ok
+test events::tests::run_completed_without_stop_reason_deserializes_as_end_turn ... ok
+test events::tests::events_dropped_without_seq_deserializes_as_zero ... ok
+test events::tests::run_completed_stop_reason_round_trips_through_serde ... ok
+test events::tests::run_failed_without_kind_deserializes_as_other ... ok
+test events::tests::skill_load_warning_round_trips_through_serde ... ok
+test events::tests::sub_agent_event_round_trips_through_serde ... ok
+test bindings::tests::wire_messages_parse_in_snapshot_shape ... ok
+test events::tests::secondary_no_drop_preserves_fifo ... ok
+test events::tests::secondary_saturation_delivers_coalesced_loss_then_resumes ... ok
+test hook::loop_detection::tests::canonical_json_is_key_order_independent ... ok
+test hook::loop_detection::tests::abort_at_stop_threshold ... ok
+test hook::loop_detection::tests::different_inputs_do_not_trigger ... ok
+test run::action_arbitration::tests::abort_outranks_steer_inject_continue ... ok
+test hook::loop_detection::tests::window_sliding_evicts_old_patterns ... ok
+test hook::loop_detection::tests::warning_injected_at_warn_threshold ... ok
+test run::action_arbitration::tests::all_continue_yields_empty_effects ... ok
+test run::action_arbitration::tests::earliest_abort_wins_among_aborts ... ok
+test run::action_arbitration::tests::inject_and_steer_apply_in_registration_order ... ok
+test run::actor::history_clone_profile_tests::message_history_clone_profile_records_model_retry_and_handoff_paths ... ok
+test run::compaction::tests::compaction_keeps_tool_use_with_tool_result_at_boundary ... ok
+test run::compaction::tests::compaction_skipped_when_no_safe_cut_exists ... ok
+test run::compaction::tests::compaction_triggers_above_threshold ... ok
+test guardrail::tests::input_guardrail_abort_terminates_run ... ok
+test guardrail::tests::output_guardrail_replace_changes_response ... ok
+test run::compaction::tests::empty_messages_no_crash ... ok
+test guardrail::tests::tool_input_guardrail_modify_changes_input ... ok
+test guardrail::tests::chained_tool_input_guardrails_short_circuit ... ok
+test events::tests::pending_loss_state_stays_bounded_under_sustained_saturation ... ok
+test run::compaction::tests::no_compaction_below_threshold ... ok
+test run::compaction::tests::no_compaction_too_few_messages ... ok
+test guardrail::tests::tool_output_guardrail_modify_changes_result ... ok
+test run::compaction::tests::no_compaction_when_disabled ... ok
+test guardrail::tests::tool_input_guardrail_reject_returns_reason ... ok
+test run::config::tests::builder_requires_and_exposes_agent_name ... ok
+test run::compaction::tests::no_compaction_within_cooldown ... ok
+test run::config::tests::builder_sets_fields_correctly ... ok
+test run::config::tests::builder_skills_strict_defaults_off_and_toggles ... ok
+test run::config::tests::missing_model_rejected ... ok
+test run::config::tests::negative_max_cost_rejected ... ok
+test run::config::tests::register_persistence_hook_deduplicates_same_session_id ... ok
+test run::config::tests::run_input_from_blocks_accepts_text_image_video_audio ... ok
+test run::config::tests::run_input_from_blocks_empty_is_ok ... ok
+test run::config::tests::run_input_from_blocks_rejects_mid_conv_system ... ok
+test run::config::tests::run_input_from_blocks_rejects_thinking ... ok
+test run::config::tests::run_input_from_blocks_rejects_tool_result ... ok
+test run::config::tests::run_input_from_blocks_rejects_tool_use ... ok
+test run::config::tests::run_input_from_string_and_str ... ok
+test run::config::tests::run_input_text_produces_single_text_block ... ok
+test run::config::tests::run_input_with_image_appends_block ... ok
+test run::config::tests::valid_config_succeeds ... ok
+test run::config::tests::zero_max_steps_rejected ... ok
+test run::config::tests::zero_max_tokens_rejected ... ok
+test run::config::tests::zero_max_tool_calls_rejected ... ok
+test run::config::tests::zero_repeated_failure_threshold_rejected ... ok
+test run::config::tests::serde_round_trip ... ok
+test run::handle::tests::approval_bus_round_trip ... ok
+test run::handle::tests::approval_bus_cancel_clears_slot ... ok
+test run::llm_watcher::tests::build_fails_with_missing_model_when_model_not_set ... ok
+test run::handle::tests::approval_bus_unknown_run_id_returns_err ... ok
+test run::llm_watcher::tests::builder_defaults_to_bounded_abort_prompt ... ok
+test run::llm_watcher::tests::accumulates_events_before_eval_interval ... ok
+test run::llm_watcher::tests::decide_action_tool_describes_bounded_abort ... ok
+test run::llm_watcher::tests::default_system_prompt_bounds_abort_authority ... ok
+test run::llm_watcher::tests::format_event_tool_completed ... ok
+test run::llm_watcher::tests::format_event_tool_failed ... ok
+test run::llm_watcher::tests::format_event_sub_agent_lifecycle_and_nested_events_are_structured ... ok
+test run::llm_watcher::tests::format_event_tool_started ... ok
+test run::llm_watcher::tests::maps_continue_action ... ok
+test run::llm_watcher::tests::maps_steer_action ... ok
+test run::retry::tests::classify_400_no_retry ... ok
+test run::llm_watcher::tests::no_tool_use_degrades_to_continue ... ok
+test run::llm_watcher::tests::maps_inject_action ... ok
+test run::llm_watcher::tests::model_failure_degrades_to_continue ... ok
+test run::retry::tests::classify_401_no_retry ... ok
+test run::retry::tests::classify_429_is_rate_limit ... ok
+test run::retry::tests::classify_500_is_server_error ... ok
+test run::retry::tests::classify_503_is_server_error ... ok
+test run::retry::tests::classify_protocol_errors_no_retry ... ok
+test run::retry::tests::classify_stream_error_is_stream_interrupted ... ok
+test run::retry::tests::classify_stream_interrupted_is_stream_interrupted ... ok
+test run::retry::tests::classify_timeout_code_is_timeout ... ok
+test run::retry::tests::classify_unknown_no_retry ... ok
+test run::retry::tests::compute_delay_exponential_without_jitter_grows ... ok
+test run::retry::tests::compute_delay_fixed ... ok
+test run::retry::tests::compute_delay_honours_retry_after ... ok
+test run::retry::tests::recommended_covers_all_transient_classes ... ok
+test run::retry::tests::should_retry_returns_false_when_max_retries_reached ... ok
+test run::retry::tests::should_retry_returns_false_when_no_policy ... ok
+test run::retry::tests::should_retry_returns_true_for_rate_limit_under_limit ... ok
+test run::retry::tests::should_retry_returns_true_for_stream_interrupted_under_limit ... ok
+test run::tests::abnormal_stop_reason_without_tool_use_fails_run_immediately ... ok
+test run::tests::allowed_tools_filters_visibility_and_permits_execution ... ok
+test run::tests::abnormal_stop_reason_with_tool_use_dispatches_tools ... ok
+test run::tests::after_tool_hook_modifies_output ... ok
+test run::tests::approval_gate_approved ... ok
+test run::tests::allowed_tools_denies_disallowed_tool_by_name ... ok
+test run::tests::allowed_tools_empty_list_denies_all ... ok
+test run::tests::after_tool_reject_treated_as_warning ... ok
+test run::tests::approval_mode_all_always_approves ... ok
+test run::tests::allowed_tools_none_permits_all ... ok
+test run::tests::after_model_rewrites_response_into_history ... ok
+test run::tests::approval_mode_none_never_approves ... ok
+test run::tests::approval_mode_per_tool_uses_enum ... ok
+test run::tests::backfill_context_window_from_catalog_when_unset ... ok
+test run::tests::backfill_context_window_keeps_explicit_value ... ok
+test run::tests::backfill_context_window_stays_none_without_catalog_value ... ok
+test run::tests::approval_gate_denied ... ok
+test run::tests::budget_guard_with_usage_seeds_prior_usage ... ok
+test run::tests::approval_mode_all_forces_approval_for_unguarded_tool ... ok
+test run::tests::before_tool_reject_skips_approval ... ok
+test run::tests::commit_approval_denial_prevents_execution ... ok
+test run::tests::commit_tool_call_requests_approval_with_linked_draft_context ... ok
+test run::tests::before_tool_runs_before_approval_with_modified_input ... ok
+test run::tests::budget_exceeded_run_failed_is_not_restarted ... ok
+test run::tests::before_tool_reject_skips_execution_and_injects_reason ... ok
+test run::tests::custom_approval_fn_takes_priority ... ok
+test run::tests::child_run_events_carry_run_depth_and_child_id ... ok
+test run::tests::attach_watcher_does_not_duplicate_supervisor_subscription ... ok
+test run::tests::draft_tool_call_runs_without_approval_or_side_effect ... ok
+test run::tests::custom_approval_fn_can_explicitly_bypass_commit_approval ... ok
+test run::tests::handoff_transition_exposes_target_config_and_history ... ok
+test run::tests::failed_tool_result_preserves_structured_tool_error_for_model ... ok
+test run::tests::handoff_filter_failure_keeps_original_agent_state_coherent ... ok
+test run::tests::hook_abort_before_model_stops_run_and_skips_subsequent_hooks ... ok
+test run::tests::in_memory_store_save_and_load ... ok
+test run::tests::hooks_called_in_order_and_lifecycle_events_recorded ... ok
+test run::tests::in_memory_store_schema_mismatch ... ok
+test run::tests::hook_skip_before_tool_prevents_execution_run_completes ... ok
+test run::tests::hook_panic_emits_event_and_run_continues ... ok
+test run::tests::invalid_tool_metadata_links_fail_run_before_model_call ... ok
+test run::tests::inject_message_reaches_model ... ok
+test run::tests::manual_abort_has_no_reason ... ok
+test run::tests::max_steps_run_failed_is_not_restarted ... ok
+test run::tests::max_tool_calls_counts_each_tool_in_same_model_step ... ok
+test run::tests::max_tool_calls_boundary_enforced ... ok
+test run::tests::multi_handoff_in_one_turn_only_first_executed ... ok
+test run::tests::multi_watcher_abort_terminates_run ... ok
+test run::tests::multiple_subscribers_each_receive_events ... ok
+test run::tests::async_job_polling ... ok
+test run::tests::parallel_batch_honors_abort_after_batch_boundary ... ok
+test run::tests::parallel_batch_records_failures_deterministically ... ok
+test run::tests::parallel_tool_error_external_usage_folds_into_parent_budget ... ok
+test run::tests::approval_gated_tools_are_excluded_from_parallel_execution ... ok
+test run::tests::parallel_timeout_is_reported_per_tool ... ok
+test run::tests::persistence_hook_saves_on_run_end ... ok
+test run::tests::persistence_hook_saves_on_run_error ... ok
+test run::tests::mixed_serial_parallel_tools_fall_back_to_ordered_execution ... ok
+test run::tests::public_arbitrate_watcher_actions_documents_precedence ... ok
+test run::tests::register_skills_disclosure_off_skips_load_skill ... ok
+test run::tests::register_skills_duplicate_skill_name_first_wins ... ok
+test run::tests::register_skills_duplicate_tool_name_errors_in_strict_mode ... ok
+test run::tests::multi_watcher_both_receive_events ... ok
+test run::tests::register_skills_duplicate_tool_name_skips_conflicting_skill ... ok
+test run::tests::parallel_safe_tools_execute_concurrently_when_enabled ... ok
+test run::tests::register_skills_emits_load_warning_and_keeps_good_skills ... ok
+test run::tests::register_skills_emits_missing_capabilities_warning ... ok
+test run::tests::register_skills_load_skill_name_collision_errors ... ok
+test run::tests::register_skills_filters_by_allowed_skills ... ok
+test run::tests::register_skills_no_warning_when_capabilities_declared ... ok
+test run::tests::register_skills_registers_load_skill_by_default ... ok
+test run::tests::register_skills_scans_and_registers_bundled_tools ... ok
+test run::tests::parallel_tool_results_are_pushed_as_user_role ... ok
+test run::tests::register_skills_registers_telemetry_for_upper_and_lower_case_skill_md ... ok
+test run::tests::register_skills_strict_mode_fails_on_bad_skill ... ok
+test run::tests::register_skills_skips_skill_claiming_reserved_builtin_tool_name ... ok
+test run::tests::register_skills_strict_mode_fails_on_reserved_builtin_tool_name ... ok
+test run::tests::repeated_failure_hook_does_not_mix_error_kinds ... ok
+test run::tests::repeated_failure_hook_honors_custom_threshold ... ok
+test run::tests::register_skills_strict_mode_fails_on_duplicate_skill_name ... ok
+test run::tests::respond_approval_unknown_run_id_returns_error ... ok
+test run::tests::repeated_failure_hook_triggers_at_default_threshold ... ok
+test run::tests::register_skills_tolerates_bad_skill_and_keeps_good_ones ... ok
+test run::tests::respond_approval_without_pending_returns_error ... ok
+test run::tests::restart_without_snapshot_reuses_original_input ... ok
+test run::tests::restart_after_resume_reuses_original_snapshot_when_store_absent ... ok
+test run::tests::restart_replays_latest_session_store_snapshot ... ok
+test run::tests::resume_continues_from_snapshot ... ok
+test run::tests::resume_fails_loudly_when_persisted_session_store_not_reattached ... ok
+test run::tests::resume_with_input_fails_loudly_when_persisted_session_store_not_reattached ... ok
+test run::tests::resume_without_session_id_is_unaffected_by_session_store_check ... ok
+test run::tests::retry_hint_caution_denial_returns_error_with_retry_approval_context ... ok
+test run::tests::resume_with_input_appends_new_user_turn ... ok
+test run::tests::retry_hint_retry_attempts_respect_tool_call_budget ... ok
+test run::tests::retry_hint_safe_non_transient_does_not_retry ... ok
+test run::tests::retry_hint_unsafe_never_retries ... ok
+test run::tests::retry_exhausted_results_in_run_failed ... ok
+test run::tests::retry_on_429_succeeds_after_one_failure ... ok
+test run::tests::run_completed_marks_end_turn_stop_reason ... ok
+test run::tests::run_completed_marks_max_tokens_truncation ... ok
+test run::tests::retry_on_stream_interrupt_succeeds_after_one_failure ... ok
+test run::tests::run_failed_from_tool_hook_restarts_and_succeeds ... ok
+test run::tests::run_failed_restart_exhausts_retries_without_loop ... ok
+test run::tests::run_loop_final_answer ... ok
+test run::tests::run_loop_max_steps ... ok
+test run::tests::run_loop_with_tool_call ... ok
+test run::tests::runtime_config_serde_skips_custom_fn ... ok
+test run::tests::session_snapshot_round_trip ... ok
+test run::tests::skill_disclosure_off_injects_nothing ... ok
+test run::tests::run_starts_with_bad_skill_and_serves_good_skill ... ok
+test run::tests::parallel_tool_execution_is_disabled_by_default ... ok
+test run::tests::skill_disclosure_without_system_prompt_forms_standalone_message ... ok
+test run::tests::start_matches_start_with_messages_with_empty_history ... ok
+test run::tests::skill_metadata_injected_into_system_prompt ... ok
+test run::tests::start_with_messages_assembles_system_history_then_input ... ok
+test run::tests::start_with_image_run_input_reaches_model ... ok
+test run::tests::retry_hint_safe_transient_succeeds_after_retry ... ok
+test run::tests::start_with_messages_preserves_tool_use_result_pairing ... ok
+test run::tests::start_with_watchers_rejects_zero_capacity_before_execution ... ok
+test run::tests::start_with_watchers_observes_run_started_before_model_call ... ok
+test run::tests::static_handoff_switches_agent_and_completes ... ok
+test run::tests::stream_interrupt_without_policy_still_fails ... ok
+test run::tests::start_with_watchers_receives_forwarded_child_events_without_primary_duplicates ... ok
+test run::tests::structured_tool_output_sends_details_to_events_and_model_output_to_model ... ok
+test run::tests::stream_interrupt_retry_exhausted_results_in_run_failed ... ok
+test run::tests::sub_agent_approval_denied_completes_child ... ok
+test run::tests::strict_mode_fails_run_on_bad_skill ... ok
+test run::tests::subscribe_events_receives_subsequent_events ... ok
+test run::tests::tool_error_external_usage_folds_into_parent_budget ... ok
+test run::tests::sub_agent_approval_routed_to_child ... ok
+test run::tests::tool_search_disabled_exposes_all_schemas_without_search_tools ... ok
+test run::tests::tool_search_hidden_tool_call_is_rejected_before_exposure ... ok
+test run::tests::tool_search_no_results_keeps_hidden_tools_unexposed ... ok
+test run::tests::skills_dir_config_runs_skill_scan ... ok
+test run::tests::tool_search_enabled_loads_schemas_progressively ... ok
+test run::tests::retry_hint_safe_transient_stops_after_three_attempts ... ok
+test run::tests::tool_metadata_timeout_enforced ... ok
+test run::tests::watcher_abort_terminates_run_with_reason ... ok
+test run::tests::watcher_arbitration_abort_wins_independent_of_completion_order ... ok
+test run::tests::watcher_arbitration_inject_steer_registration_order_independent_of_scheduling ... ok
+test run::tests::truncate_output_multibyte_utf8_safe ... ok
+test run::tests::truncate_output_string ... ok
+test run::tests::truncate_output_small_passes_through ... ok
+test run::tests::context_window_exceeded_fails_before_model_call ... ok
+test run::webhook::tests::header_body_split_finds_boundary ... ok
+test run::webhook::tests::header_body_split_none_when_incomplete ... ok
+test run::tests::context_window_backfill_activates_precall_validation ... ok
+test run::tests::truncate_output_json_object ... ok
+test run::webhook::tests::parse_content_length_case_insensitive ... ok
+test run::webhook::tests::parse_content_length_extracts_value ... ok
+test run::webhook::tests::parse_content_length_missing_returns_zero ... ok
+test run::webhook::tests::webhook_returns_400_on_invalid_json ... ok
+test run::webhook::tests::webhook_completes_job_on_valid_post ... ok
+test run::webhook::tests::webhook_returns_405_on_get ... ok
+test run::tests::zero_config_load_skill_round_trip ... ok
+test session::sqlite::tests::sqlite_save_and_load_roundtrip ... ok
+test session::sqlite::tests::sqlite_list ... ok
+test session::sqlite::tests::sqlite_roundtrip_preserves_image_content_block ... ok
+test session::sqlite::tests::sqlite_delete ... ok
+test skill::bundled_tool::tests::accepts_valid_tool ... ok
+test run::tests::max_output_tokens_truncates_output ... ok
+test session::sqlite::tests::sqlite_schema_version_mismatch ... ok
+test session::sqlite::tests::sqlite_concurrent_saves ... ok
+test skill::bundled_tool::tests::rejects_unlisted_executable ... ok
+test skill::bundled_tool::tests::rejects_path_traversal ... ok
+test skill::disclosure::tests::appends_block_to_existing_prompt ... ok
+test skill::disclosure::tests::empty_prompt_gets_standalone_block ... ok
+test skill::disclosure::tests::load_skill_missing_name_param ... ok
+test skill::bundled_tool::tests::execute_nonzero_exit ... ok
+test skill::bundled_tool::tests::execute_sync_script ... ok
+test skill::bundled_tool::tests::execute_routes_script_stderr_to_tracing ... ok
+test skill::disclosure::tests::load_skill_reads_bundled_file_by_relative_path ... ok
+test skill::disclosure::tests::load_skill_emits_telemetry_for_body_and_bundled_file ... ok
+test skill::disclosure::tests::no_skills_leaves_prompt_unchanged ... ok
+test skill::disclosure::tests::renders_stable_block_format ... ok
+test skill::disclosure::tests::load_skill_rejects_absolute_path_escape ... ok
+test skill::env_manager::tests::capability_validator_builds_declared_env_only ... ok
+test skill::env_manager::tests::env_path_for_valid_name_stays_inside_skill_envs ... ok
+test skill::env_manager::tests::ensure_env_creates_nothing_for_spec_invalid_names ... ok
+test skill::env_manager::tests::env_path_refuses_spec_invalid_names ... ok
+test skill::disclosure::tests::load_skill_rejects_dotdot_escape ... ok
+test skill::disclosure::tests::load_skill_unknown_name_returns_structured_error ... ok
+test skill::disclosure::tests::load_skill_returns_body_and_bundled_listing ... ok
+test skill::scanner::tests::extract_frontmatter_crlf ... ok
+test skill::bundled_tool::tests::execution_context_does_not_inherit_parent_env ... ok
+test skill::scanner::tests::extract_frontmatter_none ... ok
+test skill::scanner::tests::extract_frontmatter_empty_block ... ok
+test skill::scanner::tests::extract_frontmatter_keeps_inline_triple_dash ... ok
+test skill::scanner::tests::extract_frontmatter_opening_delimiter_needs_own_line ... ok
+test skill::scanner::tests::extract_frontmatter_requires_closing_line ... ok
+test skill::scanner::tests::extract_frontmatter_valid ... ok
+test skill::scanner::tests::scan_nonexistent_dir ... ok
+test skill::scanner::tests::scan_empty_dir ... ok
+test skill::scanner::tests::scan_parses_crlf_frontmatter ... ok
+test skill::scanner::tests::scan_finds_skills ... ok
+test skill::scanner::tests::scan_parses_description_containing_triple_dash ... ok
+test skill::scanner::tests::scan_parses_dependencies_and_capabilities ... ok
+test skill::bundled_tool::tests::execute_async_job_protocol ... ok
+test skill::scanner::tests::scan_parses_allowed_tools_both_spellings ... ok
+test skill::scanner::tests::scan_records_actual_skill_md_filename ... ok
+test skill::scanner::tests::scan_warns_on_empty_frontmatter ... ok
+test skill::scanner::tests::scan_warns_on_name_directory_mismatch_but_keeps_declared_name ... ok
+test skill::types::tests::skill_name_violations_accepts_spec_examples ... ok
+test skill::types::tests::skill_name_violations_flags_length_and_charset ... ok
+test skill::types::tests::skill_name_violations_flags_spec_counterexamples ... ok
+test skill::scanner::tests::scan_warns_on_missing_frontmatter ... ok
+test telemetry::tests::approval_metrics_are_recorded ... ok
+test telemetry::tests::compaction_metrics_are_recorded ... ok
+test skill::scanner::tests::scan_warns_on_description_over_1024_chars ... ok
+test telemetry::tests::model_metrics_are_recorded ... ok
+test skill::scanner::tests::scan_warns_on_invalid_yaml_and_keeps_other_skills ... ok
+test skill::scanner::tests::scan_warns_on_unreadable_skill_md ... ok
+test tokenizer::tests::exactly_at_limit_not_truncated ... ok
+test tool::agent_as_tool::tests::build_fails_when_input_mapper_set_without_input_schema ... ok
+test tool::agent_as_tool::tests::build_fails_with_missing_model_when_model_not_set ... ok
+test tool::agent_as_tool::tests::build_fails_with_missing_registry_when_registry_not_set ... ok
+test tool::agent_as_tool::tests::build_keeps_default_schema_when_neither_mapper_nor_schema_set ... ok
+test tool::agent_as_tool::tests::build_succeeds_when_model_and_registry_both_set ... ok
+test tool::agent_as_tool::tests::build_succeeds_when_input_mapper_and_input_schema_both_set ... ok
+test tokenizer::tests::short_ascii_not_truncated ... ok
+test run::tests::webhook_async_job_completes_without_polling ... ok
+test skill::scanner::tests::scan_warns_on_invalid_names_but_still_loads ... ok
+test tool::agent_as_tool::tests::child_budget_exceeded_maps_to_budget_exceeded_code ... ok
+test tool::agent_as_tool::tests::child_max_steps_maps_to_max_steps_reached_code ... ok
+test tool::agent_as_tool::tests::fenced_block_falls_back_to_any_lang ... ok
+test tool::agent_as_tool::tests::child_control_targets_child_not_supervisor_and_completion_is_independent ... ok
+test tool::agent_as_tool::tests::child_control_publishes_failed_outcome ... ok
+test tool::agent_as_tool::tests::fenced_block_prefers_matching_lang ... ok
+test tool::agent_as_tool::tests::fenced_block_rejects_unclosed_empty_and_missing ... ok
+test tool::agent_as_tool::tests::child_success_returns_structured_with_details_and_external_usage ... ok
+test tool::agent_as_tool::tests::fenced_block_skips_empty_block_and_takes_next ... ok
+test tool::agent_as_tool::tests::fenced_block_tolerates_doctype_and_prose_around ... ok
+test tool::agent_as_tool::tests::child_run_failed_returns_err_with_diagnostics ... ok
+test tool::agent_as_tool::tests::json_contract_parses_raw_fenced_and_structured ... ok
+test tool::agent_as_tool::tests::run_depth_guard_returns_err_without_starting_child ... ok
+test tool::builtin::tests::missing_path_param ... ok
+test tool::agent_as_tool::tests::fenced_contract_extracts_payload_and_keeps_raw ... ok
+test tool::builtin::tests::emits_skill_content_read_event ... ok
+test tool::agent_as_tool::tests::fenced_contract_retries_once_with_correction_prompt ... ok
+test tool::agent_as_tool::tests::fenced_contract_violation_after_correction_returns_err ... ok
+test tokenizer::tests::cjk_truncated_at_token_boundary ... ok
+test tool::builtin::tests::no_event_for_non_skill_file ... ok
+test tool::builtin::tests::write_file_rejects_missing_content ... ok
+test tool::builtin::tests::read_nonexistent_file ... ok
+test tool::builtin::tests::read_existing_file ... ok
+test tool::code_exec::tests::tools_missing_executor_returns_configuration_error ... ok
+test tool::error::tests::tool_error_ambiguity_sets_clarification_contract ... ok
+test tool::error::tests::tool_error_deserializes_pre_external_usage_payloads ... ok
+test tool::error::tests::tool_error_serializes_structured_fields ... ok
+test tool::error::tests::tool_error_spec_gap_sets_escalation_contract ... ok
+test tool::code_exec::tests::executor_timeout_maps_to_status_payload ... ok
+test tool::code_exec::tests::python_tool_uses_injected_executor ... ok
+test tool::builtin::tests::write_file_creates_parent_dirs_and_writes_content ... ok
+test tool::mcp::tests::pending_map_routes_responses_by_id ... ok
+test tool::mcp::tests::http_connection_failure_includes_error_message ... ok
+test tool::mcp::tests::http_error_status_codes_surface_in_mcp_error ... ok
+test tool::mcp::tests::http_client_reads_sse_tool_response ... ok
+test tool::metadata::tests::tool_execution_mode_serde_is_tagged_and_stable ... ok
+test tool::metadata::tests::tool_metadata_defaults_to_normal_serial ... ok
+test tool::metadata::tests::tool_metadata_deserializes_legacy_json_with_defaults ... ok
+test tool::registry::tests::duplicate_name_rejected ... ok
+test tool::registry::tests::filter_by_allowed_none_returns_all ... ok
+test tool::registry::tests::filter_by_allowed_some_filters ... ok
+test tool::registry::tests::list_preserves_order ... ok
+test tool::registry::tests::register_and_get ... ok
+test tool::registry::tests::register_rejects_self_link ... ok
+test tool::registry::tests::validate_metadata_links_accepts_reciprocal_pair ... ok
+test tool::registry::tests::validate_metadata_links_rejects_many_to_one_links ... ok
+test tool::registry::tests::validate_metadata_links_rejects_missing_link ... ok
+test tool::registry::tests::validate_metadata_links_rejects_non_reciprocal_link ... ok
+test tool::search::tests::search_omits_zero_score_results ... ok
+test tool::search::tests::search_returns_best_matching_tool_schema ... ok
+test tool::tests::call_oneshot_constructs_context_internally ... ok
+test tool::tests::oneshot_context_drives_real_tool_execute ... ok
+test run::tests::context_compaction_emits_event ... ok
+test tool::mcp::tests::stdio_client_ignores_malformed_line_and_keeps_pending_requests ... ok
+test tool::mcp::tests::stdio_client_lists_and_calls_tools ... ok
+test tool::code_exec::tests::bare_subprocess_executor_is_explicit_opt_in ... ok
+test tool::mcp::tests::http_tools_call_does_not_retry ... ok
+test tool::mcp::tests::stdio_client_kills_child_on_drop ... ok
+test tokenizer::tests::json_object_truncated_when_too_long ... ok
+test run::tests::primary_event_backpressure_does_not_hang_run_loop ... ok
+test skill::executor::tests::bare_executor_kills_child_on_timeout ... ok
+
+test result: ok. 385 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.49s
+
+     Running tests/atomic_completion.rs (target/debug/deps/atomic_completion-b2b16f319188ab8f)
+
+running 5 tests
+test empty_system_is_omitted_and_stop_sequence_succeeds ... ok
+test atomic_completion_builds_messages_without_tools_or_streaming ... ok
+test json_mode_requires_a_json_object_but_returns_original_text ... ok
+test incomplete_stop_reasons_are_errors ... ok
+test retry_policy_retries_transient_errors_only ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_validation.rs (target/debug/deps/e2e_validation-6126d23b923943f4)
+
+running 16 tests
+test e2e_budget_usage_serialization ... ok
+test e2e_config_serialization ... ok
+test e2e_read_file_known_risk_boundary_is_visible ... ok
+test e2e_run_state_serialization ... ok
+test agent_config_request_options_reach_model_complete ... ok
+test e2e_approval_denied_flow_completes_without_executing_tool ... ok
+test e2e_budget_warning_event ... ok
+test e2e_event_coverage ... ok
+test e2e_approval_flow ... ok
+test serialization_token_usage_contains_extended_fields ... ok
+test serialization_stream_event_thinking_end_preserves_signature_and_details ... ok
+test e2e_thinking_boundaries_preserve_order ... ok
+test runtime_event_model_call_completed_includes_option_adjustments ... ok
+test e2e_event_serialization_round_trip ... ok
+test e2e_skill_content_read_event ... ok
+test e2e_async_tool_events ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/public_imports.rs (target/debug/deps/public_imports-1bbeeb005448362f)
+
+running 2 tests
+test context_mode_shallow_and_deep_paths_are_the_same_type ... ok
+test llm_watcher_shallow_and_deep_paths_are_the_same_type ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ractor_poc.rs (target/debug/deps/ractor_poc-72695053ec2172b7)
+
+running 4 tests
+test v3_supervision_panic_surfaces ... ok
+test v4_typed_agent_ref ... ok
+test v2_cancel_priority ... ok
+test v1_self_message_step_pattern ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/terminal_history.rs (target/debug/deps/terminal_history-660cc1aceee6a678)
+
+running 2 tests
+test tool_turn_and_terminal_turn_are_each_persisted_once ... ok
+test terminal_snapshot_keeps_accepted_assistant_content_once ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/v03_runtime.rs (target/debug/deps/v03_runtime-501b0b59012e11f9)
+
+running 10 tests
+test context_mode_fork_depth_is_non_zero ... ok
+test sub_agent_budget_is_capped_by_parent_remaining ... ok
+test context_mode_fork_with_empty_parent_context_fails_loudly ... ok
+test skill_env_manager_uses_hashed_python_cache_dir ... ok
+test code_execution_enabled_without_executor_fails_before_tool_execution ... ok
+test context_mode_fresh_starts_child_without_parent_history ... ok
+test context_mode_fork_inherits_latest_parent_messages ... ok
+test agent_tool_runs_child_agent_with_isolated_context ... ok
+test sub_agent_request_forwards_events_and_completes_parent_tool_result ... ok
+test code_execution_registers_tools_with_explicit_executor ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/v07_integration.rs (target/debug/deps/v07_integration-835a8c3bbb519aa0)
+
+running 5 tests
+test hook_abort_before_model_emits_run_failed ... ok
+test handoff_routing_emits_agent_updated ... ok
+test loop_detection_aborts_on_repeated_tool_calls ... ok
+test agent_as_tool_emits_sub_agent_events ... ok
+test retry_policy_fires_retry_events_then_run_failed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/v08_integration.rs (target/debug/deps/v08_integration-fca7f2d941f9d52d)
+
+running 7 tests
+test session_resume_after_handoff ... ok
+test guardrail_and_approval_coexist ... ok
+test watcher_inject_during_tool_loop ... ok
+test session_resume_with_hooks ... ok
+test all_v08_features_combined ... ok
+test sqlite_tests::sqlite_session_store_persist_and_load ... ok
+test sqlite_tests::sqlite_session_resume_round_trip ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/v09_integration.rs (target/debug/deps/v09_integration-94505938d9e8093a)
+
+running 5 tests
+test supervision_restart_strategy_configured ... ok
+test watcher_abort_terminates_run ... ok
+test watcher_steer_injects_system_instruction ... ok
+test multi_watcher_both_receive_events ... ok
+test watcher_inject_adds_user_message ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_node-f0a53cf96b6e0b05)
+
+running 12 tests
+test tests::node_execution_mode_defaults_to_normal ... ok
+test tests::node_execution_mode_parses_commit ... ok
+test tests::node_request_options_maps_to_rust_request_options ... ok
+test tests::node_request_options_rejects_invalid_enum ... ok
+test tests::node_agent_provider_config_preserves_canonical_model ... ok
+test tests::node_execution_mode_from_handler_options_accepts_camel_case ... ok
+test tests::snake_case_conversion_handles_runtime_event_names ... ok
+test tests::runtime_event_type_uses_snake_case_wire_format ... ok
+test tests::runtime_event_metadata_uses_snake_case_wire_fields ... ok
+test tests::node_agent_retry_default_keeps_policy_off ... ok
+test tests::node_agent_retry_true_maps_to_recommended_policy ... ok
+test tests::node_agent_config_normalizes_legacy_shorthand ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_protocol-c1ee24cbbc6ac67a)
+
+running 13 tests
+test capability::tests::music_params_omits_unset_fields_from_wire ... ok
+test options::request_option_tests::json_object_response_format_round_trips ... ok
+test capability::tests::gen_result_serde_round_trip ... ok
+test options::request_option_tests::request_options_without_response_format_defaults_to_text ... ok
+test capability::tests::gen_asset_role_defaults_to_primary_for_pre_role_payloads ... ok
+test capability::tests::gen_result_omits_absent_fields_from_wire ... ok
+test capability::tests::music_params_serde_uses_provider_camel_case_names ... ok
+test capability::tests::gen_request_music_field_is_wire_compatible ... ok
+test capability::tests::timed_text_serde_round_trip ... ok
+test capability::tests::vocal_gender_serializes_to_suno_spelling ... ok
+test options::request_option_tests::text_response_format_is_omitted_from_json ... ok
+test stream::tests::mobile_audio_formats_use_stable_wire_names ... ok
+test stream::tests::chameleon_chat_stream_emits_image_without_gentask ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/decision.rs (target/debug/deps/decision-c7f0d82d9c55afc3)
+
+running 4 tests
+test optional_distributions_are_not_invented ... ok
+test invalid_questions_fail_before_execution ... ok
+test portable_contract_preserves_structure_and_missing_metadata ... ok
+test incomplete_or_inconsistent_answers_fail_loudly ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rulers.rs (target/debug/deps/rulers-130e2f275b59014e)
+
+running 2 tests
+test chameleon_turn_emits_image_in_protocol ... ok
+test omni_full_duplex_seats_in_protocol ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_provider-d1be4ec377e17023)
+
+running 5 tests
+test fakes::tests::fake_asr_transcribes_deterministically_to_injected_transcript ... ok
+test fakes::tests::fake_asr_default_is_deterministic ... ok
+test fakes::tests::fake_asr_start_stream_is_unsupported ... ok
+test fakes::tests::fake_tts_synthesizes_deterministic_marker ... ok
+test fakes::tests::fake_tts_stream_and_duplex_are_unsupported ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/catalog_discovery.rs (target/debug/deps/catalog_discovery-86858e39d5549b42)
+
+running 5 tests
+test find_model_for_disambiguates_capability ... ok
+test find_model_peels_openai_responses_protocol ... ok
+test discovery_lists_aliyun_streaming_asr_with_descriptions ... ok
+test projected_chat_rows_have_non_empty_descriptions ... ok
+test chat_ids_are_unique_by_capability_provider_model ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/decision.rs (target/debug/deps/decision-12fc7703088406b3)
+
+running 9 tests
+test model_selection_is_explicit_and_configuration_debug_hides_secrets ... ok
+test custom_decision_works_without_http_credentials_or_usage ... ok
+test http::missing_custom_key_env_never_falls_back ... ok
+test http::default_openrouter_env_key_is_used_and_absent_key_fails ... ok
+test http::discovers_decision_models_and_pins_selected_factory ... ok
+test http::maps_generic_batch_to_openrouter_and_preserves_answers ... ok
+test http::errors_keep_http_status_retry_after_and_provider_identity ... ok
+test http::invalid_success_responses_are_not_successful_decisions ... ok
+test http::rejects_bad_input_without_connecting_and_reports_timeout ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/selection.rs (target/debug/deps/selection-81a964afd992db57)
+
+running 28 tests
+test capability_and_identity_mix ... ok
+test identity_pick_by_provider_slash_model ... ok
+test capability_query_filters_on_descriptor ... ok
+test build_instantiates_the_selected_entry ... ok
+test list_then_choose_returns_all_matches_sorted ... ok
+test list_still_sorts_by_provider_model_without_default_bias ... ok
+test mechanism_only_registry_is_empty ... ok
+test no_match_is_an_error_not_a_panic ... ok
+test select_prefers_unique_default_for_provider ... ok
+test select_errors_when_multiple_match_without_default ... ok
+test aliyun_asr_provider_select_returns_fun_asr_default ... ok
+test aliyun_asr_id_pins_qwen_audio_streaming ... ok
+test deprecated_deepseek_v4_flash_still_resolves_by_id ... ok
+test with_builtin_registers_aliyun_asr_dialect ... ok
+test aliyun_asr_lists_multiple_catalog_models ... ok
+test with_builtin_registers_aliyun_tts_dialect ... ok
+test with_builtin_registers_aliyun_one_shot_asr_without_replacing_stream_default ... ok
+test with_builtin_registers_assemblyai_batch_asr_dialect ... ok
+test with_builtin_registers_deepgram_asr_dialect ... ok
+test with_builtin_registers_elevenlabs_asr_dialect ... ok
+test with_builtin_registers_minimax_music_gen_dialect ... ok
+test with_builtin_registers_minimax_tts_dialect ... ok
+test with_builtin_registers_omni_realtime_dialect ... ok
+test with_builtin_registers_soniox_asr_dialect ... ok
+test with_builtin_registers_speechmatics_batch_asr_dialect ... ok
+test with_builtin_registers_stream_asr_dialect ... ok
+test with_builtin_registers_stream_tts_dialect ... ok
+test with_builtin_selects_deepseek_flash_for_image_input ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_provider_core-07ae2f28de2f8318)
+
+running 29 tests
+test catalog::tests::description_must_be_non_empty ... ok
+test catalog::tests::to_descriptor_copies_default_flag_and_source_static ... ok
+test auth::tests::bearer_emits_authorization ... ok
+test auth::tests::hmac_sign_is_deterministic_and_known ... ok
+test catalog::tests::to_descriptor_projects_chat_ext_and_pricing ... ok
+test gen::tests::warn_unconsumed_params_names_unknown_keys_only ... ok
+test auth::tests::openspeech_emits_only_present_headers ... ok
+test gen::tests::sync_cache_round_trips_submit_poll_fetch ... ok
+test gen::tests::warn_unconsumed_params_empty_consumed_list_warns_on_everything ... ok
+test pricing::tests::asset_pricing_bills_per_asset ... ok
+test pricing::tests::duration_pricing_bills_per_second ... ok
+test gen::tests::warn_unconsumed_params_ignores_non_object_params ... ok
+test pricing::tests::mismatched_meter_is_zero_not_a_panic ... ok
+test retry::tests::backoff_grows_and_caps ... ok
+test pricing::tests::token_pricing_delegates_to_model_pricing ... ok
+test telemetry::tests::first_event_marked_once ... ok
+test telemetry::tests::trace_ids_are_distinct_hex ... ok
+test sse::tests::parses_event_and_multiline_data ... ok
+test sse::tests::handles_split_chunks_and_comments ... ok
+test ws::tests::frame_roundtrips ... ok
+test oss::tests::times_out_when_never_done ... ok
+test oss::tests::polls_until_done ... ok
+test retry::tests::stops_on_non_retryable ... ok
+test retry::tests::retries_until_success ... ok
+test ws::tests::partial_frame_returns_none ... ok
+test telemetry::tests::trace_ids_are_unique_under_tight_loop ... ok
+test http::tests::shared_client_is_singleton ... ok
+test http::tests::builds_with_custom_config ... ok
+test telemetry::tests::trace_ids_are_unique_across_threads ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/aliyun_asr_context.rs (target/debug/deps/aliyun_asr_context-0b904ed7efc7b398)
+
+running 3 tests
+test parses_valid_simplified_context ... ok
+test missing_context_is_empty_and_malformed_context_fails ... ok
+test rejects_invalid_order_counts_and_round_length ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_provider_http-1a446018d687aa79)
+
+running 316 tests
+test asr::assemblyai::tests::submit_body_honors_options ... ok
+test asr::assemblyai::tests::maps_completed_response_to_text_and_language ... ok
+test asr::assemblyai::tests::submit_body_selects_language_code_or_detection ... ok
+test catalog::tests::catalog_has_expected_provider_count ... ok
+test asr::speechmatics::tests::job_config_selects_language_and_operating_point ... ok
+test asr::speechmatics::tests::assembles_words_and_punctuation ... ok
+test catalog::tests::coding_scene_for_dev_oriented_models ... ok
+test catalog::tests::all_anthropic_models_have_usd_pricing ... ok
+test catalog::tests::anthropic_models_present ... ok
+test asr::speechmatics::tests::parses_job_id_and_status_shapes ... ok
+test catalog::tests::deepseek_models_have_cny_pricing ... ok
+test catalog::tests::deepseek_lists_the_online_models_plus_the_deprecated_1_0_row ... ok
+test catalog::tests::deepseek_models_publish_cache_hit_price ... ok
+test catalog::tests::deepseek_rows_match_official_limits_and_peak_pricing ... ok
+test catalog::tests::deepseek_v4_context_window_is_1m ... ok
+test catalog::tests::description_is_non_empty_for_all_models ... ok
+test catalog::tests::haiku_context_window_is_200k ... ok
+test catalog::tests::max_input_tokens_within_context_window ... ok
+test catalog::tests::minimax_m2_series_is_text_only ... ok
+test catalog::tests::minimax_m3_is_multimodal ... ok
+test catalog::tests::minimax_models_present ... ok
+test catalog::tests::multimodal_models_declare_image_input ... ok
+test catalog::tests::openrouter_is_dynamic ... ok
+test catalog::tests::reasoning_scene_marks_top_tier_models ... ok
+test catalog::tests::text_only_models_have_only_text_modality ... ok
+test catalog::tests::thinking_support_matches_provider_implementation ... ok
+test catalog::tests::volcengine_models_have_cny_pricing ... ok
+test catalog::tests::volcengine_models_present ... ok
+test gen::aliyun_music::tests::parse_result_empty_url_yields_empty_assets ... ok
+test gen::aliyun_music::tests::parse_result_includes_diagnostic_metadata ... ok
+test gen::aliyun_music::tests::parse_result_missing_audio_yields_empty_assets ... ok
+test gen::aliyun_music::tests::submit_body_overrides_input_from_params ... ok
+test gen::aliyun_music::tests::parse_result_extracts_audio_url ... ok
+test gen::aliyun_music::tests::submit_body_sets_model_prompt_and_defaults ... ok
+test gen::aliyun_music::tests::submit_body_skips_model_and_prompt_keys_in_params ... ok
+test gen::aliyun_music::tests::submit_body_typed_fields_win_over_raw ... ok
+test gen::minimax_music::tests::build_result_extracts_audio_url ... ok
+test gen::minimax_music::tests::build_result_surfaces_base_resp_error ... ok
+test gen::minimax_music::tests::build_result_extracts_extra_info_into_metadata ... ok
+test gen::minimax_music::tests::submit_body_passes_through_cover_params ... ok
+test gen::minimax_music::tests::submit_body_sets_model_prompt_and_forces_url_format ... ok
+test gen::minimax_music::tests::submit_body_typed_fields_win_over_raw ... ok
+test gen::mureka::tests::build_result_failed_is_error ... ok
+test gen::mureka::tests::build_result_failed_without_error_field ... ok
+test gen::mureka::tests::build_result_succeeded_with_no_choices_yields_empty_assets ... ok
+test gen::mureka::tests::build_result_succeeded_yields_audio_assets_and_song_ids ... ok
+test gen::mureka::tests::is_instrumental_reads_typed_first ... ok
+test gen::mureka::tests::submit_body_instrumental_omits_lyrics ... ok
+test gen::mureka::tests::submit_body_skips_model_and_prompt_keys_in_params ... ok
+test gen::mureka::tests::submit_body_sets_model_prompt_and_passes_through_lyrics ... ok
+test gen::mureka::tests::submit_body_typed_instrumental_omits_lyrics ... ok
+test gen::mureka::tests::submit_body_typed_lyrics_wins_over_raw ... ok
+test gen::suno::tests::build_result_empty_response_yields_no_assets ... ok
+test gen::suno::tests::audio_ids_match_every_track_with_audio_url ... ok
+test gen::suno::tests::build_result_extracts_two_assets_and_titles ... ok
+test gen::suno::tests::build_result_lifts_cover_and_duration_to_the_typed_surface ... ok
+test gen::suno::tests::build_result_skips_items_without_audio_url ... ok
+test gen::suno::tests::parse_timed_text_missing_end_s_yields_none_end ... ok
+test gen::suno::tests::parse_timed_text_maps_aligned_words_verbatim ... ok
+test gen::suno::tests::parse_timed_text_none_when_no_words ... ok
+test gen::suno::tests::submit_body_custom_mode_when_lyrics_present ... ok
+test gen::suno::tests::submit_body_ignores_empty_lyrics ... ok
+test gen::suno::tests::submit_body_ignores_non_string_lyrics ... ok
+test gen::suno::tests::submit_body_instrumental_false_keeps_default ... ok
+test gen::suno::tests::submit_body_instrumental_toggle_and_passthrough ... ok
+test gen::suno::tests::submit_body_non_custom_mode_uses_prompt_as_description ... ok
+test gen::suno::tests::submit_body_raw_params_still_work_when_typed_absent ... ok
+test gen::suno::tests::submit_body_typed_and_raw_params_combine ... ok
+test gen::suno::tests::submit_body_typed_fields_win_over_raw_params ... ok
+test gen::suno::tests::submit_body_typed_instrumental_wins_over_raw_params ... ok
+test gen::suno::tests::submit_body_typed_music_fields_produce_full_knob_set ... ok
+test gen::suno::tests::track_meta_pairs_two_tracks_durations_with_timed_texts ... ok
+test pricing::tests::deepseek_flash_pricing ... ok
+test pricing::tests::deepseek_v4_pro_pricing ... ok
+test pricing::tests::fable5_pricing ... ok
+test pricing::tests::gpt54_mini_pricing ... ok
+test pricing::tests::haiku4_pricing ... ok
+test pricing::tests::opus4_pricing ... ok
+test pricing::tests::sonnet4_pricing ... ok
+test gen::suno::tests::submit_body_warns_on_unconsumed_params_key ... ok
+test protocol::tests::canonical_lower_options_emits_reasoning_effort_for_thinking_model ... ok
+test protocol::tests::canonical_lower_options_emits_reasoning_effort_without_a_support_gate ... ok
+test protocol::tests::canonical_replay_reasoning_is_noop ... ok
+test providers::anthropic::tests::adaptive_path_leaves_max_tokens_alone ... ok
+test providers::anthropic::tests::adaptive_vs_enabled_mode ... ok
+test providers::anthropic::tests::adaptive_uses_output_config_effort ... ok
+test providers::anthropic::tests::anthropic_downgrades_minimax_user_system_role ... ok
+test providers::anthropic::tests::anthropic_migrated_to_messages_entry ... ok
+test providers::anthropic::tests::anthropic_downgrades_minimax_group_and_sample_roles ... ok
+test providers::anthropic::tests::anthropic_drops_video_audio_mid_conv_system_with_adjustments ... ok
+test providers::anthropic::tests::anthropic_forwards_service_tier ... ok
+test providers::anthropic::tests::anthropic_serializes_image_base64 ... ok
+test providers::anthropic::tests::anthropic_serializes_image_url ... ok
+test providers::anthropic::tests::budget_below_max_tokens_is_not_adjusted ... ok
+test providers::anthropic::tests::cache_policy_auto_breakpoint_on_last_message_block_without_system ... ok
+test providers::anthropic::tests::cache_policy_auto_no_system_empty_messages_emits_no_breakpoint ... ok
+test providers::anthropic::tests::cache_policy_auto_skips_thinking_block_for_cacheable_one ... ok
+test providers::anthropic::tests::appends_messages_endpoint ... ok
+test providers::anthropic::tests::cache_policy_auto_breakpoint_on_last_system_block ... ok
+test providers::anthropic::tests::cache_policy_long_sets_1h_ttl_on_block ... ok
+test providers::anthropic::tests::cache_policy_none_emits_no_cache_control_anywhere ... ok
+test providers::anthropic::tests::capabilities_read_context_window_from_profile ... ok
+test providers::anthropic::tests::capabilities_reports_static_source ... ok
+test providers::anthropic::tests::explicit_max_tokens_below_budget_lifted_and_recorded ... ok
+test providers::anthropic::tests::include_thinking_false_maps_to_omitted ... ok
+test providers::anthropic::tests::max_tokens_override ... ok
+test providers::anthropic::tests::messages_url_append_is_idempotent ... ok
+test providers::anthropic::tests::json_object_response_format_is_rejected_before_messages_request ... ok
+test providers::anthropic::tests::provider_name_and_model_name ... ok
+test providers::anthropic::tests::multi_turn_history_with_tool_blocks_is_wire_legal ... ok
+test providers::anthropic::tests::rejects_empty_api_url ... ok
+test providers::anthropic::tests::stop_reason_mapping ... ok
+test http::tests::shared_client_is_singleton ... ok
+test providers::anthropic::tests::cache_usage_mapped_to_token_usage ... ok
+test providers::anthropic::tests::missing_usage_reports_adjustment ... ok
+test providers::anthropic::tests::stream_interrupted_returns_error ... ok
+test providers::anthropic::tests::create_adapter_from_config_routes_anthropic_through_new_path ... ok
+test providers::anthropic::tests::stream_thinking_boundaries ... ok
+test providers::anthropic::tests::done_usage_matches_model_response ... ok
+test providers::anthropic::tests::parallel_tool_uses_end_each ... ok
+test providers::anthropic::tests::stream_rejects_malformed_sse ... ok
+test providers::anthropic::tests::temperature_forwarded ... ok
+test providers::anthropic::tests::thinking_budget_equal_to_max_tokens_is_lifted ... ok
+test providers::anthropic::tests::thinking_budget_ignored_in_adaptive_reports_adjustment ... ok
+test providers::anthropic::tests::thinking_budget_override ... ok
+test providers::anthropic::tests::thinking_budget_lifts_max_tokens_for_default_options ... ok
+test providers::anthropic::tests::thinking_level_maps_to_budget ... ok
+test providers::anthropic::tests::tool_result_object_content_is_flattened_to_json_text ... ok
+test providers::anthropic::tests::uses_custom_api_url ... ok
+test providers::anthropic::tests::uses_default_api_url ... ok
+test providers::deepseek::tests::catalog_models_report_catalog_pricing ... ok
+test providers::deepseek::tests::deepseek_downgrades_minimax_only_roles_with_adjustment ... ok
+test providers::deepseek::tests::deepseek_migrated_to_protocol_entry_with_profile ... ok
+test providers::deepseek::tests::default_api_url ... ok
+test providers::deepseek::tests::discontinued_models_are_not_recognized ... ok
+test providers::deepseek::tests::deprecated_v4_flash_row_keeps_text_only_behavior ... ok
+test providers::deepseek::tests::env_var_resolution ... ok
+test providers::anthropic::tests::stream_thinking_to_content_block ... ok
+test providers::deepseek::tests::images_outside_user_text_turns_are_still_dropped ... ok
+test providers::deepseek::tests::cache_hit_tokens_reported ... ok
+test providers::deepseek::tests::flash_encodes_images_as_ordered_image_url_parts ... ok
+test providers::anthropic::tests::tx_none_skips_events ... ok
+test providers::deepseek::tests::create_adapter_from_config_routes_deepseek_through_new_path ... ok
+test providers::anthropic::tests::tool_use_start_and_end_emitted ... ok
+test providers::deepseek::tests::max_tokens_override ... ok
+test providers::deepseek::tests::include_thinking_false_strict_errors ... ok
+test providers::deepseek::tests::omits_reasoning_for_non_tool_call_turns ... ok
+test providers::deepseek::tests::omits_sampling_when_thinking_enabled ... ok
+test providers::deepseek::tests::online_models_report_thinking_and_1m_context ... ok
+test providers::deepseek::tests::provider_name_and_model_name ... ok
+test providers::deepseek::tests::replays_reasoning_for_tool_call_turns ... ok
+test providers::deepseek::tests::official_cache_hit_and_miss_tokens_reported ... ok
+test providers::deepseek::tests::flash_round_trip_sends_image_url_parts ... ok
+test providers::deepseek::tests::text_only_model_strict_rejects_images_before_request ... ok
+test gen::suno::tests::fetch_returns_result_when_lyrics_endpoint_fails ... ok
+test providers::deepseek::tests::thinking_is_top_level_not_extra_body ... ok
+test providers::deepseek::tests::text_only_user_content_stays_a_string ... ok
+test providers::deepseek::tests::thinking_levels_map_to_low_high_and_max ... ok
+test providers::deepseek::tests::thinking_off_disables_reasoning ... ok
+test providers::elss::tests::aliases_are_provider_scoped_not_global ... ok
+test providers::deepseek::tests::include_thinking_false_coerce_reports_adjustment ... ok
+test providers::deepseek::tests::unlisted_flash_alias_encodes_images ... ok
+test providers::elss::tests::auto_detect_claude_routes_to_messages ... ok
+test providers::deepseek::tests::reasoning_maps_to_thinking ... ok
+test providers::elss::tests::auto_detect_non_claude_routes_to_chat ... ok
+test providers::elss::tests::canonical_explicit_protocols_route ... ok
+test providers::elss::tests::complete_endpoint_api_url_is_respected ... ok
+test providers::elss::tests::provider_alias_anthropic_routes_to_messages ... ok
+test gen::suno::tests::fetch_populates_timed_text_via_lyrics_endpoint ... ok
+test providers::deepseek::tests::strict_text_request_on_text_only_model_is_unaffected ... ok
+test providers::elss::tests::provider_alias_openai_routes_to_chat ... ok
+test providers::elss::tests::same_model_two_protocols_user_story ... ok
+test providers::deepseek::tests::text_only_model_coerce_drops_images_visibly ... ok
+test providers::minimax::tests::audio_block_drops_with_adjustment ... ok
+test providers::minimax::tests::context_window_size_per_model ... ok
+test providers::minimax::tests::minimax_hits_anthropic_compatible_path ... ok
+test providers::minimax::tests::minimax_migrated_to_messages_entry_with_profile_and_path_override ... ok
+test providers::minimax::tests::m3_supports_adaptive_m2_does_not ... ok
+test providers::minimax::tests::normalize_messages_url_appends_anthropic_path_when_missing ... ok
+test providers::minimax::tests::minimax_only_roles_serialize_actual_strings ... ok
+test providers::minimax::tests::provider_name_and_model_name ... ok
+test providers::minimax::tests::registry_includes_minimax ... ok
+test providers::minimax::tests::serializes_image_base64_with_detail ... ok
+test providers::minimax::tests::serializes_image_url_natively ... ok
+test providers::minimax::tests::serializes_mid_conv_system ... ok
+test providers::minimax::tests::service_tier_absent_when_none ... ok
+test providers::minimax::tests::serializes_video_with_minimax_fields ... ok
+test providers::minimax::tests::service_tier_appears_in_body ... ok
+test providers::minimax::tests::uses_default_api_url_when_not_provided ... ok
+test providers::minimax::tests::wire_role_emits_native_minimax_roles ... ok
+test providers::minimax::tests::create_adapter_from_config_routes_minimax_through_new_path ... ok
+test providers::minimax::tests::complete_consumes_anthropic_compatible_sse ... ok
+test providers::openai::tests::assistant_multimodal_block_drop_records_adjustment ... ok
+test providers::openai::tests::cache_policy_long_reports_adjustment ... ok
+test providers::openai::tests::build_request_body_serializes_correctly ... ok
+test providers::openai::tests::capabilities_read_from_catalog_for_listed_model ... ok
+test providers::openai::tests::chat_url_append_is_idempotent ... ok
+test providers::openai::tests::json_object_response_format_lowers_to_chat_wire ... ok
+test providers::openai::tests::max_tokens_override ... ok
+test providers::openai::tests::openai_downgrades_minimax_only_roles_with_adjustment ... ok
+test providers::openai::tests::openai_migrated_to_protocol_entry ... ok
+test providers::openai::tests::provider_name_and_model_name ... ok
+test providers::openai::tests::strips_prefix ... ok
+test providers::openai::tests::thinking_off_omits_reasoning_effort ... ok
+test providers::openai::tests::system_non_text_block_drop_records_adjustment ... ok
+test providers::openai::tests::temperature_forwarded ... ok
+test providers::openai::tests::thinking_level_maps_to_reasoning_effort ... ok
+test providers::openai::tests::unlisted_model_falls_back_to_prefix_tables ... ok
+test providers::openai::tests::unsupported_reasoning_coerce_reports_adjustment ... ok
+test providers::openai::tests::create_adapter_from_config_routes_openai ... ok
+test providers::openai::tests::user_multimodal_block_drop_records_adjustment ... ok
+test providers::openai::tests::unsupported_reasoning_strict_errors_before_request ... ok
+test providers::openai::tests::cache_tokens_reported ... ok
+test providers::openai::tests::stream_rejects_invalid_tool_args ... ok
+test providers::openrouter::tests::config_api_key_takes_precedence ... ok
+test providers::openai::tests::user_text_alongside_tool_result_drop_records_adjustment ... ok
+test providers::openrouter::tests::default_api_url ... ok
+test providers::openai::tests::stream_text_and_tool_calls ... ok
+test providers::openai::tests::strict_image_request_still_drops_without_error ... ok
+test providers::openrouter::tests::empty_api_key_still_resolves ... ok
+test providers::openai::tests::reasoning_tokens_reported ... ok
+test providers::openrouter::tests::entry_declares_env_routing_headers ... ok
+test providers::openrouter::tests::interpret_usage_passes_present_usage ... ok
+test providers::openrouter::tests::include_thinking_false_sends_exclude ... ok
+test providers::openrouter::tests::interpret_usage_reports_missing_usage ... ok
+test providers::openrouter::tests::invalid_reasoning_replay_details_return_error ... ok
+test providers::openai::tests::tx_none_skips_events ... ok
+test providers::openrouter::tests::model_passthrough ... ok
+test providers::openrouter::tests::openrouter_downgrades_minimax_only_roles_with_adjustment ... ok
+test providers::openrouter::tests::provider_name_and_capabilities ... ok
+test providers::openrouter::tests::reasoning_effort_and_max_tokens_are_exclusive ... ok
+test providers::openrouter::tests::reasoning_object_from_thinking_level ... ok
+test providers::openrouter::tests::resolve_headers_reads_env_values ... ok
+test providers::openrouter::tests::replays_multiple_reasoning_detail_blocks_without_reasoning_blocks ... ok
+test providers::volcengine::tests::capabilities_has_streaming_and_tool_use ... ok
+test providers::openrouter::tests::create_adapter_from_config_routes_openrouter_multi_segment ... ok
+test providers::volcengine::tests::doubao_seed_supports_thinking ... ok
+test providers::volcengine::tests::normalize_url_appends_chat_completions ... ok
+test providers::volcengine::tests::option_support_declares_reasoning_exclusion_unsupported ... ok
+test providers::volcengine::tests::provider_name_is_volcengine ... ok
+test providers::volcengine::tests::reasoning_exclusion_coerce_degrades_via_preflight ... ok
+test providers::volcengine::tests::reasoning_exclusion_strict_errors_via_preflight ... ok
+test providers::volcengine::tests::strips_volcengine_prefix_from_model ... ok
+test providers::volcengine::tests::thinking_disabled_in_request_body ... ok
+test providers::volcengine::tests::thinking_enabled_in_request_body ... ok
+test role_compat::tests::standard_roles_passthrough_without_adjustment ... ok
+test role_compat::tests::group_and_samples_downgrade_to_user ... ok
+test providers::volcengine::tests::volcengine_downgrades_minimax_only_roles_with_adjustment ... ok
+test role_compat::tests::user_system_downgrades_to_system ... ok
+test providers::openrouter::tests::reasoning_details_preserved ... ok
+test sse::tests::parse_done_signal ... ok
+test sse::tests::parse_buffered_chunks ... ok
+test sse::tests::parse_malformed_json ... ok
+test providers::openrouter::tests::reasoning_maps_to_thinking ... ok
+test sse::tests::parse_missing_usage ... ok
+test providers::openrouter::tests::sends_custom_headers ... ok
+test providers::openrouter::tests::stop_reason_end_turn ... ok
+test sse::tests::parse_stream_interrupted ... ok
+test telemetry::tests::first_token_latency_recorded_for_streams ... ok
+test sse::tests::parse_without_reasoning_field ... ok
+test providers::volcengine::tests::create_adapter_from_config_routes_volcengine_through_new_path ... ok
+test telemetry::tests::model_family_extracts_prefix ... ok
+test telemetry::tests::provider_error_metrics_preserve_failure_status ... ok
+test sse::tests::parse_tool_calls ... ok
+test sse::tests::parse_with_reasoning_field ... ok
+test telemetry::tests::provider_request_metrics_are_low_cardinality ... ok
+test telemetry::tests::model_complete_span_has_canonical_fields ... ok
+test tests::all_adapters_report_normalized_capabilities ... ok
+test tests::chat_returns_response ... ok
+test tests::elss_is_a_valid_provider_via_its_entry ... ok
+test tests::explicit_protocol_noop_equivalent_routes ... ok
+test tests::explicit_protocol_segment_is_parsed ... ok
+test tests::coerce_reports_adjustment ... ok
+test tests::explicit_unsupported_protocol_errors ... ok
+test tests::factory_openrouter_preserves_full_model ... ok
+test tests::factory_rejects_no_slash ... ok
+test tests::factory_rejects_unknown_provider ... ok
+test tests::factory_routes_by_provider ... ok
+test tests::provider_config_api_key_empty_string_rejected ... ok
+test tests::helpers_use_model_adapter_complete ... ok
+test tests::provider_config_api_key_env_override_does_not_fall_back_to_provider_default ... ok
+test tests::provider_config_api_key_precedence_explicit_then_env ... ok
+test tests::provider_config_missing_provider_key_does_not_use_other_provider_env ... ok
+test tests::provider_config_normalizes_legacy_anthropic_model ... ok
+test tests::provider_config_openrouter_preserves_nested_model_name ... ok
+test tests::provider_config_preserves_canonical_provider_model ... ok
+test tests::provider_reasons_are_not_lost ... ok
+test tests::registry_lists_all_built_in_providers ... ok
+test tests::responses_is_never_auto_detected_but_has_no_factory ... ok
+test tests::stream_chat_and_chat_are_semantically_equivalent ... ok
+test tests::system_role_maps_per_provider ... ok
+test tests::two_segment_forms_auto_detect_protocol ... ok
+test tests::tool_results_map_per_provider ... ok
+test types::tests::cache_policy_default_is_auto ... ok
+test types::tests::compatibility_policy_default_is_coerce ... ok
+test tests::stream_chat_returns_pair ... ok
+test types::tests::content_block_thinking_serde_roundtrip ... ok
+test types::tests::message_serde_roundtrip ... ok
+test types::tests::model_capabilities_default ... ok
+test types::tests::model_error_display ... ok
+test types::tests::model_error_internal_constructor ... ok
+test tests::provider_config_max_tokens_default_and_override ... ok
+test types::tests::model_pricing_calculate_tiered_with_audio ... ok
+test types::tests::model_pricing_calculate_sonnet ... ok
+test types::tests::model_pricing_calculate_with_cache ... ok
+test types::tests::model_response_empty_adjustments_omitted_from_json ... ok
+test types::tests::model_response_with_adjustments_includes_field ... ok
+test types::tests::model_spec_optional_fields_deserialize ... ok
+test types::tests::request_options_default ... ok
+test tests::provider_config_api_url_override_reaches_adapter_config ... ok
+test types::tests::stop_reason_other_serde_preserves_string ... ok
+test types::tests::stream_event_done_serde_roundtrip ... ok
+test types::tests::thinking_level_default_is_medium ... ok
+test types::tests::stream_event_thinking_end_with_signature_serde_roundtrip ... ok
+test types::tests::tool_def_serde_roundtrip ... ok
+test types::tests::token_usage_default ... ok
+
+test result: ok. 316 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/aliyun_asr.rs (target/debug/deps/aliyun_asr-6ae7b91530e569ff)
+
+running 4 tests
+test missing_output_text_is_a_protocol_error ... ok
+test parses_text_and_preserves_diagnostics ... ok
+test builds_exact_m4a_request_shape ... ok
+test aac_uses_aac_mime_and_http_sample_rate_is_always_string ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/push_pull.rs (target/debug/deps/push_pull-935dd4626f8409d8)
+
+running 1 test
+test events_bridges_push_complete_onto_pulled_stream ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_provider_stream-4bc2d53fed00b744)
+
+running 78 tests
+test asr::deepgram::tests::error_message_is_extracted ... ok
+test asr::deepgram::tests::lifecycle_messages_are_ignored ... ok
+test asr::aliyun::tests::maps_finished_and_failed ... ok
+test asr::aliyun::tests::maps_result_generated_with_stability ... ok
+test asr::deepgram::tests::empty_transcript_emits_nothing ... ok
+test asr::aliyun::tests::mapper_uses_native_begin_time_as_segment_id ... ok
+test asr::aliyun::tests::run_task_and_finish_task_shapes ... ok
+test asr::deepgram::tests::map_result_emits_transcript_with_stability ... ok
+test asr::aliyun::tests::mapper_falls_back_to_counter_without_begin_time ... ok
+test asr::deepgram::tests::map_result_shares_segment_id_across_interim_final_and_endpoint ... ok
+test asr::deepgram::tests::missing_start_defaults_to_zero ... ok
+test asr::deepgram::tests::parses_interim_and_final_results ... ok
+test asr::elevenlabs::tests::audio_message_is_base64_json ... ok
+test asr::elevenlabs::tests::mapper_shares_counter_id_and_advances_on_commit ... ok
+test asr::elevenlabs::tests::maps_stability_and_errors ... ok
+test asr::elevenlabs::tests::parses_partial_committed_and_error ... ok
+test asr::soniox::tests::empty_unfinished_message_is_ignored ... ok
+test asr::soniox::tests::error_code_becomes_error ... ok
+test asr::soniox::tests::map_emits_committed_provisional_and_end_of_speech ... ok
+test asr::soniox::tests::map_error_is_fatal ... ok
+test asr::soniox::tests::parses_mixed_final_and_provisional_tokens ... ok
+test asr::aliyun::tests::run_aliyun_stream_emits_fatal_error_on_eof_before_terminal ... ok
+test asr::volcengine::tests::audio_frame_normal_and_last ... ok
+test asr::deepgram::tests::run_deepgram_stream_sends_audio_and_maps_results ... ok
+test asr::elevenlabs::tests::run_elevenlabs_stream_sends_audio_text_and_maps_committed ... ok
+test asr::volcengine::tests::mapper_emits_per_utterance_with_native_segment_ids ... ok
+test asr::soniox::tests::run_soniox_stream_sends_config_audio_and_finishes ... ok
+test asr::volcengine::tests::mapper_error_is_fatal ... ok
+test asr::volcengine::tests::mapper_rolling_branch_uses_fixed_segment_and_commits_on_last ... ok
+test asr::volcengine::tests::mapper_shares_segment_id_across_provisional_and_committed ... ok
+test asr::volcengine::tests::full_client_request_roundtrip ... ok
+test asr::volcengine::tests::parse_error_response_frame ... ok
+test asr::volcengine::tests::mapper_suppresses_unchanged_utterances_on_resend ... ok
+test asr::volcengine::tests::parse_response_no_sequence ... ok
+test asr::volcengine::tests::parse_last_response_negative_sequence ... ok
+test omni::tests::maps_audio_transcript_and_model_text ... ok
+test asr::volcengine::tests::parse_server_response_with_sequence ... ok
+test omni::tests::omni_ruler_audio_never_blocks_across_tool_use ... ok
+test omni::tests::session_failure_events_map_to_fatal_error ... ok
+test openspeech::tests::event_framing_header_matches_tts ... ok
+test asr::volcengine::tests::run_asr_stream_maps_audio_in_and_server_frames_out ... ok
+test openspeech::tests::gzip_roundtrip ... ok
+test openspeech::tests::header_byte_layout_matches_legacy ... ok
+test openspeech::tests::parse_header_rejects_short_frame ... ok
+test openspeech::tests::parse_header_roundtrips_build ... ok
+test tts::aliyun::tests::parses_finished_and_failed ... ok
+test tts::aliyun::tests::command_shapes ... ok
+test tts::aliyun::tests::rejects_missing_voice_before_network ... ok
+test tts::minimax::tests::aggregate_frames_concatenates_audio ... ok
+test omni::tests::run_omni_session_terminates_on_session_failure ... ok
+test tts::minimax::tests::aggregate_frames_propagates_base_resp_error ... ok
+test tts::minimax::tests::aggregate_frames_tolerates_null_data ... ok
+test tts::minimax::tests::audio_format_mapping ... ok
+test tts::minimax::tests::continue_and_finish_bodies ... ok
+test omni::tests::run_omni_session_handshakes_then_streams_duplex ... ok
+test tts::minimax::tests::decode_hex_audio_handles_none_and_empty ... ok
+test tts::aliyun::tests::run_aliyun_synthesis_streams_binary_audio_then_done ... ok
+test tts::minimax::tests::decode_hex_audio_invalid_is_error ... ok
+test tts::minimax::tests::decode_hex_audio_round_trips ... ok
+test tts::minimax::tests::inbound_frame_parses_continued_with_hex_audio ... ok
+test tts::minimax::tests::inbound_frame_parses_null_data ... ok
+test tts::minimax::tests::map_base_resp_classifies_codes ... ok
+test tts::minimax::tests::map_base_resp_zero_is_none ... ok
+test tts::minimax::tests::rejects_missing_voice_before_network ... ok
+test tts::tests::require_explicit_voice_accepts_non_empty ... ok
+test tts::tests::require_explicit_voice_rejects_none_and_empty ... ok
+test tts::minimax::tests::task_start_body_merges_overrides_and_format ... ok
+test tts::volcengine::tests::client_meta_frame_is_well_formed ... ok
+test tts::volcengine::tests::connect_frame_header_and_event ... ok
+test tts::volcengine::tests::meta_frame_maps_to_no_event ... ok
+test tts::volcengine::tests::parse_and_map_audio_response ... ok
+test tts::volcengine::tests::parse_and_map_error ... ok
+test tts::volcengine::tests::rejects_missing_voice_before_network ... ok
+test tts::minimax::tests::run_minimax_synthesis_streams_audio_then_done ... ok
+test tts::volcengine::tests::server_meta_frame_roundtrips_through_parse ... ok
+test tts::volcengine::tests::run_tts_synthesis_streams_audio_then_done ... ok
+test tts::volcengine::tests::run_tts_synthesis_surfaces_session_failure ... ok
+test asr::aliyun::tests::run_aliyun_stream_sends_run_task_audio_and_finishes ... ok
+
+test result: ok. 78 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_provider_visual-0f607b45a0337327)
+
+running 18 tests
+test gen::aliyun::tests::maps_wanx_task_status ... ok
+test gen::aliyun::tests::parses_results_into_assets_and_task_id ... ok
+test gen::aliyun::tests::submit_body_nests_prompt_and_passes_params_with_size_default ... ok
+test gen::crazyrouter::tests::parses_data_urls_into_assets ... ok
+test gen::renderful::tests::job_id_falls_back_when_absent ... ok
+test gen::crazyrouter::tests::submit_body_defaults_and_passthrough ... ok
+test gen::renderful::tests::maps_status_lifecycle ... ok
+test gen::renderful::tests::normalize_base_url_drops_trailing_generations ... ok
+test gen::renderful::tests::parses_output_urls_into_assets ... ok
+test gen::aliyun::tests::normalize_base_url_drops_service_suffixes ... ok
+test gen::renderful::tests::submit_body_carries_prompt_model_and_passthrough_params ... ok
+test gen::volcengine::tests::parses_data_urls_into_assets ... ok
+test gen::volcengine::tests::size_auto_is_omitted ... ok
+test gen::volcengine::tests::submit_body_defaults_and_optional_fields ... ok
+test gen::volcengine_video::tests::maps_video_task_status ... ok
+test gen::volcengine_video::tests::last_frame_is_tagged_preview_not_primary ... ok
+test gen::volcengine_video::tests::parses_video_url_and_task_id ... ok
+test gen::volcengine_video::tests::submit_body_defaults_text_content_and_passes_config ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_py-c17b7bdcd7708461)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/orchest_storage-79f22ffd017fe1ac)
+
+running 23 tests
+test cos::tests::presigned_url_matches_known_vector ... ok
+test cos::tests::signature_is_deterministic_under_fixed_clock ... ok
+test oss::tests::delete_signs_v1_known_vector ... ok
+test cos::tests::put_signs_v5_known_vector_and_sends_shape ... ok
+test cos::tests::rejected_error_carries_status_and_body_summary ... ok
+test cos::tests::delete_signs_v5_known_vector ... ok
+test cos::tests::delete_is_idempotent_on_404 ... ok
+test cos::tests::get_signs_v5_known_vector_and_reads_origin_body ... ok
+test oss::tests::delete_is_idempotent_on_404 ... ok
+test cos::tests::get_404_is_rejected_not_idempotent ... ok
+test oss::tests::get_signs_v1_known_vector_and_reads_origin_body ... ok
+test oss::tests::get_403_is_rejected_with_body_summary ... ok
+test oss::tests::presigned_url_matches_known_vector ... ok
+test oss::tests::signature_is_deterministic_under_fixed_clock ... ok
+test tests::create_object_store_rejects_tos_with_clear_error ... ok
+test tests::create_object_store_selects_oss_and_serves_public_urls ... ok
+test tests::create_object_store_validates_required_fields ... ok
+test tests::encode_key_passes_unreserved_and_encodes_the_rest ... ok
+test tests::http_date_formats_known_epochs ... ok
+test tests::public_url_joins_base_with_trailing_slash ... ok
+test tests::summarize_truncates_long_bodies_to_200_chars ... ok
+test oss::tests::rejected_error_carries_status_and_body_summary ... ok
+test oss::tests::put_signs_v1_known_vector_and_sends_shape ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/research_pipeline_demo-55cfd6f71655cb8b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/research_pipeline-1ea6502eb608d56e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/seam-report.rs (target/debug/deps/seam_report-648d81ed308c3cc3)
+
+running 2 tests
+test tests::report_resolution_is_repository_root_relative ... ok
+test tests::report_resolution_rejects_a_symlinked_parent_escape ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/failure_escalation.rs (target/debug/deps/failure_escalation-a1f68100b35f7142)
+
+running 1 test
+test controlled_worker_failure_restarts_once_then_escalates_without_panic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/findings_contract.rs (target/debug/deps/findings_contract-fcbd7852d703869a)
+
+running 42 tests
+test rejects_a_verified_finding_backed_by_a_failed_verifier_run ... ok
+test rejects_an_unknown_schema_version ... ok
+test rejects_a_command_claim_without_an_executed_run ... ok
+test accepts_the_closed_v1_contract ... ok
+test rejects_deferred_findings_without_an_owned_decision ... ok
+test permits_environment_variable_names_without_secret_values ... ok
+test rejects_a_verified_finding_backed_by_a_partial_verifier_run ... ok
+test rejects_evidence_commands_that_differ_from_the_run_command ... ok
+test rejects_broken_references ... ok
+test rejects_executed_runs_without_date_and_revision ... ok
+test rejects_executed_runs_with_a_blank_command ... ok
+test rejects_exercised_checklists_without_an_executed_run ... ok
+test rejects_failed_or_blocked_checklist_rows_without_findings ... ok
+test rejects_duplicate_ids_for_every_graph_collection ... ok
+test rejects_machine_local_paths_in_runtime_results ... ok
+test rejects_final_untriaged_findings ... ok
+test rejects_duplicate_ids ... ok
+test rejects_non_ready_verdicts_with_a_blank_reason ... ok
+test rejects_live_provider_rows_with_a_blank_model ... ok
+test rejects_non_reciprocal_run_and_evidence_references ... ok
+test rejects_implemented_findings_claiming_passed_verification ... ok
+test rejects_live_provider_rows_with_a_blank_provider ... ok
+test rejects_invalid_execution_dates ... ok
+test rejects_non_canonical_repository_path_shapes ... ok
+test rejects_non_calendar_execution_dates_and_accepts_real_leap_days ... ok
+test canonical_final_executed_rows_use_the_containing_commit_revision ... ok
+test rejects_not_run_records_that_claim_an_executed_command ... ok
+test rejects_oversized_or_secret_shaped_diagnostics ... ok
+test rejects_open_blockers_without_owned_issue_references ... ok
+test rejects_oversized_repository_paths ... ok
+test rejects_ready_with_an_open_blocker ... ok
+test rejects_ready_when_a_required_live_run_was_not_run ... ok
+test rejects_secret_shaped_execution_commands ... ok
+test rejects_source_symbols_that_are_line_locators ... ok
+test rejects_unsafe_repository_paths ... ok
+test rejects_verification_commands_without_matching_executed_evidence ... ok
+test rejects_verified_findings_backed_only_by_documentation ... ok
+test rejects_verified_findings_without_a_passed_verifier ... ok
+test enforces_git_revision_grammar_and_git_self_lifecycle ... ok
+test rejects_unknown_values_for_every_closed_enum ... ok
+test rejects_private_values_across_rendered_field_categories ... ok
+test rejects_source_line_and_range_locators_while_allowing_rust_paths ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/report_render.rs (target/debug/deps/report_render-2c7d1a0b11a767f3)
+
+running 7 tests
+test renders_every_required_report_section ... ok
+test rendering_is_deterministic_across_collection_order ... ok
+test release_implications_render_implemented_blockers_as_unresolved_not_open ... ok
+test seam_implications_render_implemented_blockers_with_actual_status ... ok
+test stale_check_fails_without_rewriting_the_report ... ok
+test check_is_byte_for_byte_including_line_endings ... ok
+test check_resolves_the_repository_report_without_writing_it ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/smoke.rs (target/debug/deps/smoke-4afc0cabd1adf52e)
+
+running 1 test
+test credential_gated_provider_path ... ignored, requires RESEARCH_PIPELINE_CHAT_MODEL and live provider credentials
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/supervisor_watcher.rs (target/debug/deps/supervisor_watcher-0fc136804c3c86f2)
+
+running 9 tests
+test live_attachment_contract_guarantees_first_event ... ok
+test fork_delegation_reuses_the_bounded_parent_tail ... ok
+test external_inject_targets_the_supervisor_conversation ... ok
+test external_steer_targets_the_supervisor_conversation ... ok
+test watcher_inject_targets_the_supervisor_conversation ... ok
+test watcher_steer_targets_the_supervisor_conversation ... ok
+test activated_watchers_prove_nested_routing_and_applied_supervisor_actions ... ok
+test live_start_records_both_watcher_completions_as_best_effort ... ok
+test child_control_surface_targets_worker_and_awaits_completion ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/watcher_order.rs (target/debug/deps/watcher_order-240720f5583ff781)
+
+running 1 test
+test two_watchers_preserve_fifo_and_match_the_complete_no_drop_sequence ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/worker.rs (target/debug/deps/worker-389679c87aa92c03)
+
+running 8 tests
+test controlled_fault_hook_aborts_the_matching_repeated_failure ... ok
+test fault_trigger_returns_structured_fatal_unsafe_tool_error ... ok
+test event_renderer_identifies_model_tools_results_and_terminal_status ... ok
+test fork_context_without_parent_history_returns_clear_error ... ok
+test fork_context_inherits_only_the_bounded_parent_tail ... ok
+test fresh_context_inherits_no_parent_messages ... ok
+test worker_threshold_and_abort_hook_produce_terminal_run_failed ... ok
+test deterministic_research_tools_search_read_and_write_owned_paths ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests orchest
+
+running 1 test
+test crates/orchest/src/run/retry.rs - run::retry::RetryPolicy::recommended (line 46) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.65s
+
+   Doc-tests orchest_protocol
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests orchest_provider
+
+running 1 test
+test crates/orchest-provider/src/lib.rs - (line 8) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+
+   Doc-tests orchest_provider_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests orchest_provider_http
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests orchest_provider_stream
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests orchest_provider_visual
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests orchest_storage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests research_pipeline_demo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

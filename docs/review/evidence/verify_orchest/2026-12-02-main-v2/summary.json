@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Asia/Singapore",
+  "main_revision": "378a56cc3252f849ffb1fecc69777e37daaf0242",
+  "package_version": "0.3.0",
+  "session_schema": "2",
+  "source_sha256": "76f210a4a75d107882e226ac6e5ad34702875438d5b56de7c4c8d05d393ee0af",
+  "features": {
+    "live-provider": true,
+    "python-binding": true,
+    "discovery": true,
+    "typescript-binding": true,
+    "approval": true,
+    "session": true,
+    "restart": true,
+    "python": true
+  },
+  "checks": {
+    "workspace-fmt": 0,
+    "workspace-tests": 0,
+    "repo-lint": 0,
+    "declarations-current": 0,
+    "final-workspace-clippy": 0,
+    "ts-event-variants": 0,
+    "typescript-typecheck": 0,
+    "final-workspace-tests": 0,
+    "workspace-clippy": 0,
+    "ts-event-wire": 0,
+    "final-workspace-fmt": 0,
+    "cargo-doc": 0
+  },
+  "live_paths": 9,
+  "successful_provider_completions": 18,
+  "reported_tokens": 9462
+}

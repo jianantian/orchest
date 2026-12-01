@@ -1,0 +1,13 @@
+{
+  "command": [
+    "npm",
+    "install",
+    "--offline",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "/private/tmp/orchest-verification-extended.rrtwMM/scratch/orchest-sdk-0.1.0.tgz"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.rrtwMM/scratch/typescript",
+  "started_at": 1796143159.413173
+}

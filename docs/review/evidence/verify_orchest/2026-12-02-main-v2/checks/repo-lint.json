@@ -1,0 +1,14 @@
+{
+  "command": [
+    "bash",
+    "scripts/lint-check.sh"
+  ],
+  "exit_code": 0,
+  "started_at": 1796144886.352515,
+  "finished_at": 1796144886.5084229,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

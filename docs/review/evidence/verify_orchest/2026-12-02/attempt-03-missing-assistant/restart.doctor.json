@@ -1,0 +1,16 @@
+{
+  "ready": true,
+  "root": "/Users/emile/Develop/multivac-suite/orchest",
+  "source_sha256": "b8e152055aff825085f9846e721a5c785270e04952177674d5048e5d391e96b3",
+  "extended": true,
+  "surfaces": [
+    "session",
+    "approval",
+    "discovery",
+    "python",
+    "live-provider",
+    "restart",
+    "python-binding",
+    "typescript-binding"
+  ]
+}

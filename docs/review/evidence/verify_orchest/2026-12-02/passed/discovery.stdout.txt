@@ -1,0 +1,4 @@
+[run] started search_tools
+[run] started send_email_17
+[tool] send_email_17 called with {"subject":"Discovery worked","to":"ops@example.com"}
+[run] completed: "Discovered and called send_email_17."

@@ -1,0 +1,11 @@
+{
+  "command": [
+    "uv",
+    "venv",
+    "--python",
+    "/Users/emile/Develop/multivac-suite/orchest/.venv/bin/python",
+    "/private/tmp/orchest-verification-extended.vIEOAH/scratch/venv"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796142928.367528
+}

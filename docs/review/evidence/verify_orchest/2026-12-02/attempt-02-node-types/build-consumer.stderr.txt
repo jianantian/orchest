@@ -1,0 +1,37 @@
+ Downloading crates ...
+  Downloaded rusqlite v0.31.0
+  Downloaded libsqlite3-sys v0.28.0
+   Compiling tracing-core v0.1.36
+   Compiling tokio v1.52.3
+   Compiling ahash v0.8.12
+   Compiling find-msvc-tools v0.1.9
+   Compiling shlex v1.3.0
+   Compiling log v0.4.29
+   Compiling vcpkg v0.2.15
+   Compiling pkg-config v0.3.33
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling cc v1.2.62
+   Compiling tracing v0.1.44
+   Compiling hashbrown v0.14.5
+   Compiling libsqlite3-sys v0.28.0
+   Compiling dashmap v6.2.1
+   Compiling hashlink v0.9.1
+   Compiling tokio-util v0.7.18
+   Compiling tower v0.5.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling orchest-protocol v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-protocol)
+   Compiling ractor v0.15.13
+   Compiling tower-http v0.6.11
+   Compiling h2 v0.4.14
+   Compiling rusqlite v0.31.0
+   Compiling hyper v1.9.0
+   Compiling hyper-util v0.1.20
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.12.28
+   Compiling orchest-provider-core v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-core)
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+   Compiling orchest-provider-http v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-http)
+   Compiling orchest-provider v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider)
+   Compiling verify-orchest-consumer v0.0.0 (/private/tmp/orchest-verification-extended.l3xyNr/scratch/consumer)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.27s
