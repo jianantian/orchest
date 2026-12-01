@@ -1091,6 +1091,20 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
+    // Terminal hooks persist final_messages too: retain the accepted response
+    // before either completing or dispatching tools, exactly once in both paths.
+    if !tool_uses.is_empty()
+        || matches!(
+            response.stop_reason,
+            StopReason::EndTurn | StopReason::MaxTokens
+        )
+    {
+        state.messages.push(Message {
+            role: Role::Assistant,
+            content: response.content.clone(),
+        });
+    }
+
     match &response.stop_reason {
         StopReason::EndTurn if tool_uses.is_empty() => {
             let output = json!(text_parts.join(""));
@@ -1151,7 +1165,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         _ => {}
     }
 
-    run_tool_and_handoff_phase(state, &subs, run_id, &response, &tool_uses).await
+    run_tool_and_handoff_phase(state, &subs, run_id, &tool_uses).await
 }
 
 #[allow(clippy::too_many_lines)] // justified: mechanical extraction of existing tool dispatch flow; narrower helpers follow in later refactors
@@ -1159,14 +1173,8 @@ async fn run_tool_and_handoff_phase(
     state: &mut AgentRunState,
     subs: &[EventSink],
     run_id: RunId,
-    response: &ModelResponse,
     tool_uses: &[ToolCall],
 ) -> bool {
-    state.messages.push(Message {
-        role: Role::Assistant,
-        content: response.content.clone(),
-    });
-
     let mut tool_results = Vec::new();
     let mut handoff_triggered = false;
     let mut pending_handoff: Option<PendingHandoff> = None;

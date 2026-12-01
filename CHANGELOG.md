@@ -14,6 +14,13 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Fixed
+
+- Session snapshots now retain the accepted final assistant response before
+  terminal hooks run, including hook-rewritten and truncated responses, so
+  resuming a persisted conversation preserves the completed assistant turn
+  ([#376](https://github.com/jianantian/orchest/issues/376)).
+
 ## [1.1.0]
 
 ### Added
