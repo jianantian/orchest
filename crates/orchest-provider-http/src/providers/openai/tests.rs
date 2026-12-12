@@ -287,23 +287,34 @@ fn temperature_forwarded() {
 }
 
 #[test]
-fn max_tokens_override() {
-    let adapter = make_adapter("http://localhost");
-    let opts = RequestOptions {
-        thinking: ThinkingLevel::Off,
-        max_tokens: Some(8192),
-        ..Default::default()
-    };
-    let (body, _) = adapter
-        .request_body_for_test(&[], &[], &opts)
-        .expect("body");
-    assert_eq!(body["max_tokens"], 8192);
+fn official_endpoint_uses_completion_token_limit() {
+    let adapter = ChatAdapter::for_test(
+        "openai",
+        "gpt-6.3-astra",
+        "https://api.openai.com/v1/chat/completions",
+        128,
+    );
+    for (max_tokens, expected) in [(None, 128), (Some(8192), 8192)] {
+        let options = RequestOptions {
+            max_tokens,
+            ..default_options()
+        };
+        let (body, _) = adapter
+            .request_body_for_test(&[], &[], &options)
+            .expect("body");
+        assert_eq!(body["max_completion_tokens"], expected);
+        assert!(body.get("max_tokens").is_none());
+    }
+}
 
-    let opts_none = default_options();
-    let (body2, _) = adapter
-        .request_body_for_test(&[], &[], &opts_none)
+#[test]
+fn custom_endpoint_uses_legacy_token_limit() {
+    let adapter = make_adapter("https://api.openai.com.example.com/v1/chat/completions");
+    let (body, _) = adapter
+        .request_body_for_test(&[], &[], &default_options())
         .expect("body");
-    assert_eq!(body2["max_tokens"], 128);
+    assert_eq!(body["max_tokens"], 128);
+    assert!(body.get("max_completion_tokens").is_none());
 }
 
 #[tokio::test]

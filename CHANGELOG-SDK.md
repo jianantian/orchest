@@ -39,6 +39,9 @@ from.
 
 ### Fixed
 
+- Send `max_completion_tokens` to the official OpenAI Chat Completions endpoint.
+  Custom OpenAI-compatible endpoints continue to receive `max_tokens`.
+
 - Report interrupted TTS streams as errors and release idle connections on abort.
   Preserve Volcengine audio encoding and expose recoverable MiniMax duplex errors.
 

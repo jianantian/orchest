@@ -46,6 +46,18 @@ impl OpenAiProfile {
 }
 
 impl ProviderProfile for OpenAiProfile {
+    fn chat_token_limit_field(&self, endpoint: &str) -> &'static str {
+        if reqwest::Url::parse(endpoint).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.host_str() == Some("api.openai.com")
+                && url.port_or_known_default() == Some(443)
+        }) {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        }
+    }
+
     fn option_support(&self, cx: &ResolvedModel<'_>, option: RequestOption) -> OptionSupport {
         match option {
             RequestOption::Reasoning => {

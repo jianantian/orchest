@@ -41,6 +41,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Send `max_completion_tokens` to the official OpenAI Chat Completions endpoint.
+  Custom OpenAI-compatible endpoints continue to receive `max_tokens`.
+
 - Wait for TTS startup confirmation, report interrupted synthesis as a failure,
   and release idle connections on cancellation. Volcengine reports the actual
   audio encoding, and MiniMax duplex sessions stay open after recoverable errors.
