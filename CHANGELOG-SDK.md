@@ -39,6 +39,9 @@ from.
 
 ### Fixed
 
+- Send `max_completion_tokens` on the OpenAI Chat Completions route, including when
+  the caller configures a custom URL.
+
 - Report interrupted TTS streams as errors and release idle connections on abort.
   Preserve Volcengine audio encoding and expose recoverable MiniMax duplex errors.
 

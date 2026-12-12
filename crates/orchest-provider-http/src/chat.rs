@@ -331,7 +331,7 @@ impl ChatAdapter {
         let effective_max_tokens = effective_options.max_tokens.unwrap_or(self.max_tokens);
         let mut body = json!({
             "model": self.model,
-            "max_tokens": effective_max_tokens,
+            (self.profile.chat_token_limit_field()): effective_max_tokens,
             "messages": api_messages,
             "stream": true,
             "stream_options": {"include_usage": true}

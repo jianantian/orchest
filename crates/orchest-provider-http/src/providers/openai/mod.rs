@@ -46,6 +46,10 @@ impl OpenAiProfile {
 }
 
 impl ProviderProfile for OpenAiProfile {
+    fn chat_token_limit_field(&self) -> &'static str {
+        "max_completion_tokens"
+    }
+
     fn option_support(&self, cx: &ResolvedModel<'_>, option: RequestOption) -> OptionSupport {
         match option {
             RequestOption::Reasoning => {

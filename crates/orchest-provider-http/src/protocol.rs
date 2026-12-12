@@ -154,6 +154,10 @@ pub struct ResolvedModel<'a> {
 /// **no** generic `modify_request(&mut body)` escape hatch: each hook's scope is
 /// its name.
 pub trait ProviderProfile: Send + Sync {
+    fn chat_token_limit_field(&self) -> &'static str {
+        "max_tokens"
+    }
+
     /// Lower canonical request options (thinking level, sampling) onto the wire
     /// body, reporting any degradation as `OptionAdjustment`s. Default:
     /// Chat-canonical `reasoning_effort` lowering, with reasoning support read
