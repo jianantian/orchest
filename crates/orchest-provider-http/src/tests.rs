@@ -339,7 +339,7 @@ async fn provider_config_max_tokens_default_and_override() {
 
     let raw_request = capture_rx.await.expect("request captured");
     assert!(
-        raw_request.contains(r#""max_tokens":5678"#),
+        raw_request.contains(r#""max_completion_tokens":5678"#),
         "request max_tokens should override provider config: {raw_request}"
     );
 }
