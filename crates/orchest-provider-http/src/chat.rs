@@ -90,7 +90,6 @@ pub struct ChatAdapter {
     api_url: String,
     model: String,
     max_tokens: u32,
-    token_limit_field: &'static str,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
@@ -125,7 +124,6 @@ impl ChatAdapter {
             .unwrap_or(&CANONICAL_CHAT);
         Ok(Box::new(ChatAdapter {
             api_key,
-            token_limit_field: profile.chat_token_limit_field(&api_url),
             api_url,
             model: resolved.model.to_string(),
             max_tokens: config.max_tokens.unwrap_or(crate::defaults::MAX_TOKENS),
@@ -153,7 +151,6 @@ impl ChatAdapter {
         let profile = entry.profile_for(Protocol::Chat).unwrap_or(&CANONICAL_CHAT);
         ChatAdapter {
             api_key: "test-key".to_string(),
-            token_limit_field: profile.chat_token_limit_field(api_url),
             api_url: api_url.to_string(),
             model: model.to_string(),
             max_tokens,
@@ -334,7 +331,7 @@ impl ChatAdapter {
         let effective_max_tokens = effective_options.max_tokens.unwrap_or(self.max_tokens);
         let mut body = json!({
             "model": self.model,
-            (self.token_limit_field): effective_max_tokens,
+            (self.profile.chat_token_limit_field()): effective_max_tokens,
             "messages": api_messages,
             "stream": true,
             "stream_options": {"include_usage": true}

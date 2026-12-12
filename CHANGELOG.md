@@ -41,8 +41,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
-- Send `max_completion_tokens` to the official OpenAI Chat Completions endpoint.
-  Custom OpenAI-compatible endpoints continue to receive `max_tokens`.
+- Send `max_completion_tokens` on the OpenAI Chat Completions route, including when
+  the caller configures a custom URL.
 
 - Wait for TTS startup confirmation, report interrupted synthesis as a failure,
   and release idle connections on cancellation. Volcengine reports the actual

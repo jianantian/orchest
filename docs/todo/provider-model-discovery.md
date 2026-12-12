@@ -10,7 +10,7 @@
 | 发现结果 | 该路由的官方列表接口或调用方部署配置 | 列出模型 ID，说明列表的权限范围和来源 |
 | 模型能力 | 官方结构化 model info、已审核的本地目录、调用方对该部署的覆盖 | 决定能力过滤、请求前校验、上下文和费用估算 |
 
-`max_completion_tokens` 是官方 OpenAI Chat Completions 的请求字段。SDK 的 `max_tokens` 仍表示输出预算。请求编码由 provider profile 决定。网关按自己的协议编码。模型可以改变 reasoning effort 的可选值，这类有证据的逐模型差异属于能力数据。[OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+`max_completion_tokens` 是 OpenAI Chat Completions 的请求字段。SDK 的 `max_tokens` 仍表示输出预算。请求编码由 provider profile 决定。网关按自己的协议编码。模型可以改变 reasoning effort 的可选值，这类有证据的逐模型差异属于能力数据。[OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 
 ## 调用与发现
 
@@ -39,7 +39,7 @@
 
 ## 交付顺序
 
-1. **修复现有 OpenAI 路由。** 用目录外模型验证请求字段和生产调用路径。对各 Chat profile 的请求编码保留独立回归测试。遇到 provider 弃用公告时，验证现有 adapter 所用的协议和 endpoint。
+1. **修复现有 OpenAI 路由，包括配置自定义 URL 时的请求。** 用目录外模型验证请求字段和生产调用路径。对各 Chat profile 的请求编码保留独立回归测试。遇到 provider 弃用公告时，验证现有 adapter 所用的协议和 endpoint。
 2. **用两种真实列表验证发现接口。** 先接 OpenAI 和 Anthropic，分别覆盖仅有基础模型信息与结构化能力的情况。测试分页、空结果、认证失败和未知字段。对调用方传入的自定义 URL，只有发现实现明确支持该部署路由时才发请求。证明确实需要更多字段后，再接 OpenRouter、DeepSeek 和其余网关。
 3. **移除会误判的逐模型猜测。** 先记录现有严格校验、费用计量和上下文截断的行为，再逐条替换默认价格、窗口和能力推断。覆盖未知模型、明确支持、明确不支持三类情况。对 Rust 验证完成后，让 Python 和 Node 复用同一个发现契约。
 4. **用 CI 维护离线目录。** 将已有行逐步整理成可审核的数据文件。检查重复 ID、路由和单位。可选的维护检查比较已接入的官方列表，只报告新增、消失及字段变化。审核后再更新静态快照。模型从上游列表消失时保留现有 ADR 的弃用与移除流程。[目录发布策略](../adr/0003-release-policy.md#provider-catalog-data-amended-2026-10-01)

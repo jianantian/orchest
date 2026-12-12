@@ -154,7 +154,7 @@ pub struct ResolvedModel<'a> {
 /// **no** generic `modify_request(&mut body)` escape hatch: each hook's scope is
 /// its name.
 pub trait ProviderProfile: Send + Sync {
-    fn chat_token_limit_field(&self, _endpoint: &str) -> &'static str {
+    fn chat_token_limit_field(&self) -> &'static str {
         "max_tokens"
     }
 
