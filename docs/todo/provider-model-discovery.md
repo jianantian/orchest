@@ -1,6 +1,20 @@
 # Provider 模型发现与更新设计
 
-新模型沿用已支持的 API 协议时，调用方拿到模型 ID 就可以试用。应用需要列模型时，可以显式读取配置中的 provider。只有有证据的模型能力才参与自动选型。真正改变请求、流事件或任务生命周期的协议升级仍由 adapter 实现。
+**目标是固定 SDK 版本，只改应用的模型配置，就能将已有能力切到同一路由上的新模型。** 这条保证覆盖 Chat、批量和流式 ASR、TTS、Realtime、图片、视频和音乐。新模型复用的路由须已能处理它所需的认证、输入、响应、事件和任务生命周期。新增 API、必填字段、事件格式或媒体结果类型属于 adapter 升级。
+
+语音的目录依赖和生成接口的覆盖范围需要一次 SDK 更新才能补齐。此后，同一条已支持路由上的模型换代按配置发布。
+
+## 当前实现检查
+
+| 能力 | 固定当前 SDK 能做到什么 |
+|---|---|
+| Chat | `create_adapter_from_config` 已能用目录外 ID 构造 adapter。内置 Registry 的按 ID 查询仍要求静态条目。[构造入口](../../crates/orchest-provider-http/src/lib.rs) |
+| 批量和流式 ASR | Python 和 Node 的共享选择器在发请求前拒绝目录外 ID。HTTP 和 WebSocket 的目录工厂还会把配置里的 ID 改成条目 ID。[共享选择器](../../crates/orchest/src/bindings/asr.rs) · [HTTP 工厂](../../crates/orchest-provider-http/src/lib.rs) · [WebSocket 工厂](../../crates/orchest-provider-stream/src/lib.rs) |
+| TTS 和 Realtime | TTS 的一次合成、音频流和双工 API 共用目录选择器。Rust 的 TTS 和 Realtime 工厂可以在选中已有路由后接受不同的配置 ID，但按新 ID 查询仍会失败。火山引擎部分语音路由还需要单独的资源 ID 和 speaker。[TTS 选择器](../../crates/orchest-provider/src/tts.rs) · [语音工厂](../../crates/orchest-provider-stream/src/lib.rs) · [火山引擎 TTS](../../crates/orchest-provider-stream/src/tts/volcengine.rs) |
+| 图片、视频和音乐 | Rust 的 GenTask 工厂能接收配置 ID。先按 provider 和输出类型定位现有路由，再传新 ID。火山引擎图片和视频是两个 endpoint。当前 Python 和 Node 包还没有原生 GenTask 生成入口。[视觉工厂](../../crates/orchest-provider-visual/src/lib.rs) · [音乐工厂](../../crates/orchest-provider-http/src/lib.rs) |
+| 新媒体路由 | 当前 Renderful adapter 返回图片资产。列表接口能列出视频模型也不能证明这个 adapter 会正确处理视频。支持新输出类型时需验证返回的媒体类型和资产角色。[Renderful adapter](../../crates/orchest-provider-visual/src/gen/renderful.rs) |
+
+本地模拟服务用同一个 Rust 二进制依次接收两组目录外 ID。按 provider 与输出类型构造的火山引擎图片和视频请求都带上了原始 ID，并发到各自的 endpoint。按 ID 查询 GenTask、流式 ASR 选择及 TTS 双工入口返回了 `NoMatchingProvider`。另一组探针确认 MiniMax 音乐请求也透传原始 ID。同步图片任务只在提交它的 adapter 实例上还能取回，切换到新实例查询同一 handle 会失败。这些探针验证本地请求、选择和缓存行为，上游模型权限及媒体结果由后续联调验证。
 
 ## Provider 路由、发现结果和模型能力
 
@@ -12,11 +26,35 @@
 
 `max_completion_tokens` 是 OpenAI Chat Completions 的请求字段。SDK 的 `max_tokens` 仍表示输出预算。请求编码由 provider profile 决定。网关按自己的协议编码。模型可以改变 reasoning effort 的可选值，这类有证据的逐模型差异属于能力数据。[OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 
+## 应用只维护一份模型配置
+
+应用给用途取稳定名字，例如 `voice.reply`、`media.image` 或 `media.video`。每个用途绑定 provider、操作和模型 ID。仅当同一个 provider 对同一操作有多个 SDK 路由时，才额外指定路由。API key 仍从现有 secret 配置解析。TTS 的 voice、Realtime 的部署和资源 ID 保持各自的字段。应用可以沿用已有配置格式。
+
+示例里的模型 ID 来自应用部署配置，可以替换。键名是应用约定，SDK 接收相应操作已有的参数。
+
+```json
+{
+  "voice.reply": {
+    "provider": "aliyun",
+    "operation": "tts.duplex",
+    "model": "deployment-tts-model",
+    "voice": "deployment-voice"
+  },
+  "media.video": {
+    "provider": "volcengine",
+    "operation": "generate.video",
+    "model": "deployment-video-model"
+  }
+}
+```
+
+正常升级只改 `model`，必要时连同 voice、部署引用或该路由已支持的选项一起发布。由应用在现有配置发布或重载机制中一次性应用新配置。新请求、新语音会话和新生成任务读取新值。进行中的语音会话保持启动时的选择。生成任务从 submit 到 poll、fetch 保留提交时的路由和部署。同步生成当前把结果缓存在 adapter 实例内。重载后让旧实例继续服务已有任务直到取回，或先把结果保存到应用存储。支持重启后恢复的异步任务由应用保存上游任务 ID、路由和部署引用，从原部署恢复查询。应用回滚配置仅影响新的操作。[任务句柄](../../crates/orchest-protocol/src/capability.rs) · [同步生成缓存](../../crates/orchest-provider-core/src/gen.rs)已有会话和任务记录应关联实际使用的模型 ID。SDK 不负责托管配置。
+
 ## 调用与发现
 
-- **应用已知 ID。** Rust、Python 和 Node 的显式 Chat 构造继续复用 `create_adapter_from_config`。provider 路由匹配后即可发送基础请求。保留完整 wire ID，例如 `openrouter/anthropic/...` 和 `fireworks/accounts/.../models/...`。由上游确认该 ID 对当前部署可用。调用前使用已知能力验证显式要求。未知能力允许基础请求，严格的能力要求由调用方提供已确认的覆盖或收到结构化错误。
-- **应用需要列表。** 在 `orchest-provider` 提供一个显式异步发现入口，输入复用 provider 配置的身份、URL 和凭据解析，凭据和 URL 必须来自同一次解析。HTTP、stream、visual 层提供各自的列表请求与解析。一次请求只查一个配置的路由，必要时跟进分页。发现失败返回 provider 错误。没有兼容列表接口的路由返回明确的 unsupported。应用可在界面显示离线目录，并标明来源。
-- **应用需要自动选型。** 现有 `list_models`、`find_model` 和 `Registry` 查询继续使用可复现的离线目录。在线发现作为单独调用，供调用方按需消费。后续允许调用方显式把带能力的结果注册到自己的 Registry。未明确声明的能力不满足过滤条件，默认模型也由应用或本地目录明确指定。
+- **显式调用。** 在 `orchest-provider` 复用现有 tier 构造器，按 provider 和操作定位路由，再将原样模型 ID 交给 adapter。Chat 可继续用 `create_adapter_from_config`。ASR 区分 batch 和 stream，TTS 区分一次合成、输出流和双工，GenTask 区分 image、video 和 music。批量和流式入口不能仅凭字符串前缀推断路由。Rust 先落地，Python 和 Node 复用相同选择逻辑。未知模型仍可使用路由已保证的基础能力，严格启用模型特性时须有能力证据。
+- **按需发现。** 在 `orchest-provider` 提供显式异步入口，一次只查一个已配置的 provider 路由。列表和调用复用该路由的 URL 与凭据解析。按需处理分页和错误。没有列表接口的路由仍可走显式调用。
+- **自动选型。** 现有 `list_models`、`find_model` 和 `Registry` 查询继续使用可复现的离线目录。应用可按需读取在线列表。需要让在线结果参与能力筛选时，应用明确注册有能力证据的条目。未知能力不会满足筛选条件。
 
 ### 返回的数据
 
@@ -37,11 +75,9 @@
 | Renderful、CrazyRouter、阿里云和火山引擎的视觉生成路由 | Renderful 已有按生成类型的列表，可先接入。其它路由以已验证列表或部署配置为准。图像、视频的任务输入与轮询仍由 adapter 校验。[Renderful API 参考](../external/renderful/overview.md) |
 | Suno、Mureka、MiniMax、阿里云的音乐生成路由 | 沿用现有模型或部署配置。逐个验证公开列表及其与音乐生成 endpoint 的对应关系，再接入动态发现。 |
 
-## 交付顺序
+## 交付顺序和验收
 
-1. **修复现有 OpenAI 路由，包括配置自定义 URL 时的请求。** 用目录外模型验证请求字段和生产调用路径。对各 Chat profile 的请求编码保留独立回归测试。遇到 provider 弃用公告时，验证现有 adapter 所用的协议和 endpoint。
-2. **用两种真实列表验证发现接口。** 先接 OpenAI 和 Anthropic，分别覆盖仅有基础模型信息与结构化能力的情况。测试分页、空结果、认证失败和未知字段。对调用方传入的自定义 URL，只有发现实现明确支持该部署路由时才发请求。证明确实需要更多字段后，再接 OpenRouter、DeepSeek 和其余网关。
-3. **移除会误判的逐模型猜测。** 先记录现有严格校验、费用计量和上下文截断的行为，再逐条替换默认价格、窗口和能力推断。覆盖未知模型、明确支持、明确不支持三类情况。对 Rust 验证完成后，让 Python 和 Node 复用同一个发现契约。
-4. **用 CI 维护离线目录。** 将已有行逐步整理成可审核的数据文件。检查重复 ID、路由和单位。可选的维护检查比较已接入的官方列表，只报告新增、消失及字段变化。审核后再更新静态快照。模型从上游列表消失时保留现有 ADR 的弃用与移除流程。[目录发布策略](../adr/0003-release-policy.md#provider-catalog-data-amended-2026-10-01)
-
-首版把列表刷新交给调用方。SDK 构造、导入和首轮推理无需联网同步目录。后续有实际缓存需求时，由调用方持有快照并按 provider、endpoint 和授权范围隔离。
+1. **先交付固定 SDK 换模型。** 用现有 tier 构造器提供按路由构造的入口。补齐 ASR 路由工厂与模型透传、TTS 和 Realtime 参数选择。为已有 Rust 生成能力明确按 provider 和输出类型构造的入口。需要给 Python、Node 原生提供图片和视频时，随这次基线补齐 GenTask 绑定。
+2. **用同一 SDK 制品验收。** 安装一次。用本地 HTTP 和 WebSocket fixture，从正常公开入口依次传入目录外 `model-a` 和 `model-b`，只改变配置。分别断言 Chat、批量和流式 ASR、TTS 一次合成和双工、Realtime、图片、视频、音乐发到了预期 endpoint，且原样发送 ID、voice 和资源引用。检查路由歧义会明确报错，已知不支持的能力也会报错。改变配置后，旧视频任务仍使用提交时的部署完成 poll 和 fetch。旧同步图片的结果可从原实例取回，新任务使用新配置。
+3. **增加发现和能力数据。** 先验证 OpenAI 和 Anthropic 两类列表，再接语音或生成中有可靠列表的路由。用结构化能力和显式部署覆盖替换猜出的价格、上下文和模型特性。能力数据更新不再绑定 SDK 发版。
+4. **用 CI 维护离线目录。** 校验 ID、路由与计量单位。可选作业报告供应商列表变化，审核后再更新随包快照。SDK 导入、选择和首轮请求无需预先同步目录。[目录发布策略](../adr/0003-release-policy.md#provider-catalog-data-amended-2026-10-01)
