@@ -546,7 +546,7 @@ fn chat_url_append_is_idempotent() {
 }
 
 // ---------------------------------------------------------------------------
-// Capability facts: catalog canonical; name-prefix fallback for unlisted models.
+// Catalog facts and exact legacy aliases.
 // ---------------------------------------------------------------------------
 
 fn adapter_for(model: &str) -> ChatAdapter {
@@ -561,17 +561,14 @@ fn capabilities_read_from_catalog_for_listed_model() {
 }
 
 #[test]
-fn unlisted_model_falls_back_to_prefix_tables() {
+fn unlisted_model_has_no_window_or_price() {
     let reasoning = adapter_for("o3-mini");
     assert!(
         reasoning.capabilities().reasoning.supported,
-        "o3-mini reasoning via prefix fallback"
+        "o3-mini legacy reasoning support"
     );
-    assert_eq!(
-        reasoning.capabilities().context_window_size,
-        Some(128_000),
-        "unlisted context window via fallback default"
-    );
+    assert_eq!(reasoning.capabilities().context_window_size, None);
+    assert!(reasoning.capabilities().pricing.is_none());
 
     let non_reasoning = adapter_for("gpt-4o");
     assert!(!non_reasoning.capabilities().reasoning.supported);

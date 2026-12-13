@@ -157,7 +157,7 @@ impl ProviderProfile for OpenRouterProfile {
         (Some("reasoning"), Some("reasoning_details"))
     }
 
-    fn capabilities(&self, _cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
         ModelCapabilities {
             streaming: true,
             tool_use: true,
@@ -181,10 +181,10 @@ impl ProviderProfile for OpenRouterProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: None,
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Assumed,
-            pricing: None,
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

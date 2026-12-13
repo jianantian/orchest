@@ -418,7 +418,7 @@ fn discontinued_models_are_not_recognized() {
             "{model} is not a known thinking model"
         );
         assert!(caps.reasoning.efforts.is_empty(), "{model}");
-        assert_eq!(caps.context_window_size, Some(64_000), "{model}");
+        assert_eq!(caps.context_window_size, None, "{model}");
     }
 }
 
@@ -581,8 +581,7 @@ fn text_only_user_content_stays_a_string() {
 
 #[test]
 fn unlisted_flash_alias_encodes_images() {
-    // deepseek-v4-flash-vision-exp has no catalog row; the profile's name
-    // fallback routes it to the multimodal V4.1 Flash.
+    // Without a contradictory catalog row, pass the requested image through.
     let adapter = ChatAdapter::for_test(
         "deepseek",
         "deepseek-v4-flash-vision-exp",

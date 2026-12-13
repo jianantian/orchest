@@ -1,169 +1,105 @@
-//! Centralized model pricing constants.
-//!
-//! These helpers cover *fallback* pricing for adapters whose model isn't
-//! recorded in `catalog`. The catalog is the source of truth; helpers here
-//! exist so a custom/preview model id still gets a sensible cost estimate.
+//! Execution facts for one Chat or Messages deployment.
 
-use orchest_protocol::ModelPricing;
+use crate::{LlmModelEntry, ModelError, ModelPricing, TokenUsage};
 
-fn usd(input: f64, output: f64, cache_read: Option<f64>, cache_write: Option<f64>) -> ModelPricing {
-    use orchest_protocol::PricingRates;
-    ModelPricing::single_tier(
-        "USD",
-        PricingRates::text(input, output).with_cache(cache_read, cache_write),
-    )
+/// Optional overrides for a single adapter. Missing fields inherit only
+/// exact matches at the built-in endpoint. Rates are per million tokens.
+#[derive(Clone, Debug, Default)]
+pub struct ChatModelFacts {
+    pub context_window_size: Option<u64>,
+    /// Hard output limit, independent of the requested completion length.
+    pub max_output_tokens: Option<u32>,
+    /// Only USD rates produce a dollar estimate. Zero rates mean free.
+    pub pricing: Option<ModelPricing>,
 }
 
-fn cny(input: f64, output: f64) -> ModelPricing {
-    ModelPricing::flat_text("CNY", input, output)
-}
+impl ChatModelFacts {
+    #[cfg(test)]
+    pub(crate) const UNKNOWN: Self = Self {
+        context_window_size: None,
+        max_output_tokens: None,
+        pricing: None,
+    };
 
-/// Pricing for Anthropic Claude models.
-///
-/// Source: docs/external/anthropic/models.md
-pub fn anthropic_pricing(model: &str) -> ModelPricing {
-    match model {
-        // Fable 5 — $10 / $50
-        m if m.starts_with("claude-fable-5") || m.starts_with("claude-mythos-5") => {
-            usd(10.0, 50.0, Some(1.0), Some(12.5))
+    pub(crate) fn validate(&self) -> Result<(), ModelError> {
+        if self.context_window_size == Some(0) || self.max_output_tokens == Some(0) {
+            return Err(ModelError::internal(
+                "context_window_size and max_output_tokens must be positive",
+                "invalid_model_limits",
+            ));
         }
-        // Opus 4.8 / 4.7 / 4.6 / 4.5 — $5 / $25
-        m if m.starts_with("claude-opus-4") => usd(5.0, 25.0, Some(0.5), Some(6.25)),
-        // Sonnet 4.6 / 4.5 — $3 / $15
-        m if m.starts_with("claude-sonnet-4") => usd(3.0, 15.0, Some(0.3), Some(3.75)),
-        // Haiku 4.5 — $1 / $5
-        m if m.starts_with("claude-haiku-4") => usd(1.0, 5.0, Some(0.1), Some(1.25)),
-        _ => usd(3.0, 15.0, None, None),
-    }
-}
-
-/// Pricing for OpenAI models.
-///
-/// Source: <https://developers.openai.com/api/docs/models/all>
-pub fn openai_pricing(model: &str) -> ModelPricing {
-    match model {
-        // gpt-5.5 — $5 / $30
-        m if m.starts_with("gpt-5.5") => usd(5.0, 30.0, None, None),
-        // gpt-5.4-mini — $0.75 / $4.50 (must precede gpt-5.4 base)
-        m if m.starts_with("gpt-5.4-mini") => usd(0.75, 4.5, None, None),
-        // gpt-5.4-nano — $0.20 / $1.25 (must precede gpt-5.4 base)
-        m if m.starts_with("gpt-5.4-nano") => usd(0.20, 1.25, None, None),
-        // gpt-5.4 (base) — $2.50 / $15
-        m if m.starts_with("gpt-5.4") => usd(2.5, 15.0, None, None),
-        _ => usd(2.5, 15.0, None, None),
-    }
-}
-
-/// Pricing for DeepSeek models.
-///
-/// Source: <https://api-docs.deepseek.com/zh-cn/quick_start/pricing>
-///
-/// Peak-hour list prices (off-peak is half; time-of-day rates are not modelled).
-pub fn deepseek_pricing(model: &str) -> ModelPricing {
-    match model {
-        // deepseek-v4-pro: ¥9 / ¥27 per MTok
-        m if m.starts_with("deepseek-v4-pro") => cny(9.0, 27.0),
-        // deepseek-flash (V4.1 Flash): ¥2 / ¥8 per MTok. The legacy
-        // deepseek-v4-flash* names are routed to V4.1 Flash and billed at the
-        // Flash price upstream. Unknown ids fall back to the Flash price.
-        _ => cny(2.0, 8.0),
-    }
-}
-
-/// Pricing for Volcengine Ark (火山方舟) Doubao models.
-///
-/// Source: docs/external/volceengine/llm/ (pricing pages not included in docs)
-/// Prices are approximate; set to None when unknown.
-pub fn volcengine_pricing(model: &str) -> ModelPricing {
-    // All doubao models are CNY-denominated.
-    // Exact per-model pricing is not available in the bundled docs;
-    // these are approximate public list prices (¥ per million tokens).
-    match model {
-        // doubao-seed-2.1-pro — flagship deep-thinking model
-        m if m.starts_with("doubao-seed-2-1-pro") => cny(6.0, 30.0),
-        // doubao-seed-2.1-turbo — cost-optimised variant of pro
-        m if m.starts_with("doubao-seed-2-1-turbo") => cny(3.0, 15.0),
-        // doubao-seed-2.0 全模态 (260428 line): base tier (≤32k input).
-        m if m.starts_with("doubao-seed-2-0-lite") => cny(0.6, 3.6),
-        m if m.starts_with("doubao-seed-2-0-mini") => cny(0.2, 2.0),
-        // doubao-seed-character — roleplay model; tiered (≤32k input):
-        // ¥0.8 / ¥2.0 per million tokens (>32k tier: ¥1.2 / ¥6.0, not modelled here).
-        m if m.starts_with("doubao-seed-character") => cny(0.8, 2.0),
-        // Unknown doubao-seed variant — keep a conservative low-tier default.
-        _ => cny(0.5, 2.0),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn headline(pricing: &ModelPricing) -> &orchest_protocol::PricingRates {
-        &pricing
-            .tiers
-            .first()
-            .expect("pricing has at least one tier")
-            .rates
+        let Some(price) = &self.pricing else {
+            return Ok(());
+        };
+        let mut last = None;
+        for (i, tier) in price.tiers.iter().enumerate() {
+            let r = &tier.rates;
+            let rates = [
+                Some(r.text_input_per_million),
+                Some(r.text_output_per_million),
+                r.audio_input_per_million,
+                r.image_input_per_million,
+                r.video_input_per_million,
+                r.cache_read_per_million,
+                r.cache_write_per_million,
+            ];
+            if rates
+                .into_iter()
+                .flatten()
+                .any(|v| !v.is_finite() || v < 0.0)
+                || (i > 0
+                    && (last.is_none() || tier.max_input_tokens.is_some_and(|n| Some(n) <= last)))
+            {
+                return Err(ModelError::internal(
+                    "invalid pricing rates or tier order",
+                    "invalid_pricing",
+                ));
+            }
+            last = tier.max_input_tokens;
+        }
+        if price.currency.trim().is_empty() || price.tiers.is_empty() {
+            return Err(ModelError::internal(
+                "pricing requires currency and tiers",
+                "invalid_pricing",
+            ));
+        }
+        Ok(())
     }
 
-    #[test]
-    fn fable5_pricing() {
-        let p = anthropic_pricing("claude-fable-5");
-        let r = headline(&p);
-        assert_eq!(r.text_input_per_million, 10.0);
-        assert_eq!(r.text_output_per_million, 50.0);
-        assert_eq!(p.currency, "USD");
-    }
-
-    #[test]
-    fn opus4_pricing() {
-        let p = anthropic_pricing("claude-opus-4-8");
-        let r = headline(&p);
-        assert_eq!(r.text_input_per_million, 5.0);
-        assert_eq!(r.text_output_per_million, 25.0);
-    }
-
-    #[test]
-    fn sonnet4_pricing() {
-        let p = anthropic_pricing("claude-sonnet-4-6");
-        let r = headline(&p);
-        assert_eq!(r.text_input_per_million, 3.0);
-        assert_eq!(r.text_output_per_million, 15.0);
-    }
-
-    #[test]
-    fn haiku4_pricing() {
-        let p = anthropic_pricing("claude-haiku-4-5-20251001");
-        let r = headline(&p);
-        assert_eq!(r.text_input_per_million, 1.0);
-        assert_eq!(r.text_output_per_million, 5.0);
-    }
-
-    #[test]
-    fn gpt54_mini_pricing() {
-        let p = openai_pricing("gpt-5.4-mini");
-        assert_eq!(headline(&p).text_input_per_million, 0.75);
-        assert_eq!(p.currency, "USD");
-    }
-
-    #[test]
-    fn deepseek_flash_pricing() {
-        for model in [
-            "deepseek-flash",
-            "deepseek-v4-flash",
-            "deepseek-v4-flash-vision-exp",
-        ] {
-            let p = deepseek_pricing(model);
-            assert_eq!(headline(&p).text_input_per_million, 2.0, "{model}");
-            assert_eq!(headline(&p).text_output_per_million, 8.0, "{model}");
-            assert_eq!(p.currency, "CNY");
+    pub(crate) fn with_catalog(&self, row: Option<&LlmModelEntry>) -> Self {
+        Self {
+            context_window_size: self
+                .context_window_size
+                .or_else(|| row.map(|m| m.context_window)),
+            max_output_tokens: self
+                .max_output_tokens
+                .or_else(|| row.and_then(|m| m.max_output_tokens)),
+            pricing: self
+                .pricing
+                .clone()
+                .or_else(|| row.and_then(|m| m.pricing.clone())),
         }
     }
 
-    #[test]
-    fn deepseek_v4_pro_pricing() {
-        let p = deepseek_pricing("deepseek-v4-pro");
-        assert_eq!(headline(&p).text_input_per_million, 9.0);
-        assert_eq!(headline(&p).text_output_per_million, 27.0);
+    pub(crate) fn check_output(&self, requested: Option<u32>) -> Result<(), ModelError> {
+        if let Some(n) = requested {
+            if n == 0 || self.max_output_tokens.is_some_and(|limit| n > limit) {
+                return Err(ModelError::internal(
+                    "max_tokens must be positive and within max_output_tokens",
+                    "invalid_max_tokens",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn cost_usd(&self, usage: &TokenUsage) -> Option<f64> {
+        if usage.input_tokens == 0 && usage.output_tokens == 0 {
+            return None;
+        }
+        self.pricing
+            .as_ref()
+            .filter(|p| p.currency == "USD")
+            .map(|p| p.calculate(usage))
     }
 }

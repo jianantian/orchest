@@ -3,8 +3,7 @@
 //! Volcengine (Ark) is OpenAI-compatible Chat over the shared
 //! [`ChatAdapter`](crate::chat) with a bare `thinking: {type}` dialect (no
 //! `reasoning_effort`), `reasoning_content` replay, catalog-driven capability
-//! probing, and no reasoning-output exclusion. Its reasoning gate is silent (an
-//! unlisted model just disables thinking, with no error even under Strict).
+//! probing, and no reasoning-output exclusion. Unknown models may request thinking.
 
 use serde_json::{json, Value};
 
@@ -91,7 +90,7 @@ impl ProviderProfile for VolcengineProfile {
         match option {
             // Reasoning is silently gated on catalog support (no error, no adjustment).
             RequestOption::Reasoning => {
-                if Self::supports_thinking(cx) {
+                if cx.catalog.is_none() || Self::supports_thinking(cx) {
                     OptionSupport::Supported
                 } else {
                     OptionSupport::Unsupported {
@@ -142,7 +141,7 @@ impl ProviderProfile for VolcengineProfile {
         Vec::new()
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
         let thinks = Self::supports_thinking(cx);
         ModelCapabilities {
             streaming: true,
@@ -164,13 +163,10 @@ impl ProviderProfile for VolcengineProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: cx.catalog.map(|m| m.context_window).or(Some(128_000)),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            pricing: cx
-                .catalog
-                .and_then(|m| m.pricing.clone())
-                .or_else(|| Some(crate::pricing::volcengine_pricing(cx.model))),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

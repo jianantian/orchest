@@ -58,8 +58,8 @@ pub use orchest_provider_core::registry::{Entry, Factory, ProviderConfig};
 /// `orchest-provider`, never on an impl crate directly.
 #[cfg(feature = "http")]
 pub use orchest_provider_http::{
-    create_adapter, create_adapter_from_config, normalize_provider_model, NormalizedProviderModel,
-    ProviderRuntimeConfig,
+    create_adapter, create_adapter_from_config, create_adapter_with_facts,
+    normalize_provider_model, ChatModelFacts, NormalizedProviderModel, ProviderRuntimeConfig,
 };
 
 /// The vendor-namespaced facade (`orchest_provider::providers::volcengine::…`).

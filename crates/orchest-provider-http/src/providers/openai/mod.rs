@@ -1,9 +1,6 @@
 //! OpenAI Chat profile + construction (ADR-0002 Phase 3).
 //!
-//! OpenAI is canonical Chat Completions over the shared `ChatAdapter` (crate::chat). Its only deviations, carried here as [`OpenAiProfile`]:
-//! - reasoning / thinking-budget option support (Strict errors), and
-//! - capability facts — `openai_pricing` plus name-prefix fallbacks for
-//!   reasoning support / context window when a model is absent from the catalog.
+//! Unknown models may request reasoning without advertising support.
 
 mod request;
 
@@ -29,19 +26,15 @@ pub struct OpenAiProfile;
 pub static OPENAI_PROFILE: OpenAiProfile = OpenAiProfile;
 
 impl OpenAiProfile {
-    /// Reasoning support: canonical from the catalog row; the name-prefix table is
-    /// a documented fallback only for models absent from the catalog.
-    fn supports_reasoning(cx: &ResolvedModel<'_>) -> bool {
-        cx.catalog
-            .map(|c| c.thinking.is_some())
-            .unwrap_or_else(|| request::supports_reasoning_model(cx.model))
-    }
-
-    /// Context window: catalog first, name-prefix fallback otherwise.
-    fn context_window(cx: &ResolvedModel<'_>) -> u64 {
-        cx.catalog
-            .map(|c| c.context_window)
-            .unwrap_or_else(|| request::openai_context_window(cx.model))
+    fn reasoning(cx: &ResolvedModel<'_>) -> Option<bool> {
+        if let Some(row) = cx.catalog {
+            return Some(row.thinking.is_some());
+        }
+        match (cx.direct, cx.model) {
+            (true, "o3-mini") => Some(true),
+            (true, "gpt-4o" | "gpt-4o-mini") => Some(false),
+            _ => None,
+        }
     }
 }
 
@@ -53,7 +46,7 @@ impl ProviderProfile for OpenAiProfile {
     fn option_support(&self, cx: &ResolvedModel<'_>, option: RequestOption) -> OptionSupport {
         match option {
             RequestOption::Reasoning => {
-                if Self::supports_reasoning(cx) {
+                if Self::reasoning(cx) != Some(false) {
                     OptionSupport::Supported
                 } else {
                     OptionSupport::Unsupported {
@@ -86,8 +79,8 @@ impl ProviderProfile for OpenAiProfile {
         }
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        let supports_reasoning = Self::supports_reasoning(cx);
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        let supports_reasoning = Self::reasoning(cx).unwrap_or(false);
         ModelCapabilities {
             streaming: true,
             tool_use: true,
@@ -112,10 +105,10 @@ impl ProviderProfile for OpenAiProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: Some(Self::context_window(cx)),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            pricing: Some(crate::pricing::openai_pricing(cx.model)),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

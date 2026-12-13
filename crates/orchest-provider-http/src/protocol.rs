@@ -139,6 +139,9 @@ pub struct ResolvedModel<'a> {
     /// `None` for dynamic-gateway models that cannot be enumerated statically.
     /// Catalog rows are `'static`, so an adapter can retain this.
     pub catalog: Option<&'static LlmModelEntry>,
+    /// Only direct public endpoints can use provider-specific legacy aliases.
+    pub direct: bool,
+    pub facts: &'a crate::ChatModelFacts,
 }
 
 /// Narrow, named extension surface for provider-specific behavior *within* a
@@ -318,12 +321,10 @@ pub trait ProviderProfile: Send + Sync {
         ImageInputSupport::Unsupported { strict_error: None }
     }
 
-    /// Report the model's capabilities. Default: the catalog-driven canonical Chat
-    /// capabilities. Providers whose reasoning-capability detail (effort list,
-    /// budget/exclusion flags, replay-metadata, source, pricing, name-prefix
-    /// fallback) is not fully captured by the catalog override this.
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        canonical_chat_capabilities(cx, max_output_tokens)
+    /// Profiles supply provider-specific reasoning and cache capabilities.
+    /// Limits and prices come from the deployment snapshot.
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        canonical_chat_capabilities(cx)
     }
 
     // -- Messages-protocol hooks (used by the shared MessagesAdapter) -------
@@ -361,15 +362,8 @@ pub trait ProviderProfile: Send + Sync {
     }
 }
 
-/// Canonical Chat capabilities read from the catalog (the
-/// [`ProviderProfile::capabilities`] default). Reasoning support / context window
-/// come from `cx.catalog`; when absent (dynamic/unlisted models) reasoning is
-/// assumed unsupported and the context window unknown — providers with a
-/// name-prefix fallback override.
-pub fn canonical_chat_capabilities(
-    cx: &ResolvedModel<'_>,
-    max_output_tokens: u32,
-) -> ModelCapabilities {
+/// Canonical Chat capability report for the selected deployment.
+pub fn canonical_chat_capabilities(cx: &ResolvedModel<'_>) -> ModelCapabilities {
     let supports_reasoning = cx.catalog.map(|c| c.thinking.is_some()).unwrap_or(false);
     ModelCapabilities {
         streaming: true,
@@ -395,10 +389,10 @@ pub fn canonical_chat_capabilities(
             explicit_breakpoints: false,
             long_ttl: false,
         },
-        max_output_tokens: Some(max_output_tokens),
-        context_window_size: cx.catalog.map(|c| c.context_window),
+        max_output_tokens: cx.facts.max_output_tokens,
+        context_window_size: cx.facts.context_window_size,
         source: CapabilitySource::Static,
-        pricing: cx.catalog.and_then(|c| c.pricing.clone()),
+        pricing: cx.facts.pricing.clone(),
     }
 }
 
@@ -968,6 +962,8 @@ mod tests {
             protocol: Protocol::Chat,
             model,
             catalog: crate::catalog::find_model(model_id),
+            direct: true,
+            facts: &crate::ChatModelFacts::UNKNOWN,
         }
     }
 
@@ -999,6 +995,8 @@ mod tests {
             protocol: Protocol::Chat,
             model: "made-up-model",
             catalog: None,
+            direct: true,
+            facts: &crate::ChatModelFacts::UNKNOWN,
         };
         let opts = RequestOptions {
             thinking: ThinkingLevel::High,

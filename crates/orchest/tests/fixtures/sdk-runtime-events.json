@@ -168,11 +168,18 @@
     },
     {
       "child_run_id": null,
+      "option_adjustments": [
+        {
+          "applied": 14336,
+          "option": "max_tokens",
+          "reason": "max_tokens_below_thinking_budget",
+          "requested": 4096
+        }
+      ],
       "run_depth": 0,
       "tokens": {
         "cache_read_tokens": 0,
         "cache_write_tokens": 0,
-        "cost_usd": 1.8e-05,
         "details": {},
         "input_tokens": 1,
         "output_tokens": 1,
