@@ -43,7 +43,9 @@ async fn page(
         );
         assert!(headers.lines().any(|line| line.eq_ignore_ascii_case(auth)));
         if auth.starts_with("x-api-key") {
-            assert!(headers.contains("anthropic-version: 2023-06-01"));
+            assert!(headers
+                .lines()
+                .any(|line| line.eq_ignore_ascii_case("anthropic-version: 2023-06-01")));
         }
         let response = format!(
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nLocation: /other\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -177,6 +179,35 @@ async fn anthropic_cursors_cross_empty_pages_without_merging_catalog_facts() {
     assert_ne!(original, "Deployment");
     assert_eq!(find_model(catalog_id).unwrap().display_name, original);
     finished(&server, &mut models).await;
+}
+
+#[tokio::test]
+async fn positional_arrays_are_not_model_lists_or_records() {
+    for (provider, auth, invalid) in [
+        ("openai", BEARER, "[[]]"),
+        (
+            "anthropic",
+            KEY,
+            r#"[[{"id":"untrusted"}],true,"cursor-1"]"#,
+        ),
+    ] {
+        let server = listener().await;
+        let mut models = client(&server, provider, "fixture");
+        for body in [
+            invalid,
+            r#"{"data":[["id",null,null,null,null,null]],"has_more":false}"#,
+        ] {
+            let error = page(&server, &mut models, PATH, auth, ("200 OK", body))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidResponse);
+        }
+        let valid = r#"{"data":[{"id":"ok"}],"has_more":false}"#;
+        let retry = page(&server, &mut models, PATH, auth, ("200 OK", valid))
+            .await
+            .unwrap();
+        assert_eq!(retry.models[0].id, "ok");
+    }
 }
 
 #[tokio::test]

@@ -33,18 +33,6 @@ pub struct ModelPage {
     pub models: Vec<DiscoveredModel>,
 }
 
-#[derive(Deserialize)]
-struct OpenAiPage {
-    data: Vec<DiscoveredModel>,
-}
-
-#[derive(Deserialize)]
-struct AnthropicPage {
-    data: Vec<DiscoveredModel>,
-    has_more: bool,
-    last_id: Option<String>,
-}
-
 enum Position {
     Unstarted,
     First,
@@ -207,25 +195,38 @@ impl ModelDiscovery {
                 .with_status(status.as_u16())
         };
         let malformed = |_| invalid("invalid model list");
-        let (models, next) = if self.provider == "anthropic" {
-            let page: AnthropicPage = serde_json::from_slice(&body).map_err(malformed)?;
-            let next = if page.has_more {
-                let cursor = page
-                    .last_id
-                    .filter(|id| !id.trim().is_empty())
-                    .ok_or_else(|| invalid("missing model list cursor"))?;
-                Position::After(cursor)
-            } else {
-                Position::Done
-            };
-            (page.data, next)
-        } else {
-            let page: OpenAiPage = serde_json::from_slice(&body).map_err(malformed)?;
-            (page.data, Position::Done)
+        let mut page: serde_json::Map<String, Value> =
+            serde_json::from_slice(&body).map_err(malformed)?;
+        let Some(Value::Array(rows)) = page.remove("data") else {
+            return Err(invalid("missing model list data"));
         };
-        if models.iter().any(|model| model.id.trim().is_empty()) {
-            return Err(invalid("blank model ID"));
+        let mut models = Vec::with_capacity(rows.len());
+        for row in rows {
+            if !row.is_object() {
+                return Err(invalid("expected a model object"));
+            }
+            let model: DiscoveredModel = serde_json::from_value(row).map_err(malformed)?;
+            if model.id.trim().is_empty() {
+                return Err(invalid("blank model ID"));
+            }
+            models.push(model);
         }
+        let next = if self.provider == "anthropic" {
+            match page.get("has_more").and_then(Value::as_bool) {
+                Some(true) => {
+                    let cursor = page
+                        .get("last_id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.trim().is_empty())
+                        .ok_or_else(|| invalid("missing model list cursor"))?;
+                    Position::After(cursor.to_owned())
+                }
+                Some(false) => Position::Done,
+                None => return Err(invalid("missing model list has_more")),
+            }
+        } else {
+            Position::Done
+        };
         if let Position::After(cursor) = &next {
             if !self.seen.insert(cursor.clone()) {
                 return Err(invalid("repeated model list cursor"));
