@@ -28,6 +28,7 @@
 //! `orchest_protocol`. It pulls no impl crate and no network deps, and is
 //! never enabled by default or by any other feature.
 
+pub mod asr;
 pub mod catalog;
 pub mod decision;
 mod facade;

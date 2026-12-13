@@ -25,6 +25,12 @@ pub mod tts;
 use orchest_protocol::{Asr, ErrorCode, ProtocolError, RealtimeSession, Tts};
 use orchest_provider_core::registry::Entry;
 
+pub fn aliyun_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::aliyun::from_provider_config(cfg)?))
+}
+
 /// Streaming + WS-backed one-shot ASR dialects. Entries are expanded 1:1 from
 /// the stream ASR catalog; each factory pins `provider`/`model` onto the
 /// runtime config while dialect free functions still accept uncataloged models.
@@ -40,7 +46,7 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
                 pinned.provider = provider.to_string();
                 pinned.model = model.to_string();
                 let handle: Box<dyn Asr> = match provider {
-                    "aliyun" => Box::new(asr::aliyun::from_provider_config(&pinned)?),
+                    "aliyun" => return aliyun_streaming_asr(&pinned),
                     "volcengine" => Box::new(asr::volcengine::from_provider_config(&pinned)?),
                     "deepgram" => Box::new(asr::deepgram::from_provider_config(&pinned)?),
                     "soniox" => Box::new(asr::soniox::from_provider_config(&pinned)?),
