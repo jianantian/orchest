@@ -2,7 +2,7 @@
 
 应用在已有路由上切换模型时只改配置。保持现有公开入口、默认模型和离线查询行为。路由选择、接入成本和错误示例见[PRD](./prd.md) · [详细设计](./design.md)。
 
-实施中，尚未确定发布版本。当前覆盖和局限见[验收记录](issues/007-artifact-verification/verification.md)。001 至 007 按编号合入，独立工作可并行。008 单独交付。实施前按[仓库工作流](../../../WORKFLOW.md)建立 GitHub issues。001 至 006 和 008 涉及公开行为，合入前须评审调用示例及兼容性。
+尚未确定发布版本。当前覆盖和局限见[验收记录](issues/007-artifact-verification/verification.md)。001 至 007 已合入。008 单独交付，见 [Rust 调用示例](../../../crates/orchest-provider/README.md#list-models-for-one-account)。实施前按[仓库工作流](../../../WORKFLOW.md)建立 GitHub issues。001 至 006 和 008 涉及公开行为，合入前须评审调用示例及兼容性。
 
 ```text
 main → 001 → 003 → 004 ┐
@@ -89,7 +89,7 @@ main → 002 ────────────┘
 
 [规格](./issues/008-optional-discovery/spec.md) · [步骤](./issues/008-optional-discovery/plan.md)
 
-- [ ] 依赖 001 和 002，独立发布。修改 `orchest-provider` 和对应 tier。显式异步调用返回拥有型记录，标明范围和来源。保持静态 Registry 与正常调用独立。
-- [ ] 测试分页、空页、缺字段、鉴权失败、账号隔离、字段冲突和未知值。列表成功不能直接证明路由调用资格。
-- [ ] 用本地 OpenAI 和 Anthropic 列表服务验证基础与结构化数据。停服后重跑目录外调用，断言零列表请求。
-- [ ] 按页记录发现延迟与请求数。相同页数不多发请求，正常调用仍满足通用门槛。
+- [x] 依赖 001 和 002，独立发布。修改 `orchest-provider` 和对应 tier。显式异步调用返回拥有型记录，标明范围和来源。保持静态 Registry 与正常调用独立。
+- [x] 测试分页、空页、缺字段、鉴权失败、账号隔离、字段冲突和未知值。列表成功不能直接证明路由调用资格。
+- [x] 用本地 OpenAI 和 Anthropic 列表服务验证基础与结构化数据。停服后重跑目录外调用，断言零列表请求。
+- [x] 按页记录发现延迟与请求数。相同页数不多发请求，正常调用仍满足通用门槛。

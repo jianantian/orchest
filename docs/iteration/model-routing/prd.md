@@ -1,6 +1,6 @@
 # 显式模型调用与路由解耦
 
-状态：001 至 007 已进入实现与验收，008 单独交付。本文定义交付目标，[详细设计](design.md)定义目标契约，[实施计划](plan.md)定义拆分和依赖。本文不代表现有 SDK 已实现这些行为。
+001 至 007 已随 [PR #388](https://github.com/jianantian/orchest/pull/388) 合入。008 通过 [#389](https://github.com/jianantian/orchest/issues/389) 单独交付。本文定义交付目标，[详细设计](design.md)定义目标契约，[实施计划](plan.md)定义拆分和依赖。本文不代表现有 SDK 已实现这些行为。
 
 ## 用户目标
 

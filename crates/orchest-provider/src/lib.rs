@@ -44,7 +44,11 @@ pub use registry::{Query, Registry};
 
 // Credential-free multi-capability catalog discovery (Batch 0).
 pub use catalog::{find_model, find_model_for, list_models, ModelFilter};
+
 pub use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
+/// Explicit, account-scoped online model discovery.
+#[cfg(feature = "http")]
+pub use orchest_provider_http::discovery;
 
 // Re-export the registry building blocks so impl crates and consumers share one
 // set of entry/config types.

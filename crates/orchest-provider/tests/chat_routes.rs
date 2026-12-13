@@ -143,3 +143,72 @@ async fn unlisted_models_reach_builtin_chat_routes() {
         );
     }
 }
+
+#[tokio::test]
+async fn discovery_cannot_gate_or_trigger_an_explicit_chat() {
+    use orchest_protocol::ErrorCode;
+    use orchest_provider::discovery::ModelDiscovery;
+    for (provider, path, sse) in [
+        ("openai", "/v1/chat/completions", CHAT),
+        ("anthropic", "/v1/messages", MESSAGES),
+    ] {
+        for timeout in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let mut discovery = ModelDiscovery::new(provider, "fixture")
+                .unwrap()
+                .with_endpoint(&format!("{base}/v1/models"))
+                .unwrap()
+                .with_timeout(Duration::from_millis(if timeout { 200 } else { 3000 }));
+            let list = async {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = BufReader::new(socket);
+                let mut headers = String::new();
+                while !headers.ends_with("\r\n\r\n") {
+                    assert_ne!(socket.read_line(&mut headers).await.unwrap(), 0);
+                }
+                assert!(headers.starts_with("GET /v1/models HTTP/1.1"));
+                if !timeout {
+                    let body = r#"{"data":[{"id":"another"}],"has_more":false}"#;
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len(),
+                    );
+                    socket.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                }
+                socket
+            };
+            let (socket, result) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(list, discovery.next_page())
+            })
+            .await
+            .unwrap();
+            drop(socket);
+            if timeout {
+                assert_eq!(result.unwrap_err().code, ErrorCode::Timeout);
+            } else {
+                assert_eq!(result.unwrap().unwrap().models[0].id, "another");
+            }
+            let model = "Private/Unlisted:v1";
+            let adapter = create_adapter_from_config(ProviderRuntimeConfig {
+                model: format!("{provider}/{model}"),
+                api_key: Some("fixture".into()),
+                api_key_env: None,
+                api_url: Some(base),
+                max_tokens: Some(128),
+            })
+            .unwrap();
+            let options = RequestOptions::default();
+            let (body, result) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(
+                    serve_once(listener, path, sse, provider),
+                    adapter.complete(&[], &[], &options, None)
+                )
+            })
+            .await
+            .unwrap();
+            assert_eq!(body["model"], model);
+            assert_eq!(result.unwrap().usage.input_tokens, 7);
+        }
+    }
+}
