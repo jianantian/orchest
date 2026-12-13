@@ -23,7 +23,6 @@ use serde_json::json;
 use tokio::time::Instant;
 
 /// Encode an opaque ID once, preserving any existing signed query parameters.
-#[allow(clippy::result_large_err)] // justified: adapter errors carry shared protocol diagnostics
 fn model_url(base: &str, field: &str, model: &str) -> Result<String, ProtocolError> {
     if let Some((_, query)) = base.split_once('?') {
         let mut present = false;

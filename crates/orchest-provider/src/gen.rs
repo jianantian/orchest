@@ -34,7 +34,6 @@ fn services(output: Modality) -> &'static [GenService] {
 
 /// Build an image, video or music (`Modality::Audio`) adapter without discovery.
 /// The optional service name must match exactly (`image`, `video` or `music`).
-#[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
 pub fn build(
     cfg: &ProviderConfig,
     output: Modality,
@@ -43,7 +42,6 @@ pub fn build(
     resolve(services(output), cfg, output, service)
 }
 
-#[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
 fn resolve(
     services: &[GenService],
     cfg: &ProviderConfig,
@@ -106,7 +104,6 @@ mod tests {
     use orchest_protocol::{Capability, CapabilityDescriptor};
 
     #[test]
-    #[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
     fn same_output_requires_a_service_even_with_a_registry_default() {
         let services = ["studio", "basic"].map(|name| GenService {
             name,

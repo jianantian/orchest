@@ -24,7 +24,6 @@ pub fn gen_entries() -> Vec<Entry<Box<dyn GenTask>>> {
 }
 
 /// Named generation services for explicit construction through the provider facade.
-#[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
 pub fn gen_services() -> Vec<orchest_provider_core::gen::GenService> {
     use orchest_provider_core::gen::GenService;
     vec![
