@@ -34,6 +34,7 @@ pub mod decision;
 mod facade;
 #[cfg(feature = "testing")]
 pub mod fakes;
+pub mod gen;
 pub mod realtime;
 pub mod registry;
 pub mod tts;

@@ -595,6 +595,36 @@ fn gen_volcengine_provider_select_defaults_to_seedream_image() {
     assert!(picked.descriptor.default_for_provider);
 }
 
+#[test]
+fn explicit_generation_rejects_invalid_or_unavailable_outputs() {
+    use orchest_protocol::ErrorCode;
+    use orchest_provider::gen;
+
+    let cfg = ProviderConfig::new("minimax", "Private/Model:v2").with_api_key("test");
+    assert_eq!(
+        gen::build(&cfg, Modality::Video, None).err().unwrap().code,
+        ErrorCode::NoMatchingProvider
+    );
+    let blank = ProviderConfig::new("volcengine", "  ");
+    assert_eq!(
+        gen::build(&blank, Modality::Video, None)
+            .err()
+            .unwrap()
+            .code,
+        ErrorCode::InvalidRequest
+    );
+    #[cfg(not(feature = "http"))]
+    assert!(gen::build(&cfg, Modality::Audio, None).is_err());
+    #[cfg(feature = "visual")]
+    {
+        let cfg = ProviderConfig::new("volcengine", "Private/Model:v2").with_api_key("test");
+        assert!(gen::build(&cfg, Modality::Video, Some("image")).is_err());
+        let video = gen::build(&cfg, Modality::Video, Some("video")).unwrap();
+        assert_eq!(video.descriptor().output_modalities, [Modality::Video]);
+        assert_eq!(video.model_name(), "Private/Model:v2");
+    }
+}
+
 #[cfg(all(feature = "http", feature = "stream", feature = "visual"))]
 #[test]
 fn defaults_unique_per_capability_provider() {

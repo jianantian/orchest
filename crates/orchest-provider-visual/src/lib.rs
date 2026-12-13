@@ -20,21 +20,43 @@ use orchest_provider_core::registry::Entry;
 /// `GenTask` calls), so it fits the sync factory.
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn gen_entries() -> Vec<Entry<Box<dyn GenTask>>> {
+    gen_services().into_iter().map(|s| s.entry).collect()
+}
+
+/// Named generation services for explicit construction through the provider facade.
+#[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
+pub fn gen_services() -> Vec<orchest_provider_core::gen::GenService> {
+    use orchest_provider_core::gen::GenService;
     vec![
-        Entry::new(gen::renderful::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::renderful::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::aliyun::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::aliyun::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::crazyrouter::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::crazyrouter::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::volcengine::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::volcengine::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::volcengine_video::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::volcengine_video::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
+        GenService {
+            name: "image",
+            entry: Entry::new(gen::renderful::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::renderful::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "image",
+            entry: Entry::new(gen::aliyun::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::aliyun::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "image",
+            entry: Entry::new(gen::crazyrouter::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::crazyrouter::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "image",
+            entry: Entry::new(gen::volcengine::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::volcengine::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "video",
+            entry: Entry::new(gen::volcengine_video::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::volcengine_video::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
     ]
 }

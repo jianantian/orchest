@@ -100,6 +100,7 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
         .into_iter()
         .flatten()
         .filter_map(|item| item.get("url").and_then(Value::as_str))
+        .filter(|url| !url.trim().is_empty())
         .map(|url| GenAsset::Url {
             url: url.to_string(),
             media_type: Some("image/png".to_string()),
@@ -189,8 +190,15 @@ impl GenTask for CrazyrouterGen {
             return Err(status_err(status.as_u16(), text));
         }
         let value: Value = serde_json::from_str(&text).map_err(parse_err)?;
+        let assets = parse_assets(&value);
+        if assets.is_empty() {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidResponse,
+                "crazyrouter response missing image URL",
+            ));
+        }
         let result = GenResult {
-            assets: parse_assets(&value),
+            assets,
             diagnostic_metadata: json!({ "provider": "crazyrouter" }),
             timed_text: None,
             duration_secs: None,

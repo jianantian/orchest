@@ -145,19 +145,38 @@ pub fn tts_entries() -> Vec<Entry<Box<dyn Tts>>> {
 /// uses real submit -> poll -> fetch. Construction is sync (fits the wall).
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn gen_entries() -> Vec<Entry<Box<dyn GenTask>>> {
+    gen_services().into_iter().map(|s| s.entry).collect()
+}
+
+/// Named generation services for explicit construction through the provider facade.
+#[allow(clippy::result_large_err)] // justified: provider factories return the shared ProtocolError with diagnostics
+pub fn gen_services() -> Vec<orchest_provider_core::gen::GenService> {
+    use orchest_provider_core::gen::GenService;
     vec![
-        Entry::new(gen::minimax_music::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::minimax_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::mureka::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::mureka::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::aliyun_music::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::aliyun_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::suno::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::suno::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::minimax_music::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::minimax_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::mureka::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::mureka::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::aliyun_music::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::aliyun_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::suno::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::suno::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
     ]
 }
 

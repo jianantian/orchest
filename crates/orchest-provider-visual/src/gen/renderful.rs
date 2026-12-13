@@ -121,6 +121,7 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
+        .filter(|url| !url.trim().is_empty())
         .map(|url| GenAsset::Url {
             url: url.to_string(),
             media_type: Some("image/png".to_string()),
@@ -129,12 +130,11 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
         .collect()
 }
 
-fn parse_job_id(response: &Value) -> String {
+fn parse_job_id(response: &Value) -> Option<&str> {
     response
         .get("id")
         .and_then(Value::as_str)
-        .unwrap_or("renderful-job")
-        .to_string()
+        .filter(|id| !id.trim().is_empty() && !matches!(*id, "." | ".."))
 }
 
 /// The Renderful image gen provider as the spine [`GenTask`].
@@ -148,8 +148,15 @@ impl RenderfulGen {
     }
 
     async fn get_job(&self, id: &str) -> Result<Value, ProtocolError> {
+        let invalid_url =
+            || ProtocolError::new(ErrorCode::InvalidRequest, "invalid renderful api_url");
+        let mut url = reqwest::Url::parse(&self.config.api_url).map_err(|_| invalid_url())?;
+        url.path_segments_mut()
+            .map_err(|_| invalid_url())?
+            .pop_if_empty()
+            .extend(["generations", id]);
         let response = shared_client()
-            .get(format!("{}/generations/{id}", self.config.api_url))
+            .get(url)
             .bearer_auth(&self.config.api_key)
             .send()
             .await
@@ -225,7 +232,14 @@ impl GenTask for RenderfulGen {
         }
         let value: Value = serde_json::from_str(&text).map_err(|e| parse_err("submit", e))?;
         Ok(GenHandle {
-            id: parse_job_id(&value),
+            id: parse_job_id(&value)
+                .ok_or_else(|| {
+                    ProtocolError::new(
+                        ErrorCode::InvalidResponse,
+                        "renderful image response missing valid job ID",
+                    )
+                })?
+                .to_owned(),
             provider: Some("renderful".to_string()),
         })
     }
@@ -237,8 +251,15 @@ impl GenTask for RenderfulGen {
 
     async fn fetch(&self, handle: &GenHandle) -> Result<GenResult, ProtocolError> {
         let response = self.get_job(&handle.id).await?;
+        let assets = parse_assets(&response);
+        if assets.is_empty() {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidResponse,
+                "renderful response missing image URL",
+            ));
+        }
         Ok(GenResult {
-            assets: parse_assets(&response),
+            assets,
             diagnostic_metadata: json!({ "provider": "renderful", "status": map_status(&response) }),
             timed_text: None,
             duration_secs: None,
@@ -315,8 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn job_id_falls_back_when_absent() {
-        assert_eq!(parse_job_id(&json!({"id": "abc"})), "abc");
-        assert_eq!(parse_job_id(&json!({})), "renderful-job");
+    fn job_id_is_required() {
+        assert_eq!(parse_job_id(&json!({"id": "abc"})), Some("abc"));
+        assert_eq!(parse_job_id(&json!({})), None);
     }
 }

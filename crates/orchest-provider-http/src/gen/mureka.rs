@@ -347,16 +347,16 @@ impl GenTask for MurekaMusicGen {
                 }
             }
         };
-        let endpoint = if instrumental {
-            "/v1/instrumental/query/"
-        } else {
-            "/v1/song/query/"
-        };
+        let kind = if instrumental { "instrumental" } else { "song" };
+        let invalid_url =
+            || ProtocolError::new(ErrorCode::InvalidRequest, "invalid Mureka api_url");
+        let mut url = reqwest::Url::parse(&self.config.api_base_url).map_err(|_| invalid_url())?;
+        url.path_segments_mut()
+            .map_err(|_| invalid_url())?
+            .pop_if_empty()
+            .extend(["v1", kind, "query", &handle.id]);
         let response = crate::http::shared_client()
-            .get(format!(
-                "{}{endpoint}{}",
-                self.config.api_base_url, handle.id
-            ))
+            .get(url)
             .bearer_auth(&self.config.api_key)
             .send()
             .await

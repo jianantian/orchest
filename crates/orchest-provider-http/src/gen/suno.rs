@@ -544,9 +544,10 @@ impl GenTask for SunoMusicGen {
     async fn poll(&self, handle: &GenHandle) -> Result<GenStatus, ProtocolError> {
         let response = crate::http::shared_client()
             .get(format!(
-                "{}/api/v1/generate/record-info?taskId={}",
-                self.config.api_base_url, handle.id
+                "{}/api/v1/generate/record-info",
+                self.config.api_base_url
             ))
+            .query(&[("taskId", &handle.id)])
             .bearer_auth(&self.config.api_key)
             .send()
             .await
