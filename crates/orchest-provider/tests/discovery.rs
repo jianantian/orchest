@@ -28,8 +28,7 @@ async fn page(
     client: &mut ModelDiscovery,
     path: &str,
     auth: &str,
-    status: &str,
-    body: &str,
+    (status, body): (&str, &str),
 ) -> Result<ModelPage, ProtocolError> {
     let reply = async {
         let (socket, _) = server.accept().await.unwrap();
@@ -92,8 +91,10 @@ async fn openai_results_are_owned_and_account_scoped() {
         &mut first,
         PATH,
         BEARER,
-        "200 OK",
-        r#"{"data":[{"id":"z/Private:1","owned_by":"org"},{"id":"a"}]}"#,
+        (
+            "200 OK",
+            r#"{"data":[{"id":"z/Private:1","owned_by":"org"},{"id":"a"}]}"#,
+        ),
     )
     .await
     .unwrap();
@@ -102,8 +103,7 @@ async fn openai_results_are_owned_and_account_scoped() {
         &mut second,
         PATH,
         "authorization: Bearer other",
-        "200 OK",
-        r#"{"data":[]}"#,
+        ("200 OK", r#"{"data":[]}"#),
     )
     .await
     .unwrap();
@@ -136,8 +136,10 @@ async fn anthropic_cursors_cross_empty_pages_without_merging_catalog_facts() {
         &mut models,
         PATH,
         KEY,
-        "200 OK",
-        r#"{"data":[],"has_more":true,"last_id":"a/b+?&"}"#,
+        (
+            "200 OK",
+            r#"{"data":[],"has_more":true,"last_id":"a/b+?&"}"#,
+        ),
     )
     .await
     .unwrap();
@@ -157,8 +159,7 @@ async fn anthropic_cursors_cross_empty_pages_without_merging_catalog_facts() {
         &mut models,
         "/v1/models?after_id=a%2Fb%2B%3F%26",
         KEY,
-        "200 OK",
-        body,
+        ("200 OK", body),
     )
     .await
     .unwrap();
@@ -189,7 +190,7 @@ async fn rejects_invalid_pages_without_advancing_or_following_redirects() {
         r#"{"data":[],"has_more":true}"#,
         r#"{"data":[]}"#,
     ] {
-        let error = page(&server, &mut models, PATH, KEY, "200 OK", body)
+        let error = page(&server, &mut models, PATH, KEY, ("200 OK", body))
             .await
             .unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidResponse);
@@ -200,7 +201,7 @@ async fn rejects_invalid_pages_without_advancing_or_following_redirects() {
         ("302 Found", 302, ErrorCode::ProviderHttpError),
         ("500 Server Error", 500, ErrorCode::ProviderHttpError),
     ] {
-        let err = page(&server, &mut models, PATH, KEY, status, "sensitive")
+        let err = page(&server, &mut models, PATH, KEY, (status, "sensitive"))
             .await
             .unwrap_err();
         assert_eq!(err.status, Some(code));
@@ -211,7 +212,7 @@ async fn rejects_invalid_pages_without_advancing_or_following_redirects() {
     }
     let a = r#"{"data":[],"has_more":true,"last_id":"a"}"#;
     let b = r#"{"data":[],"has_more":true,"last_id":"b"}"#;
-    page(&server, &mut models, PATH, KEY, "200 OK", a)
+    page(&server, &mut models, PATH, KEY, ("200 OK", a))
         .await
         .unwrap();
     page(
@@ -219,8 +220,7 @@ async fn rejects_invalid_pages_without_advancing_or_following_redirects() {
         &mut models,
         "/v1/models?after_id=a",
         KEY,
-        "200 OK",
-        b,
+        ("200 OK", b),
     )
     .await
     .unwrap();
@@ -229,8 +229,7 @@ async fn rejects_invalid_pages_without_advancing_or_following_redirects() {
         &mut models,
         "/v1/models?after_id=b",
         KEY,
-        "200 OK",
-        a,
+        ("200 OK", a),
     )
     .await
     .unwrap_err();
