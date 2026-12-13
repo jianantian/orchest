@@ -1,6 +1,7 @@
 """Local WSS fixture shared by the installed Python and Node SDK tests."""
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -136,7 +137,8 @@ def handle(client, tls):
         print("closed", flush=True)
 
 
-def main():
+@contextmanager
+def fixture_tls():
     with tempfile.TemporaryDirectory() as directory:
         directory = Path(directory)
         root_key, root = directory / "root-key.pem", directory / "root.pem"
@@ -163,9 +165,14 @@ def main():
             subprocess.run(["openssl", *command], check=True, capture_output=True)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cert, key)
+        yield tls, root.read_text()
+
+
+def main():
+    with fixture_tls() as (tls, ca):
         with socket.create_server(("127.0.0.1", 0)) as listener:
             port = listener.getsockname()[1]
-            print(json.dumps({"endpoint": f"wss://127.0.0.1:{port}", "ca": root.read_text()}), flush=True)
+            print(json.dumps({"endpoint": f"wss://127.0.0.1:{port}", "ca": ca}), flush=True)
             while True:
                 client, _ = listener.accept()
                 client.settimeout(10)

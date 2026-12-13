@@ -420,6 +420,10 @@ pub struct VolcengineTts {
 }
 
 impl VolcengineTts {
+    fn capabilities_for_model(&self) -> TtsCatalogExt {
+        super::model_capabilities(CATALOG_EXT, self.config.model == DEFAULT_MODEL)
+    }
+
     pub fn new(config: VolcengineTtsConfig) -> Self {
         Self {
             config,
@@ -472,7 +476,8 @@ impl VolcengineTts {
         &self,
         mut request: SynthesizeRequest,
     ) -> Result<(EventStream, AudioFormat), ProtocolError> {
-        CATALOG_EXT.validate_options(&mut request.options)?;
+        self.capabilities_for_model()
+            .validate_options(&mut request.options)?;
         let voice = require_explicit_voice(&request)?;
         let (synthesis, format) = build_synthesis_payload(&request, voice, false)?;
         let payload = serde_json::to_vec(&synthesis).map_err(|e| {
@@ -514,6 +519,8 @@ fn host_of(url: &str) -> &str {
         .unwrap_or("openspeech.bytedance.com")
 }
 
+const DEFAULT_MODEL: &str = "tts";
+
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "openspeech_tts_ws",
@@ -525,7 +532,7 @@ pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
 
 /// The static descriptor the registry filters on for the Volcengine TTS dialect.
 pub fn entry_descriptor() -> CapabilityDescriptor {
-    CapabilityDescriptor::new("volcengine", "tts", Capability::Tts)
+    CapabilityDescriptor::new("volcengine", DEFAULT_MODEL, Capability::Tts)
         .streaming(true)
         .duplex(CATALOG_EXT.duplex)
         .with_input_modalities([Modality::Text])
@@ -543,7 +550,7 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<VolcengineTts, Proto
         ProtocolError::new(ErrorCode::MissingApiKey, "volcengine TTS requires api_key")
     })?;
     let model = if cfg.model.is_empty() {
-        "tts".to_string()
+        DEFAULT_MODEL.to_string()
     } else {
         cfg.model.clone()
     };
@@ -585,6 +592,7 @@ impl Tts for VolcengineTts {
 
     fn descriptor(&self) -> CapabilityDescriptor {
         let mut descriptor = entry_descriptor();
+        descriptor.ext = self.capabilities_for_model().to_descriptor_ext();
         descriptor.model = self.config.model.clone().into();
         descriptor
     }

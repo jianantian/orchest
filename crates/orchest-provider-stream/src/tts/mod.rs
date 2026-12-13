@@ -25,6 +25,17 @@ use tokio::sync::mpsc;
 
 use crate::transport::{ByteDuplex, WsFrame};
 
+fn model_capabilities(
+    mut capabilities: orchest_provider_core::catalog::TtsCatalogExt,
+    known: bool,
+) -> orchest_provider_core::catalog::TtsCatalogExt {
+    if !known {
+        capabilities.flush = false;
+        capabilities.words = false;
+    }
+    capabilities
+}
+
 /// Own the driver future until it terminates or the caller drops its receiver.
 /// Dropping the future also drops any in-flight transport operation.
 async fn drive(

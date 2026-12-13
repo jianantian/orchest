@@ -17,8 +17,6 @@
 //! but connect is async, so [`OmniSession::spawn_live`] spawns a connect-then-run
 //! task and surfaces a connect failure as a fatal `Error` on `events()`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use async_trait::async_trait;
 use bytes::Bytes;
 use serde_json::Value;
@@ -30,7 +28,7 @@ use orchest_protocol::{
 };
 
 use orchest_provider_core::registry::ProviderConfig;
-use orchest_provider_core::ws::{connect_async, tungstenite};
+use orchest_provider_core::ws::{tungstenite, WsConnector};
 
 use crate::transport::{ByteDuplex, WsDuplex, WsFrame};
 use crate::tts::volcengine::{
@@ -184,9 +182,8 @@ pub fn omni_descriptor(
 /// blocks on the reader); `events` is pulled concurrently.
 pub struct OmniSession {
     session_id: String,
-    commands: mpsc::Sender<ClientFrame>,
+    commands: Option<mpsc::Sender<ClientFrame>>,
     events: EventStream,
-    closed: AtomicBool,
 }
 
 impl OmniSession {
@@ -202,9 +199,8 @@ impl OmniSession {
         (
             Self {
                 session_id: session_id.into(),
-                commands: commands_tx,
+                commands: Some(commands_tx),
                 events,
-                closed: AtomicBool::new(false),
             },
             OmniServerHandle {
                 events_tx: Some(events_tx),
@@ -217,14 +213,14 @@ impl OmniSession {
 #[async_trait]
 impl RealtimeSession for OmniSession {
     async fn send(&self, input: SessionInput) -> Result<(), ProtocolError> {
-        if self.closed.load(Ordering::SeqCst) {
+        let Some(commands) = &self.commands else {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
                 "omni session is closed",
             ));
-        }
+        };
         let frame = ClientFrame::try_from(input)?;
-        self.commands.send(frame).await.map_err(|_| {
+        commands.send(frame).await.map_err(|_| {
             ProtocolError::new(ErrorCode::ProviderStreamError, "omni command loop closed")
         })
     }
@@ -234,7 +230,7 @@ impl RealtimeSession for OmniSession {
     }
 
     async fn close(&mut self) -> Result<(), ProtocolError> {
-        self.closed.store(true, Ordering::SeqCst);
+        self.commands = None;
         Ok(())
     }
 }
@@ -485,7 +481,10 @@ fn host_of(url: &str) -> &str {
 }
 
 /// Connect the omni WebSocket with the four `X-Api-*` headers.
-async fn connect_omni(config: &OmniConfig) -> Result<impl ByteDuplex, ProtocolError> {
+async fn connect_omni(
+    config: &OmniConfig,
+    connector: WsConnector,
+) -> Result<impl ByteDuplex, ProtocolError> {
     let ws_request = tungstenite::http::Request::builder()
         .uri(&config.ws_url)
         .header("X-Api-App-ID", &config.app_id)
@@ -505,7 +504,7 @@ async fn connect_omni(config: &OmniConfig) -> Result<impl ByteDuplex, ProtocolEr
         .map_err(|e| {
             ProtocolError::new(ErrorCode::InvalidRequest, format!("build ws request: {e}"))
         })?;
-    let (ws_stream, _response) = connect_async(ws_request).await.map_err(|e| {
+    let ws_stream = connector.connect(ws_request).await.map_err(|e| {
         ProtocolError::new(
             ErrorCode::ProviderStreamError,
             format!("Volcengine omni WebSocket connection failed: {e}"),
@@ -521,12 +520,16 @@ impl OmniSession {
     /// surface has no async constructor to defer to). The command channel buffers
     /// any `send` issued before the handshake completes.
     pub fn spawn_live(config: OmniConfig) -> Self {
+        Self::spawn_with_connector(config, WsConnector::default())
+    }
+
+    fn spawn_with_connector(config: OmniConfig, connector: WsConnector) -> Self {
         let session_id = uuid::Uuid::new_v4().simple().to_string();
         let (commands_tx, commands_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
         let task_session_id = session_id.clone();
         tokio::spawn(async move {
-            match connect_omni(&config).await {
+            match connect_omni(&config, connector).await {
                 Ok(transport) => {
                     run_omni_session(
                         transport,
@@ -546,9 +549,8 @@ impl OmniSession {
         });
         Self {
             session_id,
-            commands: commands_tx,
+            commands: Some(commands_tx),
             events,
-            closed: AtomicBool::new(false),
         }
     }
 }
@@ -597,7 +599,10 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<OmniSession, Protoco
         resource_id: opt("resource_id").unwrap_or_else(|| "volc.speech.dialog".to_string()),
         app_key: opt("app_key").unwrap_or_else(|| "PlgvMymc7f3tQnJ6".to_string()),
     };
-    Ok(OmniSession::spawn_live(config))
+    Ok(OmniSession::spawn_with_connector(
+        config,
+        WsConnector::from_options(&cfg.options)?,
+    ))
 }
 
 #[cfg(test)]
@@ -722,6 +727,23 @@ mod tests {
         assert_eq!(frames.len(), 2);
         assert!(matches!(frames[0], ClientFrame::Audio(_)));
         assert!(matches!(frames[1], ClientFrame::ToolResult { .. }));
+    }
+
+    #[tokio::test]
+    async fn close_releases_only_its_own_input() {
+        let (mut a, mut first) = OmniSession::in_memory("a");
+        let (b, mut second) = OmniSession::in_memory("b");
+        a.close().await.unwrap();
+        a.close().await.unwrap();
+        assert!(a.send(SessionInput::Text("late".into())).await.is_err());
+        assert!(first.next_client_frame().await.is_none());
+        b.send(SessionInput::Text("still open".into()))
+            .await
+            .unwrap();
+        assert_eq!(
+            second.next_client_frame().await,
+            Some(ClientFrame::Text("still open".into()))
+        );
     }
 
     struct ChannelDuplex {

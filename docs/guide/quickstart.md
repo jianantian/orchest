@@ -185,6 +185,22 @@ handle.wait().await;
 ANTHROPIC_API_KEY=sk-... cargo run --example basic_agent_run
 ```
 
+### 已知模型 ID 的语音调用
+
+在启用 `orchest-provider` 的 `asr` feature 后，直接指定服务和部署 ID。Aliyun 同时支持批量和流式识别，省略服务会产生歧义。
+
+```rust
+use orchest_provider::{asr, ProviderConfig};
+
+let cfg = ProviderConfig::new("aliyun", "private/team-a/vNext")
+    .with_api_key(std::env::var("DASHSCOPE_API_KEY")?);
+let recognizer = asr::build(&cfg, Some("streaming"))?;
+```
+
+批量识别使用 `Some("batch")` 和 `transcribe`，流式识别使用 `Some("streaming")` 和 `start_stream`。在 Python 与 Node 中，选择对应的函数就能区分服务。模型 ID 是否可用由服务端决定。已有目录可用于查询和选择默认值。上层应用负责选择部署、切换模型和管理凭据。
+
+合成使用 `orchest_provider::tts::build(&cfg)`。火山 TTS 的资源由 `options.resource_id` 指定，未提供时使用模型字段。说话人由每次合成请求的 voice 指定。Rust 全双工对话使用 `orchest_provider::realtime::build(&cfg)`，传入火山的模型、访问凭据和 `options.app_id`。切换部署时新建会话，旧会话可以独立关闭。
+
 ## 8. 下一步
 
 - **进阶示例**（[`examples/rust/`](../../examples/rust/)）：
