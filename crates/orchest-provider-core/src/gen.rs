@@ -13,6 +13,52 @@ use std::sync::Mutex;
 use orchest_protocol::{ErrorCode, GenHandle, GenResult, GenStatus, ProtocolError};
 use serde_json::Value;
 
+/// A public service name scoped to the generation entry's provider and output.
+pub struct GenService {
+    pub name: &'static str,
+    pub entry: crate::registry::Entry<Box<dyn orchest_protocol::GenTask>>,
+}
+
+/// Preserve the upstream status and request ID without echoing signed URLs
+/// or a rejected prompt in diagnostics.
+pub async fn response_text(
+    provider: &str,
+    response: Result<reqwest::Response, reqwest::Error>,
+) -> Result<String, ProtocolError> {
+    let transport = |err: reqwest::Error| {
+        ProtocolError::new(ErrorCode::ProviderHttpError, err.without_url().to_string())
+            .with_provider(provider)
+    };
+    let response = response.map_err(transport)?;
+    let status = response.status();
+    if status.is_success() {
+        return response.text().await.map_err(transport);
+    }
+    let mut error = ProtocolError::new(
+        ErrorCode::ProviderHttpError,
+        format!("{provider} generation HTTP {status}"),
+    )
+    .with_status(status.as_u16())
+    .with_provider(provider);
+    let header = ["x-request-id", "x-tt-logid", "trace-id"]
+        .iter()
+        .find_map(|key| response.headers().get(*key)?.to_str().ok())
+        .map(str::to_owned);
+    let request_id = match header {
+        Some(id) => Some(id),
+        None => response.json::<Value>().await.ok().and_then(|body| {
+            body.get("request_id")
+                .or_else(|| body.get("trace_id"))?
+                .as_str()
+                .map(str::to_owned)
+        }),
+    };
+    if let Some(id) = request_id {
+        error.diagnostic_metadata = serde_json::json!({ "request_id": id });
+    }
+    Err(error)
+}
+
 /// A per-provider cache that presents a synchronous gen result as a
 /// submit → poll → fetch job: [`store`](Self::store) the completed [`GenResult`]
 /// under a fresh id (returning the handle), [`status`](Self::status) reports

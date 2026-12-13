@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 [dependencies]
 orchest = { path = "../orchest", features = ["sqlite-session", "session-evidence"] }
 orchest-protocol = { path = "../orchest-protocol" }
-orchest-provider = { path = "../orchest-provider", features = ["llm", "asr", "decision"] }
+orchest-provider = { path = "../orchest-provider", features = ["llm", "asr", "decision", "gen"] }
 bytes = "1"
 napi = { version = "2", features = ["napi8", "serde-json", "tokio_rt"] }
 napi-derive = "2"

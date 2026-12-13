@@ -533,8 +533,8 @@ impl Asr for DeepgramAsr {
             ));
         }
         let url = format!(
-            "{}?model={}&encoding=linear16&sample_rate=16000&interim_results=true&vad_events=true&utterance_end_ms=1000&endpointing=300&smart_format=true",
-            self.config.ws_url, self.config.model
+            "{}&encoding=linear16&sample_rate=16000&interim_results=true&vad_events=true&utterance_end_ms=1000&endpointing=300&smart_format=true",
+            super::model_url(&self.config.ws_url, "model", &self.config.model)?
         );
         let ws_request = tungstenite::http::Request::builder()
             .uri(&url)

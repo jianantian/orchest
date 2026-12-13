@@ -38,7 +38,9 @@ pub struct MessagesAdapter {
     api_key: String,
     api_url: String,
     model: String,
-    max_tokens: u32,
+    max_tokens: Option<u32>,
+    direct: bool,
+    facts: crate::ChatModelFacts,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
@@ -69,13 +71,25 @@ impl MessagesAdapter {
             .provider
             .profile_for(Protocol::Messages)
             .unwrap_or(&CANONICAL_MESSAGES);
+        let (direct, catalog) = crate::catalog::deployment_model(
+            &config.provider,
+            resolved.protocol,
+            &api_url,
+            resolved.model,
+        );
+        let facts = resolved.facts.with_catalog(catalog);
+        facts
+            .check_output(config.max_tokens)
+            .map_err(ProtocolError::from)?;
         Ok(Box::new(MessagesAdapter {
             api_key,
             api_url,
             model: resolved.model.to_string(),
-            max_tokens: config.max_tokens.unwrap_or(crate::defaults::MAX_TOKENS),
+            max_tokens: config.max_tokens,
+            direct,
+            facts,
             entry: resolved.provider,
-            catalog: resolved.catalog,
+            catalog,
             profile,
         }))
     }
@@ -86,6 +100,8 @@ impl MessagesAdapter {
             protocol: Protocol::Messages,
             model: &self.model,
             catalog: self.catalog,
+            direct: self.direct,
+            facts: &self.facts,
         }
     }
 
@@ -99,7 +115,9 @@ impl MessagesAdapter {
             api_key: "test-key".to_string(),
             api_url: api_url.to_string(),
             model: model.to_string(),
-            max_tokens,
+            max_tokens: Some(max_tokens),
+            direct: true,
+            facts: crate::ChatModelFacts::default().with_catalog(crate::catalog::find_model(model)),
             entry,
             catalog: crate::catalog::find_model(model),
             profile,
@@ -157,7 +175,7 @@ impl MessagesAdapter {
         options: &RequestOptions,
         messages: &[Message],
         tools: &[ToolDef],
-    ) -> (Value, Vec<OptionAdjustment>) {
+    ) -> Result<(Value, Vec<OptionAdjustment>), ModelError> {
         let cx = self.cx();
         let mut system_parts = Vec::new();
         let mut api_messages = Vec::new();
@@ -179,7 +197,11 @@ impl MessagesAdapter {
             api_messages.push(json!({"role": api_role, "content": content}));
         }
 
-        let effective_max_tokens = options.max_tokens.unwrap_or(self.max_tokens);
+        // Messages requires max_tokens even when the deployment limit is unknown.
+        let effective_max_tokens = options.max_tokens.or(self.max_tokens).unwrap_or_else(|| {
+            crate::defaults::MAX_TOKENS.min(self.facts.max_output_tokens.unwrap_or(u32::MAX))
+        });
+        self.facts.check_output(Some(effective_max_tokens))?;
         let mut body = json!({
             "model": self.model,
             "max_tokens": effective_max_tokens,
@@ -263,6 +285,7 @@ impl MessagesAdapter {
                             applied: json!(raised),
                             reason: "max_tokens_below_thinking_budget".into(),
                         });
+                        self.facts.check_output(Some(raised))?;
                         body["max_tokens"] = json!(raised);
                     }
                 }
@@ -327,7 +350,7 @@ impl MessagesAdapter {
             body["service_tier"] = json!(tier);
         }
 
-        (body, adjustments)
+        Ok((body, adjustments))
     }
 
     #[cfg(test)]
@@ -338,6 +361,7 @@ impl MessagesAdapter {
         options: &RequestOptions,
     ) -> (Value, Vec<OptionAdjustment>) {
         self.build_request_body(options, messages, tools)
+            .expect("valid test request")
     }
 }
 
@@ -363,7 +387,7 @@ impl ModelAdapter for MessagesAdapter {
     }
 
     fn capabilities(&self) -> ModelCapabilities {
-        self.profile.capabilities(&self.cx(), self.max_tokens)
+        self.profile.capabilities(&self.cx())
     }
 
     async fn complete(
@@ -384,7 +408,7 @@ impl ModelAdapter for MessagesAdapter {
         let _span = telemetry::model_complete_span(provider, &self.model, tx.is_some());
         let cx = self.cx();
 
-        let (body, mut option_adjustments) = self.build_request_body(options, messages, tools);
+        let (body, mut option_adjustments) = self.build_request_body(options, messages, tools)?;
 
         // thinking_budget under adaptive thinking is a hard error under Strict.
         if options.compatibility_policy == crate::CompatibilityPolicy::Strict
@@ -458,6 +482,7 @@ impl ModelAdapter for MessagesAdapter {
         let mut usage = outcome.usage;
         option_adjustments.extend(self.profile.interpret_usage(&cx, &Value::Null, &mut usage));
 
+        usage.cost_usd = self.facts.cost_usd(&usage);
         if let Some(ref tx) = tx {
             let _ = tx
                 .send(StreamEvent::Done {
@@ -476,12 +501,6 @@ impl ModelAdapter for MessagesAdapter {
             outcome.first_token_latency,
             Some(duration),
         );
-
-        usage.cost_usd = self
-            .profile
-            .capabilities(&cx, self.max_tokens)
-            .pricing
-            .map(|p| p.calculate(&usage));
 
         Ok(ModelResponse {
             content: outcome.content,

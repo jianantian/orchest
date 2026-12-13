@@ -352,6 +352,10 @@ pub struct MinimaxTts {
 }
 
 impl MinimaxTts {
+    fn capabilities_for_model(&self) -> TtsCatalogExt {
+        super::model_capabilities(CATALOG_EXT, self.config.model == DEFAULT_MODEL)
+    }
+
     pub fn new(config: MinimaxTtsConfig) -> Self {
         Self {
             config,
@@ -391,7 +395,8 @@ impl MinimaxTts {
         &self,
         mut request: SynthesizeRequest,
     ) -> Result<EventStream, ProtocolError> {
-        CATALOG_EXT.validate_options(&mut request.options)?;
+        self.capabilities_for_model()
+            .validate_options(&mut request.options)?;
         let voice = require_explicit_voice(&request)?;
         let start_body = build_task_start_body(
             &self.config.model,
@@ -436,6 +441,8 @@ fn host_of(url: &str) -> &str {
         .unwrap_or("api.minimaxi.com")
 }
 
+const DEFAULT_MODEL: &str = "speech-2.8-hd";
+
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "minimax_tts_ws",
@@ -447,7 +454,7 @@ pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
 
 /// The static descriptor the registry filters on for the minimax TTS dialect.
 pub fn entry_descriptor() -> CapabilityDescriptor {
-    CapabilityDescriptor::new("minimax", "speech-2.8-hd", Capability::Tts)
+    CapabilityDescriptor::new("minimax", DEFAULT_MODEL, Capability::Tts)
         .streaming(true)
         .duplex(CATALOG_EXT.duplex)
         .with_input_modalities([Modality::Text])
@@ -463,7 +470,7 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<MinimaxTts, Protocol
         .clone()
         .ok_or_else(|| ProtocolError::new(ErrorCode::MissingApiKey, "minimax requires api_key"))?;
     let model = if cfg.model.is_empty() {
-        "speech-2.8-hd".to_string()
+        DEFAULT_MODEL.to_string()
     } else {
         cfg.model.clone()
     };
@@ -492,6 +499,7 @@ impl Tts for MinimaxTts {
 
     fn descriptor(&self) -> CapabilityDescriptor {
         let mut descriptor = entry_descriptor();
+        descriptor.ext = self.capabilities_for_model().to_descriptor_ext();
         descriptor.model = self.config.model.clone().into();
         descriptor
     }

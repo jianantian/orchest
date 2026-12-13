@@ -15,6 +15,17 @@ from.
 
 ### Added
 
+- Pass a provider and deployment model directly to transcription and speech
+  synthesis. Omitting the model keeps the existing default selection.
+  Volcengine streaming recognition requires `bigmodel`. ElevenLabs uses the
+  realtime endpoint and maps the existing `scribe-v2-realtime` name to
+  `scribe_v2_realtime`. Unknown rates leave cost estimates unset.
+
+- Await `generate` in Python or Node for image, video and music assets.
+  Set `provider`, `model`, `output` and `prompt`. Cancelling a Python task or
+  aborting a Node signal stops local waiting. The upstream job may continue.
+  This in-process API cannot resume an unfetched task.
+
 - Synthesize speech once, stream a complete text, or append text in a duplex
   TTS session. Python returns `bytes` and Node returns `Uint8Array`. Both SDKs
   expose audio context boundaries and voice usage settlement.

@@ -19,7 +19,7 @@ use orchest_protocol::{
 use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
 use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
-use orchest_provider_core::ws::{connect_async, tungstenite};
+use orchest_provider_core::ws::{tungstenite, WsConnector};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -569,6 +569,7 @@ impl Asr for AliyunAsr {
             ));
         }
         let task_id = uuid::Uuid::new_v4().simple().to_string();
+        let connector = WsConnector::from_options(&request.options)?;
         let mut options = match request.options {
             Value::Null => serde_json::Map::new(),
             Value::Object(object) => object,
@@ -579,6 +580,7 @@ impl Asr for AliyunAsr {
                 ))
             }
         };
+        options.remove("ca_cert_pem");
         options.insert(
             "format".into(),
             json!(realtime_format_name(request.format)?),
@@ -608,7 +610,7 @@ impl Asr for AliyunAsr {
                 ProtocolError::new(ErrorCode::InvalidRequest, format!("build ws request: {e}"))
             })?;
 
-        let (ws_stream, _response) = connect_async(ws_request).await.map_err(|e| {
+        let ws_stream = connector.connect(ws_request).await.map_err(|e| {
             ProtocolError::new(
                 ErrorCode::ProviderStreamError,
                 format!("Aliyun WebSocket connection failed: {e}"),
@@ -814,6 +816,12 @@ mod tests {
 
     #[tokio::test]
     async fn run_aliyun_stream_sends_run_task_audio_and_finishes() {
+        for model in ["paraformer-realtime-v2", "custom-future-model"] {
+            check_aliyun_stream(model).await;
+        }
+    }
+
+    async fn check_aliyun_stream(model: &str) {
         let (out_tx, mut out_rx) = mpsc::channel(8);
         let (in_tx, in_rx) = mpsc::channel(8);
         let transport = ChannelDuplex {
@@ -830,7 +838,7 @@ mod tests {
             Some(QWEN_STREAM_PRICE),
         );
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
-        let run = build_run_task("t", "m", &json!({})).unwrap();
+        let run = build_run_task("t", model, &json!({})).unwrap();
         let finish = build_finish_task("t").unwrap();
         let handle = tokio::spawn(run_aliyun_stream(
             transport, run, finish, input_rx, events_tx, ready_tx, meter,
@@ -838,7 +846,11 @@ mod tests {
 
         // first frame is the run-task text
         match out_rx.recv().await.unwrap() {
-            WsFrame::Text(t) => assert!(t.contains("run-task")),
+            WsFrame::Text(t) => {
+                let task: serde_json::Value = serde_json::from_str(&t).unwrap();
+                assert_eq!(task["header"]["action"], "run-task");
+                assert_eq!(task["payload"]["model"], model);
+            }
             other => panic!("expected run-task, got {other:?}"),
         }
         // audio in -> binary

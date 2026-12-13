@@ -4,6 +4,7 @@ export { Run };
 export { RunError };
 export { complete };
 export { decide };
+export { generate };
 export { transcribe };
 export { ProviderError };
 export { AsrStream };
@@ -43,6 +44,13 @@ declare function complete(options: import("./types").CompletionOptions): Promise
  * @returns {Promise<import("./types").DecisionResponse>}
  */
 declare function decide(options: import("./types").DecisionOptions): Promise<import("./types").DecisionResponse>;
+/**
+ * Submit once and wait for generated assets. Aborting stops local waiting.
+ * This call cannot resume an unfetched job.
+ * @param {import("./types").GenerationOptions} options
+ * @returns {Promise<import("./types").GenerationResult>}
+ */
+declare function generate({ signal, ...options }: import("./types").GenerationOptions): Promise<import("./types").GenerationResult>;
 /**
  * One-shot speech recognition over finished audio bytes.
  *

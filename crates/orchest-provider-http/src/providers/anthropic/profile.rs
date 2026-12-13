@@ -22,25 +22,26 @@ pub struct AnthropicProfile;
 pub static ANTHROPIC_PROFILE: AnthropicProfile = AnthropicProfile;
 
 impl AnthropicProfile {
-    fn supports_adaptive(model: &str) -> bool {
-        model.starts_with("claude-fable-5")
-            || model.starts_with("claude-mythos-5")
-            || model.starts_with("claude-opus-4")
-            || model.starts_with("claude-sonnet-4")
-    }
-
-    fn context_window(model: &str) -> u64 {
-        if model.starts_with("claude-haiku-4") {
-            200_000
-        } else {
-            1_000_000
-        }
+    fn supports_adaptive(cx: &ResolvedModel<'_>) -> bool {
+        cx.direct
+            && matches!(
+                cx.model,
+                "claude-fable-5"
+                    | "claude-mythos-5"
+                    | "claude-opus-4-8"
+                    | "claude-opus-4-7"
+                    | "claude-opus-4-6"
+                    | "claude-sonnet-4-6"
+                    | "claude-sonnet-4-5"
+                    | "claude-sonnet-4-20250514"
+                    | "claude-opus-4-20250514"
+            )
     }
 }
 
 impl ProviderProfile for AnthropicProfile {
     fn messages_supports_adaptive(&self, cx: &ResolvedModel<'_>) -> bool {
-        Self::supports_adaptive(cx.model)
+        Self::supports_adaptive(cx)
     }
 
     fn messages_auth_headers(
@@ -106,8 +107,8 @@ impl ProviderProfile for AnthropicProfile {
         }
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        let supports_adaptive = Self::supports_adaptive(cx.model);
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        let supports_adaptive = Self::supports_adaptive(cx);
         let efforts = if supports_adaptive {
             vec![
                 ThinkingLevel::Off,
@@ -142,10 +143,10 @@ impl ProviderProfile for AnthropicProfile {
                 explicit_breakpoints: true,
                 long_ttl: true,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: Some(Self::context_window(cx.model)),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            pricing: Some(crate::pricing::anthropic_pricing(cx.model)),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

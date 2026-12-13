@@ -23,6 +23,11 @@ import type {
   TranscribeOptions,
 } from "./types";
 
+export class NativeGeneration {
+  generate(input: string): Promise<import("./types").GenerationResult>;
+  stopWaiting(): void;
+}
+
 export class NativeAsrStream {
   sendAudio(audio: Uint8Array): Promise<void>;
   finalize(): Promise<void>;

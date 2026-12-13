@@ -42,29 +42,35 @@ pub fn transcribe(
         default_key_env(&provider),
         &provider,
     )?;
-    let registry = Registry::with_builtin();
-    let rows = registry.asr().provider(provider.clone()).list();
-    let descriptors: Vec<_> = rows.iter().map(|entry| &entry.descriptor).collect();
-    let entry = select_asr_model(
-        &descriptors,
-        &provider,
-        model.as_deref(),
-        AsrMode::Batch,
-        (provider == DEFAULT_PROVIDER).then_some(DEFAULT_MODEL),
-    )
-    .map(|index| rows[index])
-    .map_err(super::error::protocol_error)?;
-    let model = model.unwrap_or_else(|| entry.descriptor.model.to_string());
-    let handle = entry
-        .instantiate(&ProviderConfig {
+    let model = if let Some(model) = model {
+        model
+    } else {
+        let registry = Registry::with_builtin();
+        let rows = registry.asr().provider(provider.clone()).list();
+        let descriptors: Vec<_> = rows.iter().map(|entry| &entry.descriptor).collect();
+        let entry = select_asr_model(
+            &descriptors,
+            &provider,
+            None,
+            AsrMode::Batch,
+            (provider == DEFAULT_PROVIDER).then_some(DEFAULT_MODEL),
+        )
+        .map(|index| rows[index])
+        .map_err(super::error::protocol_error)?;
+        entry.descriptor.model.to_string()
+    };
+    let handle = orchest_provider::asr::build(
+        &ProviderConfig {
             provider,
             model,
             api_key: Some(key),
             api_url,
             max_tokens: None,
             options: Value::Null,
-        })
-        .map_err(super::error::protocol_error)?;
+        },
+        Some("batch"),
+    )
+    .map_err(super::error::protocol_error)?;
     let options = py_dict_value(options)?;
     let request = TranscribeRequest {
         audio: Bytes::from(audio),

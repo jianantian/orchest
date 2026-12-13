@@ -25,7 +25,7 @@ use tokio::sync::mpsc;
 
 use crate::transport::{ByteDuplex, WsDuplex, WsFrame};
 
-const DEFAULT_WS_URL: &str = "wss://api.elevenlabs.io/v1/speech-to-text/stream";
+const DEFAULT_WS_URL: &str = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 
 /// Whether this dialect honours `SessionInput::Finalize`: it sends an empty
 /// `input_audio_chunk` with `commit: true`, the native manual commit, which
@@ -399,8 +399,13 @@ impl Asr for ElevenLabsAsr {
                 "WebSocket URL must use wss:// for secure credential transport",
             ));
         }
+        let model = match self.config.model.as_str() {
+            "scribe-v2-realtime" => "scribe_v2_realtime",
+            other => other,
+        };
+        let url = super::model_url(&self.config.ws_url, "model_id", model)?;
         let ws_request = tungstenite::http::Request::builder()
-            .uri(&self.config.ws_url)
+            .uri(&url)
             .header("xi-api-key", &self.config.api_key)
             .header("Host", host_of(&self.config.ws_url))
             .header("Connection", "Upgrade")

@@ -229,6 +229,10 @@ pub struct AliyunTts {
 }
 
 impl AliyunTts {
+    fn capabilities_for_model(&self) -> TtsCatalogExt {
+        super::model_capabilities(CATALOG_EXT, self.config.model == DEFAULT_MODEL)
+    }
+
     pub fn new(config: AliyunTtsConfig) -> Self {
         Self {
             config,
@@ -268,7 +272,8 @@ impl AliyunTts {
         &self,
         mut request: SynthesizeRequest,
     ) -> Result<EventStream, ProtocolError> {
-        CATALOG_EXT.validate_options(&mut request.options)?;
+        self.capabilities_for_model()
+            .validate_options(&mut request.options)?;
         let voice = require_explicit_voice(&request)?;
         let task_id = uuid::Uuid::new_v4().simple().to_string();
         let run_task = build_run_task(
@@ -320,6 +325,8 @@ fn host_of(url: &str) -> &str {
         .unwrap_or("dashscope.aliyuncs.com")
 }
 
+const DEFAULT_MODEL: &str = "cosyvoice-v2";
+
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "dashscope_tts_ws",
@@ -331,7 +338,7 @@ pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
 
 /// The static descriptor the registry filters on for the aliyun TTS dialect.
 pub fn entry_descriptor() -> CapabilityDescriptor {
-    CapabilityDescriptor::new("aliyun", "cosyvoice-v2", Capability::Tts)
+    CapabilityDescriptor::new("aliyun", DEFAULT_MODEL, Capability::Tts)
         .streaming(true)
         .duplex(CATALOG_EXT.duplex)
         .with_input_modalities([Modality::Text])
@@ -347,7 +354,7 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<AliyunTts, ProtocolE
         .clone()
         .ok_or_else(|| ProtocolError::new(ErrorCode::MissingApiKey, "aliyun requires api_key"))?;
     let model = if cfg.model.is_empty() {
-        "cosyvoice-v2".to_string()
+        DEFAULT_MODEL.to_string()
     } else {
         cfg.model.clone()
     };
@@ -376,6 +383,7 @@ impl Tts for AliyunTts {
 
     fn descriptor(&self) -> CapabilityDescriptor {
         let mut descriptor = entry_descriptor();
+        descriptor.ext = self.capabilities_for_model().to_descriptor_ext();
         descriptor.model = self.config.model.clone().into();
         descriptor
     }

@@ -16,6 +16,7 @@ from .orchest_py import (
     decide,
     transcribe,
 )
+from ._gen import GenerationAsset, GenerationOptions, GenerationResult, generate
 from ._tts import (
     TtsAudioEvent,
     TtsAudioFormat,
@@ -474,6 +475,10 @@ __all__ = [
     "AsrExtrasEvent",
     "complete",
     "decide",
+    "generate",
+    "GenerationAsset",
+    "GenerationOptions",
+    "GenerationResult",
     "BooleanCriteria",
     "BooleanAnswer",
     "BooleanQuestion",

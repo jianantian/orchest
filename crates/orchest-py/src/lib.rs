@@ -10,6 +10,7 @@ mod atomic;
 mod decision;
 mod error;
 mod evidence;
+mod gen;
 mod run_stream;
 mod tts;
 
@@ -970,6 +971,7 @@ fn orchest_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<evidence::PyAttemptReader>()?;
     m.add_function(wrap_pyfunction!(atomic::complete, m)?)?;
     m.add_function(wrap_pyfunction!(decision::decide, m)?)?;
+    m.add_function(wrap_pyfunction!(gen::_generate, m)?)?;
     m.add_function(wrap_pyfunction!(asr::transcribe, m)?)?;
     m.add_class::<tts::NativeTtsStream>()?;
     m.add_function(wrap_pyfunction!(tts::synthesize, m)?)?;

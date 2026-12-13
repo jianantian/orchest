@@ -21,10 +21,11 @@ test("TTS through the installed native package", { timeout: 25000 }, async () =>
       apiUrl: endpoint + "/one-shot", providerOptions: { ca_cert_pem: ca },
     };
     const bytes = [0, 97, 255];
-    const result = await synthesize("Hello.", options);
+    const result = await synthesize("Hello.", { ...options, model: "Private/Team-A/vNext:2" });
     assert(result.audio instanceof Uint8Array);
     assert.deepEqual([...result.audio], bytes);
     assert.equal(result.format, "mp3");
+    assert.equal(result.usage.model, "Private/Team-A/vNext:2");
     assert.equal(result.usage.billed_characters, 6);
     assert.equal(result.usage.audio_duration_ms.value, 125);
     await waitClosed();

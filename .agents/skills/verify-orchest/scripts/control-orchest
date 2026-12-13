@@ -31,9 +31,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def revision():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
 def source_digest():
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock"]
-    for directory in (ROOT / "crates", ROOT / "examples/rust", ROOT / "python/orchest",
+    for directory in (ROOT / "crates", ROOT / "examples/rust", ROOT / "python/orchest", ROOT / "python/tests",
                       ROOT / "js", ROOT / "npm", ROOT / ".agents/skills/verify-orchest/fixtures",
                       ROOT / ".agents/skills/verify-orchest/scripts"):
         paths.extend(p for p in directory.rglob("*") if p.is_file() and
@@ -91,7 +95,7 @@ def doctor(run):
     data = manifest(run)
     if set(data["binaries"]) != set(FEATURES.values()):
         raise RuntimeError("Launch did not finish; launch a fresh run")
-    if data["source_sha256"] != source_digest():
+    if data["source_sha256"] != source_digest() or data["revision"] != revision():
         raise RuntimeError("Sources changed: launch a fresh run")
     for name, checksum in data["binaries"].items():
         binary = run / "scratch/bin" / name
@@ -110,7 +114,7 @@ def launch(run, full=False):
         raise RuntimeError("Launch requires an empty evidence directory")
     scratch = run / "scratch"
     scratch.mkdir()
-    write(run / "manifest.json", {"root": str(ROOT), "source_sha256": source_digest(), "binaries": {}})
+    write(run / "manifest.json", {"root": str(ROOT), "revision": revision(), "source_sha256": source_digest(), "binaries": {}})
     try:
         command = ["cargo", "build", "--locked", "-p", "orchest", "--message-format=json"]
         for name in FEATURES.values():
@@ -129,13 +133,13 @@ def launch(run, full=False):
         if set(found) != set(FEATURES.values()):
             raise RuntimeError("Cargo did not report every required example executable")
         data = manifest(run)
-        if data["source_sha256"] != source_digest():
+        if data["source_sha256"] != source_digest() or data["revision"] != revision():
             raise RuntimeError("Sources changed during build; launch a fresh run")
         data["binaries"] = found
         if full:
             data["artifacts"] = extended.bootstrap(ROOT, run, execute, write, digest)
         data["extended"] = full
-        if data["source_sha256"] != source_digest():
+        if data["source_sha256"] != source_digest() or data["revision"] != revision():
             raise RuntimeError("Sources changed during extended build; launch a fresh run")
         data["rustc"] = subprocess.check_output(["rustc", "--version"], text=True).strip()
         write(run / "manifest.json", data)
@@ -194,7 +198,7 @@ def validate(feature, output):
 def drive(run, feature):
     health = doctor(run)
     prefix = run / feature
-    if prefix.with_suffix(".action.json").exists():
+    if prefix.with_suffix(".action.json").exists() or prefix.with_suffix(".result.json").exists():
         raise RuntimeError("Feature already attempted; use a fresh run to preserve evidence")
     write(prefix.with_suffix(".doctor.json"), health)
     work = run / "scratch" / feature

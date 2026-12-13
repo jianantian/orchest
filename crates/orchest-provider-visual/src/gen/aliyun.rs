@@ -28,23 +28,6 @@ pub struct AliyunGenConfig {
 }
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Aliyun gen HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Aliyun gen HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 fn parse_err(what: &str, e: serde_json::Error) -> ProtocolError {
     ProtocolError::new(
         ErrorCode::ProviderHttpError,
@@ -113,6 +96,7 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
                 .or_else(|| item.get("image"))
                 .and_then(Value::as_str)
         })
+        .filter(|url| !url.trim().is_empty())
         .map(|url| GenAsset::Url {
             url: url.to_string(),
             media_type: Some("image/png".to_string()),
@@ -121,12 +105,11 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
         .collect()
 }
 
-fn parse_task_id(response: &Value) -> String {
+fn parse_task_id(response: &Value) -> Option<&str> {
     response
         .pointer("/output/task_id")
         .and_then(Value::as_str)
-        .unwrap_or("aliyun-task")
-        .to_string()
+        .filter(|id| !id.trim().is_empty() && !matches!(*id, "." | ".."))
 }
 
 /// The Aliyun (wanx) image gen provider as the spine [`GenTask`].
@@ -140,17 +123,20 @@ impl AliyunGen {
     }
 
     async fn get_task(&self, id: &str) -> Result<Value, ProtocolError> {
+        let invalid_url =
+            || ProtocolError::new(ErrorCode::InvalidRequest, "invalid aliyun api_url");
+        let mut url = reqwest::Url::parse(&self.config.api_base_url).map_err(|_| invalid_url())?;
+        url.path_segments_mut()
+            .map_err(|_| invalid_url())?
+            .pop_if_empty()
+            .extend(["tasks", id]);
         let response = shared_client()
-            .get(format!("{}/tasks/{id}", self.config.api_base_url))
+            .get(url)
             .bearer_auth(&self.config.api_key)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         serde_json::from_str(&text).map_err(|e| parse_err("poll", e))
     }
 }
@@ -212,16 +198,19 @@ impl GenTask for AliyunGen {
             .header("X-DashScope-Async", "enable")
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(|e| parse_err("submit", e))?;
         Ok(GenHandle {
-            id: parse_task_id(&value),
+            id: parse_task_id(&value)
+                .ok_or_else(|| {
+                    ProtocolError::new(
+                        ErrorCode::InvalidResponse,
+                        "aliyun image response missing valid task ID",
+                    )
+                })?
+                .to_owned(),
             provider: Some("aliyun".to_string()),
         })
     }
@@ -233,8 +222,15 @@ impl GenTask for AliyunGen {
 
     async fn fetch(&self, handle: &GenHandle) -> Result<GenResult, ProtocolError> {
         let response = self.get_task(&handle.id).await?;
+        let assets = parse_assets(&response);
+        if assets.is_empty() {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidResponse,
+                "aliyun response missing image URL",
+            ));
+        }
         Ok(GenResult {
-            assets: parse_assets(&response),
+            assets,
             diagnostic_metadata: json!({ "provider": "aliyun", "status": map_status(&response) }),
             timed_text: None,
             duration_secs: None,
@@ -297,7 +293,7 @@ mod tests {
             "task_id": "t-123",
             "results": [{"url": "https://a/1.png"}, {"image": "https://a/2.png"}]
         }});
-        assert_eq!(parse_task_id(&response), "t-123");
+        assert_eq!(parse_task_id(&response), Some("t-123"));
         let assets = parse_assets(&response);
         assert_eq!(assets.len(), 2);
         assert_eq!(

@@ -159,6 +159,8 @@ agent.registerTool({
 
 ## 4. 原子下游 API
 
+使用已有协议的新部署时，给 `transcribe` 或 `startAsrStream` 同时传入 `provider` 和 `model`。例如将下方流式识别的模型换成账号下的 `private/team-a/vNext`，无需先更新本地目录。省略 `model` 仍使用原默认值。火山流式识别只接受 `bigmodel`。
+
 completion、结构化判断、一次性 ASR 和 realtime ASR 都可绕过 agent loop 直接调用：
 
 ```typescript
@@ -243,6 +245,28 @@ realtime 事件是按 `kind` 区分的联合类型 `AsrStreamEvent`（[ADR-0006]
 
 event callback 必须同步返回；返回 Promise 或抛出异常会终止输入，
 并由 `wait()` 抛出原始异常。
+
+### 生成图片、视频和音乐
+
+把服务接受的完整模型 ID 传给 `model`。火山图片和视频分别使用 `output: "image"` 和 `output: "video"`。MiniMax 音乐使用 `provider: "minimax"` 和 `output: "music"`。
+
+```typescript
+import { generate } from "orchest-sdk";
+
+const controller = new AbortController();
+const result = await generate({
+  provider: "volcengine", model: process.env.ARK_VIDEO_MODEL!, output: "video",
+  prompt: "雪落在松枝上", apiKeyEnv: "ARK_API_KEY", timeoutMs: 300_000,
+  signal: controller.signal,
+});
+for (const asset of result.assets) {
+  if (asset.role === "primary" && asset.kind === "url") {
+    console.log(asset.media_type, asset.url);
+  }
+}
+```
+
+`generate` 只提交一次，默认最多等待 300 秒。视频末帧的角色是 `preview`。超时或调用 `controller.abort()` 只停止本地等待，上游任务可能继续运行。该入口无法恢复未取回的任务，再次调用会提交新任务。
 
 ## 5. 消费事件
 

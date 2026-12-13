@@ -89,7 +89,9 @@ pub struct ChatAdapter {
     api_key: String,
     api_url: String,
     model: String,
-    max_tokens: u32,
+    max_tokens: Option<u32>,
+    direct: bool,
+    facts: crate::ChatModelFacts,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
@@ -122,13 +124,25 @@ impl ChatAdapter {
             .provider
             .profile_for(Protocol::Chat)
             .unwrap_or(&CANONICAL_CHAT);
+        let (direct, catalog) = crate::catalog::deployment_model(
+            &config.provider,
+            resolved.protocol,
+            &api_url,
+            resolved.model,
+        );
+        let facts = resolved.facts.with_catalog(catalog);
+        facts
+            .check_output(config.max_tokens)
+            .map_err(ProtocolError::from)?;
         Ok(Box::new(ChatAdapter {
             api_key,
             api_url,
             model: resolved.model.to_string(),
-            max_tokens: config.max_tokens.unwrap_or(crate::defaults::MAX_TOKENS),
+            max_tokens: config.max_tokens,
+            direct,
+            facts,
             entry: resolved.provider,
-            catalog: resolved.catalog,
+            catalog,
             profile,
             extra_headers: resolve_headers(resolved.provider),
         }))
@@ -140,6 +154,8 @@ impl ChatAdapter {
             protocol: Protocol::Chat,
             model: &self.model,
             catalog: self.catalog,
+            direct: self.direct,
+            facts: &self.facts,
         }
     }
 
@@ -153,7 +169,9 @@ impl ChatAdapter {
             api_key: "test-key".to_string(),
             api_url: api_url.to_string(),
             model: model.to_string(),
-            max_tokens,
+            max_tokens: Some(max_tokens),
+            direct: true,
+            facts: crate::ChatModelFacts::default().with_catalog(crate::catalog::find_model(model)),
             entry,
             catalog: crate::catalog::find_model(model),
             profile,
@@ -328,14 +346,22 @@ impl ChatAdapter {
             }
         }
 
-        let effective_max_tokens = effective_options.max_tokens.unwrap_or(self.max_tokens);
+        let requested = effective_options.max_tokens.or(self.max_tokens);
+        self.facts.check_output(requested)?;
         let mut body = json!({
             "model": self.model,
-            (self.profile.chat_token_limit_field()): effective_max_tokens,
             "messages": api_messages,
             "stream": true,
             "stream_options": {"include_usage": true}
         });
+
+        if let Some(n) = requested.or_else(|| {
+            self.facts
+                .max_output_tokens
+                .map(|n| n.min(crate::defaults::MAX_TOKENS))
+        }) {
+            body[self.profile.chat_token_limit_field()] = json!(n);
+        }
 
         if effective_options.response_format == ResponseFormat::JsonObject {
             body["response_format"] = json!({"type": "json_object"});
@@ -396,7 +422,7 @@ impl ModelAdapter for ChatAdapter {
     }
 
     fn capabilities(&self) -> ModelCapabilities {
-        self.profile.capabilities(&self.cx(), self.max_tokens)
+        self.profile.capabilities(&self.cx())
     }
 
     async fn complete(
@@ -499,6 +525,7 @@ impl ModelAdapter for ChatAdapter {
 
         option_adjustments.extend(self.profile.interpret_usage(&cx, &Value::Null, &mut usage));
 
+        usage.cost_usd = self.facts.cost_usd(&usage);
         if let Some(ref tx) = tx {
             let _ = tx
                 .send(StreamEvent::Done {

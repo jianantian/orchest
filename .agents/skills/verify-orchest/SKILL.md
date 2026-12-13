@@ -8,9 +8,9 @@ description: Verify Orchest's public Rust, installed Python, and TypeScript SDKs
 Orchest is a library. Drive its public consumer APIs rather than private runtime
 setters. Read [features/README.md](features/README.md) before selecting coverage.
 The current target is main’s Session v2 / runtime-control API (package version
-0.3.0), not the historical 1.1 snapshot API. This harness contains four existing deterministic examples and four extended
+0.3.0), not the historical 1.1 snapshot API. This harness contains four existing deterministic examples and five extended
 journeys: real provider, SQLite restart, installed Python wheel, and installed npm
-package consumed by compiled TypeScript. It does not change SDK behavior.
+package consumed by compiled TypeScript, and [offline model routing](features/model-routing.md). It does not change SDK behavior.
 
 Use the current checkout's `CONVENTIONS.md` and `docs/iteration/roadmap.md` as the
 engineering contract. The fixtures in this skill are consumer applications, not
@@ -19,7 +19,7 @@ there is no mock fallback or automatic switch to a different provider.
 
 ## Launch
 
-Requirements: Unix/macOS, Rust/Cargo (MSRV 1.87), Python 3.11+ for bindings (`.venv/bin/python`
+Requirements: Git checkout, Unix/macOS, Rust/Cargo (MSRV 1.87), Python 3.11+ for bindings (`.venv/bin/python`
 if available, otherwise `python3`), `uv`, `maturin`, Node >=18, npm, and the repo's
 TypeScript dev dependencies (`npx --yes npm@10 ci --ignore-scripts` if
 `node_modules/.bin/tsc` is missing; npm 11 rejects the unpublished optional-platform lock entries).
@@ -41,6 +41,7 @@ trap '"$CONTROL" cleanup --run "$RUN"' EXIT
 "$CONTROL" launch --run "$RUN" --extended
 "$CONTROL" doctor --run "$RUN"
 "$CONTROL" drive --run "$RUN" --feature restart
+"$CONTROL" drive --run "$RUN" --feature model-routing
 "$CONTROL" drive --run "$RUN" --feature live-provider
 "$CONTROL" drive --run "$RUN" --feature python-binding
 "$CONTROL" drive --run "$RUN" --feature typescript-binding
@@ -54,9 +55,9 @@ Launch exits zero with `ready: true` only after all requested artifacts exist an
 match hashes. It builds the four registered Rust examples with `cargo build --locked
 -p orchest --message-format=json`, plus the following isolated consumers:
 
-1. Copies `fixtures/consumer.rs` into `RUN/scratch/consumer`. The generated Cargo
+1. Copies `fixtures/consumer.rs` and `fixtures/routing.rs` into `RUN/scratch/consumer`. The generated Cargo
    manifest depends on local `orchest` with `sqlite-session`, the `orchest-provider`
-   umbrella with `llm`, tokio, async-trait, and serde_json. It seeds its lockfile
+   umbrella with `llm`, `asr`, `tts`, `gen`, plus `orchest-protocol`, tokio, async-trait and serde_json. Local Orchest crates must match the npm version. It seeds its lockfile
    from the workspace lock, builds via `cargo build --manifest-path ... --target-dir
    <repo>/target`, and retains the resolved `consumer.Cargo.lock`. Resolving the
    new consumer package may download missing crates; the production workspace's
@@ -110,6 +111,7 @@ doctor is expected to fail because scratch binaries have been removed.
 ```bash
 "$CONTROL" drive --run "$RUN" --feature live-provider
 "$CONTROL" drive --run "$RUN" --feature restart
+"$CONTROL" drive --run "$RUN" --feature model-routing
 "$CONTROL" drive --run "$RUN" --feature python-binding
 "$CONTROL" drive --run "$RUN" --feature typescript-binding
 "$CONTROL" drive --run "$RUN" --feature session

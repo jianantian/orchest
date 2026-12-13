@@ -16,6 +16,28 @@ use orchest_protocol::{
 };
 use orchest_provider_core::registry::{Entry, ProviderConfig};
 
+pub(crate) fn ambiguous_service(
+    cfg: &ProviderConfig,
+    operation: &str,
+    mut services: Vec<&str>,
+) -> ProtocolError {
+    services.sort_unstable();
+    let mut error = ProtocolError::new(
+        ErrorCode::NoMatchingProvider,
+        format!(
+            "Specify a service for {} {operation}: {}",
+            cfg.provider,
+            services.join(", ")
+        ),
+    )
+    .with_provider(&cfg.provider)
+    .with_model(&cfg.model);
+    error.diagnostic_metadata = serde_json::json!({
+        "reason": "ambiguous_service", "operation": operation, "services": services,
+    });
+    error
+}
+
 /// The registry: one typed bucket of [`Entry`]s per capability. Entries are
 /// **static descriptors + factories** — descriptors are queried before any
 /// provider is instantiated.

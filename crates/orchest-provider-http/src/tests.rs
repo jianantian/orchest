@@ -640,3 +640,127 @@ fn elss_is_a_valid_provider_via_its_entry() {
     let normalized = normalize_provider_model("elss/claude-sonnet-5").expect("elss is valid");
     assert_eq!(normalized.provider, "elss");
 }
+
+fn chat_config(model: &str, endpoint: &str) -> ProviderRuntimeConfig {
+    ProviderRuntimeConfig {
+        model: model.into(),
+        api_key: Some("test".into()),
+        api_key_env: None,
+        api_url: Some(endpoint.into()),
+        max_tokens: None,
+    }
+}
+
+#[test]
+fn facts_require_the_full_route_and_deployment() {
+    let direct = defaults::openai::API_URL;
+    let known = create_adapter_with_facts(
+        chat_config("openai/chat/gpt-5.4", direct),
+        ChatModelFacts {
+            context_window_size: Some(123),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let caps = known.capabilities();
+    assert_eq!(caps.context_window_size, Some(123));
+    assert_eq!(caps.max_output_tokens, None);
+    let price = caps.pricing.unwrap();
+    assert_eq!(price.currency, "USD");
+    assert_eq!(price.tiers[0].rates.text_input_per_million, 2.5);
+
+    for (model, url) in [
+        ("elss/chat/gpt-5.4", direct),
+        ("openrouter/openai/gpt-5.4", defaults::openrouter::API_URL),
+        ("openai/chat/openai/gpt-5.4", direct),
+        ("openai/gpt-5.4", "https://example.org"),
+        ("openai/gpt-5.4-preview", direct),
+        ("anthropic/claude-sonnet-4-6", "https://example.org"),
+        (
+            "elss/messages/claude-sonnet-4-6",
+            defaults::anthropic::API_URL,
+        ),
+        ("minimax/MiniMax-M3-next", defaults::minimax::API_URL),
+        ("deepseek/deepseek-v4-pro-next", defaults::deepseek::API_URL),
+        ("volcengine/unknown", defaults::volcengine::API_URL),
+    ] {
+        let caps = create_adapter_from_config(chat_config(model, url))
+            .unwrap()
+            .capabilities();
+        assert_eq!(caps.context_window_size, None, "{model}");
+        assert_eq!(caps.max_output_tokens, None, "{model}");
+        assert!(caps.pricing.is_none(), "{model}");
+    }
+    assert!(catalog::find_model("gpt-5.4").is_some());
+    assert!(catalog::find_model("minimax/MiniMax-M3")
+        .unwrap()
+        .pricing
+        .is_none());
+}
+
+#[test]
+fn invalid_facts_and_excessive_config_limits_fail_at_construction() {
+    let config = || {
+        chat_config(
+            "anthropic/messages/claude-sonnet-4-6",
+            defaults::anthropic::API_URL,
+        )
+    };
+    for facts in [
+        ChatModelFacts {
+            context_window_size: Some(0),
+            ..Default::default()
+        },
+        ChatModelFacts {
+            max_output_tokens: Some(0),
+            ..Default::default()
+        },
+        ChatModelFacts {
+            pricing: Some(ModelPricing::flat_text("USD", -1.0, 0.0)),
+            ..Default::default()
+        },
+    ] {
+        assert!(create_adapter_with_facts(config(), facts).is_err());
+    }
+    let mut cfg = config();
+    cfg.max_tokens = Some(64_001);
+    assert!(create_adapter_from_config(cfg).is_err());
+}
+
+#[tokio::test]
+async fn legacy_and_explicit_construction_send_the_same_chat_and_first_text() {
+    let mut bodies = Vec::new();
+    for explicit in [false, true] {
+        let (url, capture) = serve_openai_sse_capture_full_request().await;
+        let config = chat_config("openai/chat/private/vNext", &url);
+        let adapter = if explicit {
+            create_adapter_with_facts(
+                config,
+                ChatModelFacts {
+                    context_window_size: Some(123),
+                    pricing: Some(ModelPricing::flat_text("USD", 1.0, 0.0)),
+                    ..Default::default()
+                },
+            )
+        } else {
+            create_adapter_from_config(config)
+        }
+        .unwrap();
+        assert_eq!(adapter.model_name(), "private/vNext");
+        let (tx, mut rx) = mpsc::channel(8);
+        let response = adapter
+            .complete(&[], &[], &RequestOptions::default(), Some(tx))
+            .await
+            .unwrap();
+        assert!(matches!(rx.recv().await, Some(StreamEvent::Text { delta }) if delta == "ok"));
+        let Some(StreamEvent::Done { usage }) = rx.recv().await else {
+            panic!("expected usage")
+        };
+        assert_eq!(usage.cost_usd, explicit.then_some(0.000001));
+        assert_eq!(usage.cost_usd, response.usage.cost_usd);
+        let raw = capture.await.unwrap();
+        let (_, body) = raw.split_once("\r\n\r\n").unwrap();
+        bodies.push(serde_json::from_str::<serde_json::Value>(body).unwrap());
+    }
+    assert_eq!(bodies[0], bodies[1]);
+}

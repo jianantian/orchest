@@ -78,6 +78,8 @@ fn supports_adaptive(model: &str) -> bool {
         protocol: Protocol::Messages,
         model,
         catalog: crate::catalog::find_model(model),
+        direct: true,
+        facts: &crate::ChatModelFacts::UNKNOWN,
     };
     ANTHROPIC_PROFILE.messages_supports_adaptive(&cx)
 }
@@ -398,7 +400,7 @@ fn adaptive_path_leaves_max_tokens_alone() {
 fn capabilities_read_context_window_from_profile() {
     // The profile's context_window flows into adapter capabilities — the
     // source the runtime backfills ModelSpec.context_window_size from (#221).
-    let sonnet = adapter_with("claude-sonnet-4-20250514", 4096);
+    let sonnet = adapter_with("claude-sonnet-4-6", 4096);
     assert_eq!(sonnet.capabilities().context_window_size, Some(1_000_000));
     let haiku = adapter_with("claude-haiku-4-5", 4096);
     assert_eq!(haiku.capabilities().context_window_size, Some(200_000));
@@ -1024,10 +1026,8 @@ async fn done_usage_matches_model_response() {
     let done_usage = done_usage.expect("should have Done event");
     assert_eq!(done_usage.input_tokens, response.usage.input_tokens);
     assert_eq!(done_usage.output_tokens, response.usage.output_tokens);
-    assert!(
-        response.usage.cost_usd.is_some(),
-        "response should have cost_usd filled by adapter"
-    );
+    assert_eq!(response.usage.cost_usd, None);
+    assert_eq!(done_usage.cost_usd, response.usage.cost_usd);
 }
 
 #[test]
@@ -1263,4 +1263,90 @@ async fn create_adapter_from_config_routes_anthropic_through_new_path() {
         .await
         .expect("request should complete");
     assert!(matches!(&response.content[0], ContentBlock::Text(t) if t == "Hello"));
+}
+
+#[tokio::test]
+async fn custom_messages_uses_explicit_price_and_enforces_limit_after_thinking() {
+    let (url, capture) = serve_sse_once_capture(MINIMAL_SSE).await;
+    let adapter = crate::create_adapter_with_facts(
+        crate::ProviderRuntimeConfig {
+            model: "elss/messages/Team/private".into(),
+            api_key: Some("test".into()),
+            api_key_env: None,
+            api_url: Some(url),
+            max_tokens: None,
+        },
+        crate::ChatModelFacts {
+            max_output_tokens: Some(100),
+            pricing: Some(crate::ModelPricing::flat_text("USD", 1.0, 0.0)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let options = RequestOptions {
+        thinking: ThinkingLevel::High,
+        thinking_budget_tokens: Some(100),
+        ..Default::default()
+    };
+    let err = adapter
+        .complete(&[], &[], &options, None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code.as_deref(), Some("invalid_max_tokens"));
+
+    let (tx, mut events) = mpsc::channel(16);
+    let response = adapter
+        .complete(&[], &[], &default_options(), Some(tx))
+        .await
+        .unwrap();
+    let raw = capture.await.unwrap();
+    assert!(raw.starts_with("POST /v1/messages "));
+    let body: serde_json::Value =
+        serde_json::from_str(raw.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(body["model"], "Team/private");
+    assert_eq!(body["max_tokens"], 100);
+    assert_eq!(response.usage.cost_usd, Some(0.00001));
+    while let Some(event) = events.recv().await {
+        if let StreamEvent::Done { usage } = event {
+            assert_eq!(usage.cost_usd, response.usage.cost_usd);
+            return;
+        }
+    }
+    panic!("missing final usage");
+}
+
+#[tokio::test]
+async fn cache_only_usage_retains_the_cost() {
+    let url = serve_sse_once(r#"event: message_start
+data: {"message":{"usage":{"input_tokens":0,"cache_read_input_tokens":50,"cache_creation_input_tokens":20}}}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}}
+
+event: message_stop
+data: {}
+
+"#).await;
+    let mut price = crate::ModelPricing::flat_text("USD", 1.0, 1.0);
+    price.tiers[0].rates.cache_read_per_million = Some(2.0);
+    price.tiers[0].rates.cache_write_per_million = Some(5.0);
+    let adapter = crate::create_adapter_with_facts(
+        crate::ProviderRuntimeConfig {
+            model: "elss/messages/Team/private".into(),
+            api_key: Some("test".into()),
+            api_key_env: None,
+            api_url: Some(url),
+            max_tokens: Some(100),
+        },
+        crate::ChatModelFacts {
+            pricing: Some(price),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let result = adapter
+        .complete(&[], &[], &default_options(), None)
+        .await
+        .unwrap();
+    assert_eq!(result.usage.cost_usd, Some(0.0002));
 }

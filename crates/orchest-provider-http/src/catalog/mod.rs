@@ -636,12 +636,11 @@ fn volcengine_models() -> LlmProviderInfo {
 
 fn minimax_models() -> LlmProviderInfo {
     // Source: docs/external/minimax/llm/desc.md:21-29 (model table)
-    // Pricing: pricing.md 缺失(研究文档 §八),pricing 字段为 0.0 占位待补。
+    // No published price in the bundled data.
     // Context: M3 1M, M2.x series 204_800.
     // M3 supports native multimodal (text + image + video) per
     // docs/external/minimax/llm/api.md:843. M2.x supports text + tools only.
     // Her (M2-her) excluded — uses non-Anthropic chat protocol (research §九, PRD non-goal).
-    let pricing_placeholder = || ModelPricing::flat_text("USD", 0.0, 0.0);
     let m2_input_modalities: &[Modality] = &[Modality::Text];
     let m3_input_modalities: &[Modality] = &[Modality::Text, Modality::Image];
     let text_only_output: &[Modality] = &[Modality::Text];
@@ -671,7 +670,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m3_input_modalities,
             output_modalities: text_only_output,
             scenes: m3_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.7",
@@ -685,7 +684,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.7-highspeed",
@@ -699,7 +698,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.5",
@@ -713,7 +712,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.5-highspeed",
@@ -727,7 +726,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.1",
@@ -741,7 +740,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.1-highspeed",
@@ -755,7 +754,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2",
@@ -769,7 +768,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
     ];
 
@@ -841,6 +840,38 @@ fn elss_provider() -> LlmProviderInfo {
             model_id_example: "elss/messages/claude-sonnet-5",
         },
     }
+}
+
+/// Only the selected direct service can supply compatibility facts.
+/// Compare the final URL so environment overrides follow the same rules as config.
+pub(crate) fn deployment_model(
+    provider: &str,
+    protocol: crate::protocol::Protocol,
+    endpoint: &str,
+    model: &str,
+) -> (bool, Option<&'static LlmModelEntry>) {
+    use crate::defaults;
+    use crate::protocol::Protocol::{Chat, Messages};
+    static ANTHROPIC: LazyLock<LlmProviderInfo> = LazyLock::new(anthropic_models);
+    static OPENAI: LazyLock<LlmProviderInfo> = LazyLock::new(openai_models);
+    static DEEPSEEK: LazyLock<LlmProviderInfo> = LazyLock::new(deepseek_models);
+    static VOLCENGINE: LazyLock<LlmProviderInfo> = LazyLock::new(volcengine_models);
+    static MINIMAX: LazyLock<LlmProviderInfo> = LazyLock::new(minimax_models);
+    let service = match (provider, protocol, endpoint) {
+        ("anthropic", Messages, defaults::anthropic::API_URL) => &ANTHROPIC,
+        ("openai", Chat, defaults::openai::API_URL) => &OPENAI,
+        ("deepseek", Chat, "https://api.deepseek.com/v1/chat/completions") => &DEEPSEEK,
+        ("volcengine", Chat, defaults::volcengine::API_URL) => &VOLCENGINE,
+        ("minimax", Messages, defaults::minimax::API_URL) => &MINIMAX,
+        _ => return (false, None),
+    };
+    let LlmModelList::Known(rows) = &service.models else {
+        return (true, None);
+    };
+    let row = rows
+        .iter()
+        .find(|row| row.model_id.split_once('/') == Some((provider, model)));
+    (true, row)
 }
 
 fn build_catalog() -> Vec<LlmProviderInfo> {

@@ -24,6 +24,7 @@ pub use catalog::{
 
 pub mod defaults;
 pub mod pricing;
+pub use pricing::ChatModelFacts;
 pub mod registry;
 pub mod types;
 pub use types::*;
@@ -87,6 +88,24 @@ pub fn chat_entries() -> Vec<Entry<Box<dyn ChatModel>>> {
         .collect()
 }
 
+pub fn aliyun_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::aliyun::from_provider_config(cfg)?))
+}
+
+pub fn assemblyai_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::assemblyai::from_provider_config(cfg)?))
+}
+
+pub fn speechmatics_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::speechmatics::from_provider_config(cfg)?))
+}
+
 /// REST/batch one-shot ASR dialects (AssemblyAI; Speechmatics). Streaming
 /// ASR lives in `orchest-provider-stream`. Entries expand 1:1 from the HTTP
 /// ASR catalog with model-pinned factories.
@@ -101,18 +120,15 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
                 let mut pinned = cfg.clone();
                 pinned.provider = provider.to_string();
                 pinned.model = model.to_string();
-                let handle: Box<dyn Asr> = match provider {
-                    "aliyun" => Box::new(asr::aliyun::from_provider_config(&pinned)?),
-                    "assemblyai" => Box::new(asr::assemblyai::from_provider_config(&pinned)?),
-                    "speechmatics" => Box::new(asr::speechmatics::from_provider_config(&pinned)?),
-                    other => {
-                        return Err(ProtocolError::new(
-                            ErrorCode::UnknownProvider,
-                            format!("no http ASR dialect for {other}"),
-                        ))
-                    }
-                };
-                Ok(handle)
+                match provider {
+                    "aliyun" => aliyun_batch_asr(&pinned),
+                    "assemblyai" => assemblyai_batch_asr(&pinned),
+                    "speechmatics" => speechmatics_batch_asr(&pinned),
+                    other => Err(ProtocolError::new(
+                        ErrorCode::UnknownProvider,
+                        format!("no http ASR dialect for {other}"),
+                    )),
+                }
             })
         })
         .collect()
@@ -129,19 +145,37 @@ pub fn tts_entries() -> Vec<Entry<Box<dyn Tts>>> {
 /// uses real submit -> poll -> fetch. Construction is sync (fits the wall).
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn gen_entries() -> Vec<Entry<Box<dyn GenTask>>> {
+    gen_services().into_iter().map(|s| s.entry).collect()
+}
+
+/// Named generation services for explicit construction through the provider facade.
+pub fn gen_services() -> Vec<orchest_provider_core::gen::GenService> {
+    use orchest_provider_core::gen::GenService;
     vec![
-        Entry::new(gen::minimax_music::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::minimax_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::mureka::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::mureka::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::aliyun_music::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::aliyun_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
-        Entry::new(gen::suno::entry_descriptor(), |cfg| {
-            Ok(Box::new(gen::suno::from_provider_config(cfg)?) as Box<dyn GenTask>)
-        }),
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::minimax_music::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::minimax_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::mureka::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::mureka::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::aliyun_music::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::aliyun_music::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
+        GenService {
+            name: "music",
+            entry: Entry::new(gen::suno::entry_descriptor(), |cfg| {
+                Ok(Box::new(gen::suno::from_provider_config(cfg)?) as Box<dyn GenTask>)
+            }),
+        },
     ]
 }
 
@@ -166,13 +200,22 @@ pub fn create_adapter(
 pub fn create_adapter_from_config(
     config: ProviderRuntimeConfig,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    create_adapter_with_facts(config, ChatModelFacts::default())
+}
+
+/// Construct an adapter with optional facts scoped to this deployment.
+pub fn create_adapter_with_facts(
+    config: ProviderRuntimeConfig,
+    facts: ChatModelFacts,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    facts.validate()?;
     let normalized = normalize_provider_model(&config.model)?;
     // All providers resolve through the protocol-factory path (ADR-0002 Phase 3).
     // `normalize_provider_model` has already validated the provider, so the entry
     // is present.
     let entry = protocol::provider_entry(normalized.provider)
         .ok_or_else(|| unknown_provider(normalized.provider))?;
-    create_adapter_via_protocol(entry, &normalized, &config)
+    create_adapter_via_protocol(entry, &normalized, &config, &facts)
 }
 
 /// Resolve `normalized` into a [`ResolvedModel`](protocol::ResolvedModel) and
@@ -183,6 +226,7 @@ fn create_adapter_via_protocol(
     entry: &'static protocol::ProviderEntry,
     normalized: &NormalizedProviderModel<'_>,
     config: &ProviderRuntimeConfig,
+    facts: &ChatModelFacts,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
     let proto = match normalized.protocol {
         Some(explicit) => {
@@ -222,7 +266,9 @@ fn create_adapter_via_protocol(
         provider: entry,
         protocol: proto,
         model: normalized.model,
-        catalog: catalog::find_model(normalized.model),
+        catalog: None,
+        direct: false,
+        facts,
     };
 
     let provider_config = ProviderConfig {

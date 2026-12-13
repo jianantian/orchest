@@ -424,6 +424,8 @@ fn cx() -> ResolvedModel<'static> {
         protocol: Protocol::Chat,
         model: "anthropic/claude-sonnet-4",
         catalog: None,
+        direct: true,
+        facts: &crate::ChatModelFacts::UNKNOWN,
     }
 }
 

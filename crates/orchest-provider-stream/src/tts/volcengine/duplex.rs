@@ -129,7 +129,8 @@ impl VolcengineTts {
         &self,
         mut request: TtsDuplexRequest,
     ) -> Result<TtsDuplexHandle, ProtocolError> {
-        CATALOG_EXT.validate_duplex_options(&mut request.options)?;
+        self.capabilities_for_model()
+            .validate_duplex_options(&mut request.options)?;
         if !matches!(
             request.format,
             AudioFormat::Mp3

@@ -22,6 +22,48 @@ use orchest_protocol::{
 use serde_json::json;
 use tokio::time::Instant;
 
+/// Encode an opaque ID once, preserving any existing signed query parameters.
+fn model_url(base: &str, field: &str, model: &str) -> Result<String, ProtocolError> {
+    if let Some((_, query)) = base.split_once('?') {
+        let mut present = false;
+        for (name, value) in form_urlencoded::parse(query.as_bytes()) {
+            if name == field {
+                if present || value != model {
+                    return Err(ProtocolError::new(
+                        ErrorCode::InvalidRequest,
+                        format!("conflicting {field} in ASR URL"),
+                    ));
+                }
+                present = true;
+            }
+        }
+        if present {
+            return Ok(base.to_owned());
+        }
+    }
+    let separator = if base.contains('?') { '&' } else { '?' };
+    let pair = form_urlencoded::Serializer::new(String::new())
+        .append_pair(field, model)
+        .finish();
+    Ok(format!("{base}{separator}{pair}"))
+}
+
+#[test]
+fn opaque_model_is_a_single_query_value() {
+    let base = "wss://host/path?tenant=one";
+    for field in ["model", "model_id"] {
+        let id = "Private/A+&?#雪";
+        let url = model_url(base, field, id).unwrap();
+        assert_eq!(
+            url,
+            format!("{base}&{field}=Private%2FA%2B%26%3F%23%E9%9B%AA")
+        );
+        assert_eq!(model_url(&url, field, id).unwrap(), url);
+        assert!(model_url(&url, field, "other").is_err());
+        assert!(model_url(&format!("{url}&{field}=other"), field, id).is_err());
+    }
+}
+
 /// Key of the `CapabilityExt::Asr` object that says whether the dialect honours
 /// `SessionInput::Finalize` (ADR-0006 D8 `client_finalize`); read it back with
 /// `CapabilityDescriptor::client_finalize`.

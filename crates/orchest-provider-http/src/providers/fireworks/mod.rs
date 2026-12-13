@@ -77,6 +77,8 @@ pub fn build_chat_adapter(
         protocol: resolved.protocol,
         model: &model,
         catalog: None,
+        direct: false,
+        facts: resolved.facts,
     };
     crate::chat::ChatAdapter::build(config, &resolved, api_key, api_url)
 }

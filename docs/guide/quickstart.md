@@ -52,6 +52,12 @@ let model: Arc<dyn ModelAdapter> =
 - **model 字符串是 `provider/model`**：前缀选 provider（`anthropic` / `openai` / `deepseek` / `openrouter`），后缀是该 provider 的原生模型名。
 - **API key 解析顺序**：显式 `api_key` → `api_key_env` 指定的环境变量 → provider 默认环境变量。本例用 `api_key_env`。
 
+### Chat 模型的窗口和费用
+
+目录外的模型可以直接调用。自定义部署和网关不会继承同名直连模型的窗口或价格。可用 `orchest_provider::create_adapter_with_facts(config, facts)` 为单个部署传入 `ChatModelFacts`，其中 `context_window_size` 和 `max_output_tokens` 是 token 上限，`pricing` 按指定币种每百万 token 计价。运行时单独设置的 `ModelSpec.context_window_size` 仍优先生效。窗口未知时，运行时跳过基于窗口的预检和自动压缩。
+
+没有美元价格时，SDK 保留 token 用量，`cost_usd` 为 `None`。显式美元零价且服务返回用量时，费用为 `Some(0.0)`。`BudgetGuard` 跳过未知费用，混合调用的金额只包含已知小计。需要严格金额上限的应用应在调用前拒绝缺少美元价格或无法完整计量的部署。
+
 ## 4. 注册一个 tool
 
 tool 是模型可以调用的能力。实现 `Tool` trait 的 6 个方法，包装成 `Arc<dyn Tool>` 注册进 `ToolRegistry`：
@@ -178,6 +184,22 @@ handle.wait().await;
 ```bash
 ANTHROPIC_API_KEY=sk-... cargo run --example basic_agent_run
 ```
+
+### 已知模型 ID 的语音调用
+
+在启用 `orchest-provider` 的 `asr` feature 后，直接指定服务和部署 ID。Aliyun 同时支持批量和流式识别，省略服务会产生歧义。
+
+```rust
+use orchest_provider::{asr, ProviderConfig};
+
+let cfg = ProviderConfig::new("aliyun", "private/team-a/vNext")
+    .with_api_key(std::env::var("DASHSCOPE_API_KEY")?);
+let recognizer = asr::build(&cfg, Some("streaming"))?;
+```
+
+批量识别使用 `Some("batch")` 和 `transcribe`，流式识别使用 `Some("streaming")` 和 `start_stream`。在 Python 与 Node 中，选择对应的函数就能区分服务。模型 ID 是否可用由服务端决定。已有目录可用于查询和选择默认值。上层应用负责选择部署、切换模型和管理凭据。
+
+合成使用 `orchest_provider::tts::build(&cfg)`。火山 TTS 的资源由 `options.resource_id` 指定，未提供时使用模型字段。说话人由每次合成请求的 voice 指定。Rust 全双工对话使用 `orchest_provider::realtime::build(&cfg)`，传入火山的模型、访问凭据和 `options.app_id`。切换部署时新建会话，旧会话可以独立关闭。
 
 ## 8. 下一步
 

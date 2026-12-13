@@ -137,6 +137,8 @@ agent.register_tool(get_weather, approval="never")   # "never" | "when_risky" | 
 
 ## 4. 原子下游 API
 
+使用已有协议的新部署时，给 `transcribe` 或 `start_asr_stream` 同时传入 `provider` 和 `model`。例如将下方流式识别的模型换成账号下的 `private/team-a/vNext`，无需先更新本地目录。省略 `model` 仍使用原默认值。火山流式识别只接受 `bigmodel`。
+
 不需要 agent loop 时，可直接使用 completion、结构化判断、一次性 ASR 和 realtime ASR：
 
 ```python
@@ -226,6 +228,26 @@ realtime 事件按 [ADR-0006](../adr/0006-voice-session-model.md) 的语音模�
 
 `on_event` 必须是同步 callback；返回 coroutine 或抛出异常会终止输入，
 并由 `wait()` 抛出原始异常。
+
+### 生成图片、视频和音乐
+
+把服务接受的完整模型 ID 传给 `model`。火山图片和视频分别使用 `output="image"` 和 `output="video"`。MiniMax 音乐使用 `provider="minimax"` 和 `output="music"`。
+
+```python
+import asyncio
+import os
+from orchest import generate
+
+result = asyncio.run(generate(
+    provider="volcengine", model=os.environ["ARK_VIDEO_MODEL"], output="video",
+    prompt="雪落在松枝上", api_key_env="ARK_API_KEY", timeout_ms=300_000,
+))
+for asset in result["assets"]:
+    if asset["role"] == "primary" and asset["kind"] == "url":
+        print(asset["media_type"], asset["url"])
+```
+
+`generate` 只提交一次，默认最多等待 300 秒。视频末帧的角色是 `preview`。超时或取消协程只停止本地等待，上游任务可能继续运行。该入口无法恢复未取回的任务，再次调用会提交新任务。
 
 ## 5. 消费事件
 

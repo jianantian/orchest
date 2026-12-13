@@ -32,6 +32,8 @@ fn ctx(model: &str) -> ResolvedModel<'_> {
         protocol: Protocol::Messages,
         model,
         catalog: crate::catalog::find_model(model),
+        direct: true,
+        facts: &crate::ChatModelFacts::UNKNOWN,
     }
 }
 
