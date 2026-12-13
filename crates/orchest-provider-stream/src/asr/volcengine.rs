@@ -508,11 +508,13 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<VolcengineAsr, Proto
     let api_key = cfg.api_key.clone().ok_or_else(|| {
         ProtocolError::new(ErrorCode::MissingApiKey, "volcengine ASR requires api_key")
     })?;
-    let model = if cfg.model.is_empty() {
-        "bigmodel".to_string()
-    } else {
-        cfg.model.clone()
-    };
+    if !cfg.model.is_empty() && cfg.model != "bigmodel" {
+        return Err(ProtocolError::new(
+            ErrorCode::InvalidRequest,
+            "Volcengine ASR requires bigmodel",
+        ));
+    }
+    let model = "bigmodel".to_string();
     let access_key = cfg
         .options
         .get("access_key")
@@ -571,6 +573,16 @@ impl Asr for VolcengineAsr {
         mut request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
         CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        if request
+            .options
+            .get("model_name")
+            .is_some_and(|model| model != "bigmodel")
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidRequest,
+                "Volcengine ASR requires model_name bigmodel",
+            ));
+        }
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -781,6 +793,25 @@ mod tests {
             payload,
             is_last,
         }
+    }
+
+    #[tokio::test]
+    async fn fixed_model_cannot_be_overridden_by_request_options() {
+        let cfg = ProviderConfig::new("volcengine", "bigmodel")
+            .with_api_key("test")
+            .with_api_url("wss://127.0.0.1:1");
+        let error = from_provider_config(&cfg)
+            .unwrap()
+            .start_stream(StreamingTranscribeRequest {
+                format: orchest_protocol::AudioFormat::Pcm,
+                language: None,
+                options: serde_json::json!({"model_name":"other"}),
+            })
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert!(error.message.contains("model_name"));
     }
 
     fn utterance(text: &str, definite: bool, start_time: i32) -> VolcengineUtterance {

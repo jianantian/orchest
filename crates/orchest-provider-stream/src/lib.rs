@@ -25,6 +25,30 @@ pub mod tts;
 use orchest_protocol::{Asr, ErrorCode, ProtocolError, RealtimeSession, Tts};
 use orchest_provider_core::registry::Entry;
 
+pub fn volcengine_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::volcengine::from_provider_config(cfg)?))
+}
+
+pub fn deepgram_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::deepgram::from_provider_config(cfg)?))
+}
+
+pub fn soniox_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::soniox::from_provider_config(cfg)?))
+}
+
+pub fn elevenlabs_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::elevenlabs::from_provider_config(cfg)?))
+}
+
 pub fn aliyun_streaming_asr(
     cfg: &orchest_provider_core::registry::ProviderConfig,
 ) -> Result<Box<dyn Asr>, ProtocolError> {
@@ -45,20 +69,17 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
                 let mut pinned = cfg.clone();
                 pinned.provider = provider.to_string();
                 pinned.model = model.to_string();
-                let handle: Box<dyn Asr> = match provider {
-                    "aliyun" => return aliyun_streaming_asr(&pinned),
-                    "volcengine" => Box::new(asr::volcengine::from_provider_config(&pinned)?),
-                    "deepgram" => Box::new(asr::deepgram::from_provider_config(&pinned)?),
-                    "soniox" => Box::new(asr::soniox::from_provider_config(&pinned)?),
-                    "elevenlabs" => Box::new(asr::elevenlabs::from_provider_config(&pinned)?),
-                    other => {
-                        return Err(ProtocolError::new(
-                            ErrorCode::UnknownProvider,
-                            format!("no stream ASR dialect for {other}"),
-                        ))
-                    }
-                };
-                Ok(handle)
+                match provider {
+                    "aliyun" => aliyun_streaming_asr(&pinned),
+                    "volcengine" => volcengine_streaming_asr(&pinned),
+                    "deepgram" => deepgram_streaming_asr(&pinned),
+                    "soniox" => soniox_streaming_asr(&pinned),
+                    "elevenlabs" => elevenlabs_streaming_asr(&pinned),
+                    other => Err(ProtocolError::new(
+                        ErrorCode::UnknownProvider,
+                        format!("no stream ASR dialect for {other}"),
+                    )),
+                }
             })
         })
         .collect()

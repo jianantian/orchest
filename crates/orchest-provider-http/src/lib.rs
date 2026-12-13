@@ -88,6 +88,24 @@ pub fn chat_entries() -> Vec<Entry<Box<dyn ChatModel>>> {
         .collect()
 }
 
+pub fn aliyun_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::aliyun::from_provider_config(cfg)?))
+}
+
+pub fn assemblyai_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::assemblyai::from_provider_config(cfg)?))
+}
+
+pub fn speechmatics_batch_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::speechmatics::from_provider_config(cfg)?))
+}
+
 /// REST/batch one-shot ASR dialects (AssemblyAI; Speechmatics). Streaming
 /// ASR lives in `orchest-provider-stream`. Entries expand 1:1 from the HTTP
 /// ASR catalog with model-pinned factories.
@@ -102,18 +120,15 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
                 let mut pinned = cfg.clone();
                 pinned.provider = provider.to_string();
                 pinned.model = model.to_string();
-                let handle: Box<dyn Asr> = match provider {
-                    "aliyun" => Box::new(asr::aliyun::from_provider_config(&pinned)?),
-                    "assemblyai" => Box::new(asr::assemblyai::from_provider_config(&pinned)?),
-                    "speechmatics" => Box::new(asr::speechmatics::from_provider_config(&pinned)?),
-                    other => {
-                        return Err(ProtocolError::new(
-                            ErrorCode::UnknownProvider,
-                            format!("no http ASR dialect for {other}"),
-                        ))
-                    }
-                };
-                Ok(handle)
+                match provider {
+                    "aliyun" => aliyun_batch_asr(&pinned),
+                    "assemblyai" => assemblyai_batch_asr(&pinned),
+                    "speechmatics" => speechmatics_batch_asr(&pinned),
+                    other => Err(ProtocolError::new(
+                        ErrorCode::UnknownProvider,
+                        format!("no http ASR dialect for {other}"),
+                    )),
+                }
             })
         })
         .collect()

@@ -12,14 +12,72 @@ struct Endpoint {
     factory: Option<Factory>,
 }
 
-const ENDPOINTS: &[Endpoint] = &[Endpoint {
-    provider: "aliyun",
-    service: "streaming",
-    #[cfg(feature = "stream")]
-    factory: Some(orchest_provider_stream::aliyun_streaming_asr),
-    #[cfg(not(feature = "stream"))]
-    factory: None,
-}];
+const ENDPOINTS: &[Endpoint] = &[
+    Endpoint {
+        provider: "aliyun",
+        service: "streaming",
+        #[cfg(feature = "stream")]
+        factory: Some(orchest_provider_stream::aliyun_streaming_asr),
+        #[cfg(not(feature = "stream"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "aliyun",
+        service: "batch",
+        #[cfg(feature = "http")]
+        factory: Some(orchest_provider_http::aliyun_batch_asr),
+        #[cfg(not(feature = "http"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "assemblyai",
+        service: "batch",
+        #[cfg(feature = "http")]
+        factory: Some(orchest_provider_http::assemblyai_batch_asr),
+        #[cfg(not(feature = "http"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "speechmatics",
+        service: "batch",
+        #[cfg(feature = "http")]
+        factory: Some(orchest_provider_http::speechmatics_batch_asr),
+        #[cfg(not(feature = "http"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "volcengine",
+        service: "streaming",
+        #[cfg(feature = "stream")]
+        factory: Some(orchest_provider_stream::volcengine_streaming_asr),
+        #[cfg(not(feature = "stream"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "deepgram",
+        service: "streaming",
+        #[cfg(feature = "stream")]
+        factory: Some(orchest_provider_stream::deepgram_streaming_asr),
+        #[cfg(not(feature = "stream"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "soniox",
+        service: "streaming",
+        #[cfg(feature = "stream")]
+        factory: Some(orchest_provider_stream::soniox_streaming_asr),
+        #[cfg(not(feature = "stream"))]
+        factory: None,
+    },
+    Endpoint {
+        provider: "elevenlabs",
+        service: "streaming",
+        #[cfg(feature = "stream")]
+        factory: Some(orchest_provider_stream::elevenlabs_streaming_asr),
+        #[cfg(not(feature = "stream"))]
+        factory: None,
+    },
+];
 
 /// Use the supplied model verbatim. Omit the service only for single-service providers.
 pub fn build(cfg: &ProviderConfig, service: Option<&str>) -> Result<Box<dyn Asr>, ProtocolError> {
