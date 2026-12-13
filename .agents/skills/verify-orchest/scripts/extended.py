@@ -10,7 +10,7 @@ import sqlite3
 import uuid
 from urllib.parse import urlsplit
 
-FEATURES = ("live-provider", "restart", "python-binding", "typescript-binding")
+FEATURES = ("live-provider", "restart", "python-binding", "typescript-binding", "model-routing")
 
 
 def credentials(root):
@@ -49,22 +49,28 @@ def bootstrap(root, run, execute, write, digest):
     project = scratch / "consumer"
     (project / "src").mkdir(parents=True)
     shutil.copy2(fixtures / "consumer.rs", project / "src/main.rs")
+    (project / "src/bin").mkdir()
+    shutil.copy2(fixtures / "routing.rs", project / "src/bin/routing.rs")
+    version = json.loads((root / "package.json").read_text())["version"]
     dependencies = (
-        '[package]\nname="verify-orchest-consumer"\nversion="0.0.0"\nedition="2021"\n'
+        f'[package]\nname="verify-orchest-consumer"\nversion="{version}"\nedition="2021"\n'
         '[workspace]\n[dependencies]\n'
-        f'orchest={{path={json.dumps(str(root / "crates/orchest"))},features=["sqlite-session"]}}\n'
-        f'orchest-provider={{path={json.dumps(str(root / "crates/orchest-provider"))},features=["llm"]}}\n'
+        f'orchest={{path={json.dumps(str(root / "crates/orchest"))},version="={version}",features=["sqlite-session"]}}\n'
+        f'orchest-provider={{path={json.dumps(str(root / "crates/orchest-provider"))},version="={version}",features=["llm","asr","tts","gen"]}}\n'
+        f'orchest-protocol={{path={json.dumps(str(root / "crates/orchest-protocol"))},version="={version}"}}\n'
         'tokio={version="1",features=["full"]}\nasync-trait="0.1"\nserde_json="1"\n'
     )
     (project / "Cargo.toml").write_text(dependencies)
     shutil.copy2(root / "Cargo.lock", project / "Cargo.lock")
     # New consumer has its own package entry. Seed from the workspace lock,
     # permit missing dependency downloads, and retain the resulting consumer lock.
-    execute(["cargo", "build", "--manifest-path", str(project / "Cargo.toml"),
-             "--target-dir", str(root / "target"), "--message-format=json"], root, run / "build-consumer", 600)
+    built = execute(["cargo", "build", "--manifest-path", str(project / "Cargo.toml"),
+                     "--target-dir", str(root / "target"), "--message-format=json"], root, run / "build-consumer", 600)
     shutil.copy2(project / "Cargo.lock", run / "consumer.Cargo.lock")
-    shutil.copy2(root / "target/debug/verify-orchest-consumer", scratch / "bin/verify-orchest-consumer")
-
+    binaries = {row["target"]["name"]: row["executable"]
+                for row in map(json.loads, built.splitlines()) if row.get("executable")}
+    for name in ("verify-orchest-consumer", "routing"):
+        shutil.copy2(binaries[name], scratch / "bin" / name)
     python = str(root / ".venv/bin/python") if (root / ".venv/bin/python").exists() else "python3"
     execute(["uv", "venv", "--python", python, str(scratch / "venv")], root, run / "build-venv", 120)
     interpreter = str(scratch / "venv/bin/python")
@@ -130,16 +136,19 @@ def bootstrap(root, run, execute, write, digest):
             dict(os.environ, ORCHEST_NODE_TEST_PACKAGE=str(installed)))
     shutil.copy2(fixtures / "binding.py", scratch / "binding.py")
     # Hash installed public package code and the staged consumer as well as binaries.
-    paths = [scratch / "bin/verify-orchest-consumer", scratch / "binding.py",
+    shutil.copy2(fixtures / "routing.py", scratch / "routing.py")
+    shutil.copy2(fixtures / "routing.cjs", consumer / "routing.cjs")
+    paths = [scratch / "bin/routing", scratch / "routing.py", consumer / "routing.cjs",
+             wheels[0], *archives, run / "packages.json", scratch / "bin/verify-orchest-consumer", scratch / "binding.py",
              consumer / "dist/binding.js", consumer / "binding.ts"]
     paths.extend((consumer / "node_modules/orchest-sdk").rglob("*"))
     paths.extend((consumer / f"node_modules/orchest-sdk-{key}").rglob("*"))
     paths.extend((scratch / "venv/lib").glob("python*/site-packages/orchest/*"))
-    artifacts = {str(p.relative_to(run)): digest(p) for p in paths if p.is_file()}
-    write(run / "packages.json", {"wheel": wheels[0].name, "wheel_sha256": digest(wheels[0]),
+    paths.extend((scratch / "venv/lib").glob("python*/site-packages/orchest_py.libs/*"))
+    write(run / "packages.json", {"version": version, "wheel": wheels[0].name, "wheel_sha256": digest(wheels[0]),
           "npm_archives": [{"name": archive.name, "sha256": digest(archive)} for archive in archives],
           "platform": key, "build": "local debug; not registry/release validation"})
-    return artifacts
+    return {str(p.relative_to(run)): digest(p) for p in paths if p.is_file()}
 
 
 def events(output):
@@ -230,6 +239,9 @@ def verify_log_extension(before, after):
 
 
 def drive(root, run, feature, work, env, execute, write):
+    if feature == "model-routing":
+        import routing
+        return routing.drive(root, run, work, env, execute, write)
     binary = str(run / "scratch/bin/verify-orchest-consumer")
     nonce = "orchest-" + uuid.uuid4().hex
     env["VERIFY_NONCE"] = nonce

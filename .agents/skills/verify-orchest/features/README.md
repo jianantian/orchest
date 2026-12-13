@@ -12,6 +12,7 @@ sub-features, not all of Orchest.
   credentials. Each process starts with its own working directory.
 - Run each feature at most once per evidence directory; fresh runs preserve earlier failures.
 - The original four examples and `restart` use a deterministic model boundary.
+  `model-routing` uses loopback HTTP and WSS with a temporary OpenSSL certificate.
   The other three extended features require real credentials; no mock fallback is allowed.
 - Use `launch --extended` for restart and bindings/provider coverage. See SKILL.md
   for isolated wheel/npm installation and credential selection.
@@ -33,6 +34,7 @@ is recorded in `../proof.md`.
 | approval | [Approve risky tools](approval.md) | `ToolRegistry::register`, `Approval::WhenRisky`, `respond(request_id, response)` |
 | discovery | [Discover deferred tools](discovery.md) | `enable_tool_search`, built-in `search_tools`, discovered Tool execution |
 | python | [Execute trusted Python](python.md) | `code_execution_executor`, `BareSubprocessExecutor`, `execute_python` |
+| model-routing | [Pinned artifacts and routing](model-routing.md) | Rust consumer, installed wheel and npm packages, Chat, ASR, TTS, Rust Realtime, image, music and video |
 | live-provider | [Live provider](live-provider.md) | provider umbrella factory, `AgentRun::start`, streamed text, real tool journal |
 | restart | [SQLite process restart](restart.md) | SQLite-backed start, process exit, log projection, missing-config rejection, `resume_with_input` |
 | python-binding | [Installed Python package](python-binding.md) | wheel import, tool decorator, `run_sync`, `run_stream`, `start_run`, `resume_session`, async Run |
