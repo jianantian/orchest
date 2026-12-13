@@ -23,6 +23,7 @@ pub use catalog::{
 };
 
 pub mod defaults;
+pub mod discovery;
 pub mod pricing;
 pub use pricing::ChatModelFacts;
 pub mod registry;

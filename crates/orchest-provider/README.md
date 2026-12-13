@@ -32,6 +32,42 @@ implementations get compiled in:
 
 Custom providers can be registered through `Registry::register_*`.
 
+## List models for one account
+
+Enable `llm` or `http`. Use `ModelDiscovery` when you want to show the models
+visible to an OpenAI or Anthropic API key. Pass the key explicitly and create
+a new instance for each account or deployment.
+
+```rust
+use orchest_provider::discovery::ModelDiscovery;
+use orchest_protocol::ProtocolError;
+use std::time::Duration;
+
+async fn show_models(key: &str) -> Result<(), ProtocolError> {
+    let mut models = ModelDiscovery::new("anthropic", key)?
+        .with_timeout(Duration::from_secs(10));
+    while let Some(page) = models.next_page().await? {
+        for model in page.models {
+            println!("{} {}", page.provider, model.id);
+        }
+    }
+    Ok(())
+}
+```
+
+Use `"openai"` for [OpenAI's single list](https://developers.openai.com/api/reference/resources/models/methods/list).
+[Anthropic](https://platform.claude.com/docs/en/api/models/list) uses cursors.
+Each call fetches at most one page. Only `None` means the list has ended.
+To use a private deployment, call `.with_endpoint("https://gateway.example/v1/models")?`
+before fetching the first page. Use a trusted full URL without credentials,
+query parameters or a fragment. The client sends your key to this address.
+
+The page identifies the provider and endpoint. Keep the account association
+in your application. Listing a model does not establish access to a particular
+operation. Missing fields remain unknown. Discovery never changes the offline
+`list_models` or `find_model` results. You can call an explicit model ID even
+when discovery fails or omits it.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
