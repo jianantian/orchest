@@ -53,6 +53,38 @@ export type DecisionAnswer =
   | { type: "boolean"; probability: number }
   | { type: "choice"; choice: string; probabilities?: Record<string, number>; confidence?: number }
   | { type: "score"; score: number; legend?: Record<string, unknown>; probabilities?: Record<string, number>; confidence?: number };
+export interface GenerationOptions {
+  provider: string;
+  model: string;
+  output: "image" | "video" | "music";
+  prompt: string;
+  service?: string;
+  apiKey?: string;
+  apiKeyEnv?: string;
+  apiUrl?: string;
+  /** Total wait across submission, polling and fetch. Defaults to 300000 ms. */
+  timeoutMs?: number;
+  params?: Record<string, unknown>;
+  music?: Record<string, unknown>;
+  /** Stops local waiting. The provider may still finish the job. */
+  signal?: AbortSignal;
+}
+
+export type GenerationAsset = {
+  role: "primary" | "preview" | "cover";
+} & (
+  | { kind: "url"; url: string; media_type: string | null }
+  | { kind: "bytes"; data: number[]; media_type: string }
+);
+
+export interface GenerationResult {
+  assets: GenerationAsset[];
+  diagnostic_metadata?: Record<string, unknown>;
+  duration_secs?: number;
+  timed_text?: { segments: { text: string; start: number; end?: number }[] };
+  track_meta?: Pick<GenerationResult, "duration_secs" | "timed_text">[];
+}
+
 export interface DecisionOptions {
   model: string;
   state: unknown;

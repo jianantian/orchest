@@ -5,6 +5,11 @@
 //! the handle and a reference to the original deployment, then rebuild with
 //! that deployment's config and credentials.
 
+#[cfg(feature = "gen")]
+mod generate;
+#[cfg(feature = "gen")]
+pub use generate::generate;
+
 use crate::ProviderConfig;
 use orchest_protocol::{ErrorCode, GenTask, Modality, ProtocolError};
 use orchest_provider_core::gen::GenService;

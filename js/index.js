@@ -86,6 +86,26 @@ async function decide(options) {
 }
 
 /**
+ * Submit once and wait for generated assets. Aborting stops local waiting.
+ * This call cannot resume an unfetched job.
+ * @param {import("./types").GenerationOptions} options
+ * @returns {Promise<import("./types").GenerationResult>}
+ */
+async function generate({ signal, ...options }) {
+  const task = new native.NativeGeneration();
+  const stop = () => task.stopWaiting();
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  try {
+    return await task.generate(options);
+  } catch (error) {
+    throw normalizeProviderError(error);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+/**
  * One-shot speech recognition over finished audio bytes.
  *
  * @param {Uint8Array} audio
@@ -526,6 +546,7 @@ exports.Run = Run;
 exports.RunError = RunError;
 exports.complete = complete;
 exports.decide = decide;
+exports.generate = generate;
 exports.transcribe = transcribe;
 exports.ProviderError = ProviderError;
 exports.AsrStream = AsrStream;

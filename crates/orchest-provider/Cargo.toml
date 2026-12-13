@@ -32,7 +32,7 @@ decision = ["http"]
 asr = ["http", "stream"]
 tts = ["http", "stream"]
 realtime = ["stream"]
-gen = ["http", "visual"]
+gen = ["http", "visual", "dep:tokio"]
 
 # Deterministic in-process `Asr`/`Tts` fakes (`fakes` module) for downstream
 # crates that need offline tests/demos without writing their own test double
@@ -51,6 +51,7 @@ orchest-provider-visual = { workspace = true, optional = true }
 
 async-trait = { version = "0.1", optional = true }
 bytes = { version = "1", optional = true }
+tokio = { version = "1", features = ["time"], optional = true }
 
 [dev-dependencies]
 async-trait = "0.1"
