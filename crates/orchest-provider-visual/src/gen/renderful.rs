@@ -26,23 +26,6 @@ pub struct RenderfulConfig {
 }
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Renderful HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Renderful HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 fn parse_err(what: &str, e: serde_json::Error) -> ProtocolError {
     ProtocolError::new(
         ErrorCode::ProviderHttpError,
@@ -159,13 +142,9 @@ impl RenderfulGen {
             .get(url)
             .bearer_auth(&self.config.api_key)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         serde_json::from_str(&text).map_err(|e| parse_err("poll", e))
     }
 }
@@ -223,13 +202,9 @@ impl GenTask for RenderfulGen {
             .bearer_auth(&self.config.api_key)
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(|e| parse_err("submit", e))?;
         Ok(GenHandle {
             id: parse_job_id(&value)

@@ -139,22 +139,42 @@ async fn video_survives_a_default_change_and_recovery_only_queries_the_saved_job
 
 #[tokio::test]
 async fn upstream_rejection_keeps_request_id_without_echoing_the_body() {
-    let (cfg, server) = fixture(
-        "volcengine",
-        vec![(
-            IMAGE,
-            json!({"request_id":"r42","error":"rejected winter https://private/?sig=secret"}),
-        )],
-    )
-    .await;
-    let task = gen::build(&cfg, Modality::Image, None).unwrap();
-    let error = task.submit(request()).await.unwrap_err();
-    assert_eq!(error.code, ErrorCode::ProviderHttpError);
-    assert_eq!(error.status, Some(400));
-    assert_eq!(error.diagnostic_metadata["request_id"], "r42");
-    assert!(!error.message.contains("winter"));
-    assert!(!error.message.contains("secret"));
-    finish(server).await;
+    for (provider, output, path) in [
+        ("volcengine", Modality::Image, IMAGE),
+        ("volcengine", Modality::Video, VIDEO),
+        (
+            "aliyun",
+            Modality::Image,
+            "POST /old/services/aigc/text2image/image-synthesis",
+        ),
+        (
+            "crazyrouter",
+            Modality::Image,
+            "POST /old/v1/images/generations",
+        ),
+        ("renderful", Modality::Image, "POST /old/generations"),
+        ("minimax", Modality::Audio, "POST /old/v1/music_generation"),
+        ("mureka", Modality::Audio, "POST /old/v1/song/generate"),
+        ("aliyun", Modality::Audio, "POST /old"),
+        ("suno", Modality::Audio, "POST /old/api/v1/generate"),
+    ] {
+        let (cfg, server) = fixture(
+            provider,
+            vec![(
+                path,
+                json!({"request_id":"r42","error":"rejected winter https://private/?sig=secret"}),
+            )],
+        )
+        .await;
+        let task = gen::build(&cfg, output, None).unwrap();
+        let error = task.submit(request()).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::ProviderHttpError);
+        assert_eq!(error.status, Some(400));
+        assert!(!error.message.contains("winter"));
+        assert!(!error.message.contains("secret"));
+        finish(server).await;
+        assert_eq!(error.diagnostic_metadata["request_id"], "r42");
+    }
 }
 
 #[tokio::test]
