@@ -24,7 +24,7 @@ import type {
 } from "./types";
 
 export class NativeGeneration {
-  generate(input: import("./types").GenerationOptions): Promise<import("./types").GenerationResult>;
+  generate(input: string): Promise<import("./types").GenerationResult>;
   stopWaiting(): void;
 }
 

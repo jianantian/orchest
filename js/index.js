@@ -97,7 +97,7 @@ async function generate({ signal, ...options }) {
   if (signal?.aborted) stop();
   else signal?.addEventListener("abort", stop, { once: true });
   try {
-    return await task.generate(options);
+    return await task.generate(JSON.stringify(options));
   } catch (error) {
     throw normalizeProviderError(error);
   } finally {

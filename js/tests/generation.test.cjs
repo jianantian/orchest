@@ -95,6 +95,14 @@ for (const [status, code] of [
   });
 }
 
+test("non-JSON params reject before submission and leave the client usable", async t => {
+  const { options, calls } = await fixture(t);
+  await assert.rejects(generate({ ...options, params: { seed: 1n } }), TypeError);
+  assert.deepEqual(calls, []);
+  await generate({ ...options, output: "image" });
+  assert.equal(calls.length, 1);
+});
+
 test("generation requires explicit fields before submission", async t => {
   const { options, calls } = await fixture(t);
   for (const key of ["provider", "model", "prompt", "output", "apiKey"]) {
