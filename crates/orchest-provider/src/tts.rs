@@ -37,12 +37,6 @@ impl TtsOptions {
     #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
     fn adapter(&self) -> Result<Box<dyn Tts>, ProtocolError> {
         let model = match &self.model {
-            Some(model) if model.contains('/') => {
-                return Err(ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "model must be a bare id",
-                ))
-            }
             Some(model) => model.clone(),
             None => Registry::with_builtin()
                 .tts()

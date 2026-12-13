@@ -12,6 +12,7 @@ Rust Realtime 连接可用 options.ca_cert_pem 指定额外信任根。close 结
 
 ## 验收条件
 
+- [x] TtsOptions 接受包含斜杠的部署名，保持原值。
 - [x] 覆盖一次、音频流、双工和全双工的操作差异。测试 model、voice、speaker、resource 与必需能力。未知值不能自动继承其他模型的 words、flush 或价格。
 - [x] 从公开 API 启动 A，切到 B，再结束 A。核对握手、启动帧、音频、事件与各自的计量。
 - [x] 对比首个音频事件延迟和持续流的路由解析次数。

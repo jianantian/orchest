@@ -81,7 +81,42 @@ const ENDPOINTS: &[Endpoint] = &[
 
 /// Use the supplied model verbatim. Omit the service only for single-service providers.
 pub fn build(cfg: &ProviderConfig, service: Option<&str>) -> Result<Box<dyn Asr>, ProtocolError> {
-    resolve(ENDPOINTS, cfg, service)?(cfg)
+    let factory = resolve(ENDPOINTS, cfg, service)?;
+    #[cfg(all(feature = "http", feature = "stream"))]
+    if let (None, Some(mode)) = (&cfg.api_url, service) {
+        use std::collections::HashSet;
+        use std::sync::LazyLock;
+        static MODES: LazyLock<HashSet<(&str, &str, bool)>> = LazyLock::new(|| {
+            orchest_provider_http::catalog::http_asr_models()
+                .iter()
+                .chain(orchest_provider_stream::catalog::stream_asr_models())
+                .map(|row| (row.provider, row.model, row.streaming))
+                .collect()
+        });
+        let key = |streaming| (cfg.provider.as_str(), cfg.model.as_str(), streaming);
+        let streaming = mode == "streaming";
+        if MODES.contains(&key(!streaming)) && !MODES.contains(&key(streaming)) {
+            return Err(wrong_operation(
+                cfg,
+                if streaming { "batch" } else { "streaming" },
+            ));
+        }
+    }
+    factory(cfg)
+}
+
+fn wrong_operation(cfg: &ProviderConfig, available: &str) -> ProtocolError {
+    let api = if available == "batch" {
+        "transcribe"
+    } else {
+        "start_asr_stream"
+    };
+    ProtocolError::new(
+        ErrorCode::UnsupportedOperation,
+        format!("Use {api} for {} ASR with {}", available, cfg.provider),
+    )
+    .with_provider(&cfg.provider)
+    .with_model(&cfg.model)
 }
 
 fn resolve(
@@ -108,8 +143,14 @@ fn resolve(
         endpoint.provider == cfg.provider && service.is_none_or(|name| name == endpoint.service)
     });
     let first = matches.next().ok_or_else(|| {
+        if matches!(service, Some("batch" | "streaming")) {
+            if let Some(other) = endpoints.iter().find(|e| e.provider == cfg.provider) {
+                return wrong_operation(cfg, other.service);
+            }
+        }
         error(format!(
-            "No ASR endpoint for {} ({service:?})",
+            "No {} ASR endpoint for {}",
+            service.unwrap_or("matching"),
             cfg.provider
         ))
     })?;
@@ -165,6 +206,25 @@ mod tests {
         );
         assert!(resolve(&endpoints, &cfg, Some("other")).is_ok());
         assert!(resolve(&endpoints, &cfg, Some("missing")).is_err());
+    }
+
+    #[cfg(all(feature = "stream", feature = "http"))]
+    #[test]
+    fn known_models_only_constrain_default_endpoints() {
+        for (model, operation) in [
+            ("qwen-audio-3.0-asr-flash-streaming", "batch"),
+            ("qwen-audio-3.0-asr-flash", "streaming"),
+        ] {
+            let cfg = ProviderConfig::new("aliyun", model).with_api_key("test");
+            let err = build(&cfg, Some(operation)).err().unwrap();
+            assert_eq!(err.code, ErrorCode::UnsupportedOperation);
+            let custom = cfg.with_api_url("https://private.invalid");
+            assert_eq!(build(&custom, Some(operation)).unwrap().model_name(), model);
+        }
+        let cfg = ProviderConfig::new("deepgram", "nova-3").with_api_key("test");
+        let err = build(&cfg, Some("batch")).err().unwrap();
+        assert_eq!(err.code, ErrorCode::UnsupportedOperation);
+        assert!(err.message.contains("start_asr_stream"));
     }
 
     #[test]
