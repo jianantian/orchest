@@ -1314,3 +1314,39 @@ async fn custom_messages_uses_explicit_price_and_enforces_limit_after_thinking()
     }
     panic!("missing final usage");
 }
+
+#[tokio::test]
+async fn cache_only_usage_retains_the_cost() {
+    let url = serve_sse_once(r#"event: message_start
+data: {"message":{"usage":{"input_tokens":0,"cache_read_input_tokens":50,"cache_creation_input_tokens":20}}}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}}
+
+event: message_stop
+data: {}
+
+"#).await;
+    let mut price = crate::ModelPricing::flat_text("USD", 1.0, 1.0);
+    price.tiers[0].rates.cache_read_per_million = Some(2.0);
+    price.tiers[0].rates.cache_write_per_million = Some(5.0);
+    let adapter = crate::create_adapter_with_facts(
+        crate::ProviderRuntimeConfig {
+            model: "elss/messages/Team/private".into(),
+            api_key: Some("test".into()),
+            api_key_env: None,
+            api_url: Some(url),
+            max_tokens: Some(100),
+        },
+        crate::ChatModelFacts {
+            pricing: Some(price),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let result = adapter
+        .complete(&[], &[], &default_options(), None)
+        .await
+        .unwrap();
+    assert_eq!(result.usage.cost_usd, Some(0.0002));
+}

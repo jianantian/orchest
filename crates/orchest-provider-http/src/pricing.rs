@@ -94,7 +94,14 @@ impl ChatModelFacts {
     }
 
     pub(crate) fn cost_usd(&self, usage: &TokenUsage) -> Option<f64> {
-        if usage.input_tokens == 0 && usage.output_tokens == 0 {
+        if usage.input_tokens == 0
+            && usage.output_tokens == 0
+            && usage.cache_read_tokens == 0
+            && usage.cache_write_tokens == 0
+            && usage.audio_input_tokens == 0
+            && usage.image_input_tokens == 0
+            && usage.video_input_tokens == 0
+        {
             return None;
         }
         self.pricing
