@@ -6,7 +6,7 @@
 
 ## Background
 
-Orchest 1.1.0 的运行循环、工具系统、技能、MCP、委派原语都已具备，但作为**可嵌入的宿主 runtime** 还差一层契约。当前实现里有七处结构性问题，每一处都会被真实宿主（Multivac）立刻撞上：
+Orchest 1.1.0 的运行循环、工具系统、技能、MCP、委派原语都已具备，但作为**可嵌入的宿主 runtime** 还差一层契约。当前实现里有七处结构性问题，每一处都会被真实宿主（galac）立刻撞上：
 
 1. **会话是全量快照**。`SessionSnapshot` 只在 run 正常结束或出错时保存（`crates/orchest/src/session/persistence_hook.rs`），`AgentConfig` 的 hooks / retry / handoffs / store 全部 `#[serde(skip)]`（`crates/orchest/src/run/config.rs:134-141`），恢复后行为与恢复前不同。业界主流是 append-only 事件日志 + 派生投影（dsh、Codex、LangGraph、openhuman、jcode、Claude Code 一致，见调研 §1）。
 2. **崩溃后的进行中副作用无处安放**。工具调用一旦派发就没有记录，崩溃后既无法判定"是否已执行"，也无法合成一个让模型看得懂的结论。
@@ -18,7 +18,7 @@ Orchest 1.1.0 的运行循环、工具系统、技能、MCP、委派原语都已
 
 ## Goal
 
-给 Orchest 一套**能被宿主依赖的运行时契约**：执行态有唯一真相、崩溃后有确定语义、权限可映射、取消可抢占、事件不丢、能力可查询。做到这些，Multivac 才有理由把 Orchest 设为默认 agent runtime。
+给 Orchest 一套**能被宿主依赖的运行时契约**：执行态有唯一真相、崩溃后有确定语义、权限可映射、取消可抢占、事件不丢、能力可查询。galac 的 multivac 执行核心使用这些能力。Task 默认使用哪个 Runtime 由 galac 单独决定。
 
 ## Decisions
 
