@@ -99,11 +99,11 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 
 ### 全双工语音补齐（后续规划）
 
-语音线的 V5：omni 输出侧生命周期、`Interrupt` 带已播放位置、轮次检测便携选项、第二个全双工 provider；SDK 暴露 `RealtimeSession`。与 M2（Multivac 适配，在 Multivac 仓库）同期。
+语音线的 V5：omni 输出侧生命周期、`Interrupt` 带已播放位置、轮次检测便携选项、第二个全双工 provider；SDK 暴露 `RealtimeSession`。与 M2（galac 适配，在 `multivac` 仓库）同期。
 
 ### 语音迭代线（卫星，规划）
 
-按 [ADR-0006](../adr/0006-voice-session-model.md) 的六个概念（Session / Stable / Draft / Turn / Finalize / Extras）统一语音接口，各厂商协议与聚合服务映射进来。五步：V1 契约补齐（`SessionInput::Finalize`、Turn 补齐、契约测试、SDK ASR 流式接口重设计）→ V2 能力目录与音频计量 → V3 聚合与网关 provider → V4 TTS 双工 → V5 全双工生命周期与第二个 provider。V1 已随 v1.2 和 SDK 0.2 交付。V2 和 V4 已完成迭代验收，V5 随 Multivac M2 同期推进，V3 尚未排期。范围与验收见 [`voice/plan.md`](./voice/plan.md)。
+按 [ADR-0006](../adr/0006-voice-session-model.md) 的六个概念（Session / Stable / Draft / Turn / Finalize / Extras）统一语音接口，各厂商协议与聚合服务映射进来。五步：V1 契约补齐（`SessionInput::Finalize`、Turn 补齐、契约测试、SDK ASR 流式接口重设计）→ V2 能力目录与音频计量 → V3 聚合与网关 provider → V4 TTS 双工 → V5 全双工生命周期与第二个 provider。V1 已随 v1.2 和 SDK 0.2 交付。V2 和 V4 已完成迭代验收，V5 随 galac M2 同期推进，V3 尚未排期。范围与验收见 [`voice/plan.md`](./voice/plan.md)。
 
 **不在范围内**：中转站功能（鉴权、预算、请求日志）；端侧 VAD；附和词过滤与管线编排。
 
@@ -166,7 +166,7 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
         ├─► 语音 V2 + V4（依赖语音 V1）
         ├─► 后续：全双工补齐（语音线 V5）
         ├─► ✅ Session 证据（Rust 0.2.0 已发布）
-        ├─► M2: Multivac 本地默认 runtime
+        ├─► M2: galac 本地 Task Runtime 接入评估
         └─► M3: 生态地基（provider 目录、包格式、委派层）
 
 ✅ v0.10: Briefing Desk
@@ -215,7 +215,7 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 | Supervised Delegation 基础 | ~~无~~ → Watcher trait + InjectCmd 双向通信 | ✅ v0.8 |
 | Mid-run Steering | ~~只有 approval~~ → Steering API | ✅ v0.9 |
 | Supervised Delegation 完整 | ~~无~~ → LlmWatcher + supervisor 恢复 + 多 watcher FIFO | ✅ v0.9 |
-| Multivac M2 Supervised Delegation seam readiness | v0.11 deterministic evidence 已通过；[Seam Gap Analysis](../review/v0_11_seam_gap_analysis.md) 中 SB-1–SB-8、RB-1 与 P1-6 均已 `verified`；required live provider 两项均 `passed`（normal + controlled-fault，4/4 复现），readiness `ready` | #258 证据已复核关闭（#301–#305 收尾 backlog） |
+| galac M2 Supervised Delegation seam readiness | v0.11 deterministic evidence 已通过；[Seam Gap Analysis](../review/v0_11_seam_gap_analysis.md) 中 SB-1–SB-8、RB-1 与 P1-6 均已 `verified`；required live provider 两项均 `passed`（normal + controlled-fault，4/4 复现），readiness `ready` | #258 证据已复核关闭（#301–#305 收尾 backlog） |
 | Image AIGC Gateway | ~~无~~ → **v0.6.1 已完成** | ✅ |
 | ASR Provider Gateway | ~~无~~ → **v0.9.1 已完成** | ✅ |
 | TTS Provider Gateway | ~~无统一 TTS provider crate~~ → **v0.9.3 已完成** | ✅ |

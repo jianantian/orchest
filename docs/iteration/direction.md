@@ -2,7 +2,7 @@
 
 > 状态：草稿（待 owner 确认）；前瞻方向文档，不是实现合同。
 > 日期：2026-10-22
-> 适用范围：Orchest 仓库、Rust crates 与 Python/Node SDK；跨仓库目标涉及 Multivac。
+> 适用范围：Orchest 仓库、Rust crates 与 Python/Node SDK；跨仓库目标涉及 galac。
 > 权威顺序：`docs/iteration/` / `docs/hotfix/` 的 PRD 与 issue spec > 本文 > 研究文档。版本状态以 [roadmap.md](./roadmap.md) 为准。
 
 ## 1. 一句话方向
@@ -17,7 +17,7 @@ Orchest 的方向是成为**可嵌入、可治理、可作为默认执行层的 
 |---|---|
 | Rust crates | 八个 crate 的 `0.2.0` 已发布到 crates.io。[Rust 发布](https://github.com/jianantian/orchest/releases/tag/v0.2.0) |
 | Python / Node SDK | `0.2.0` 已发布到 PyPI 和 npm。下一版与 Rust 统一为 `0.3.0`。[下一版计划](../releases/0.3.0.md) |
-| 第一个生产宿主 | Multivac 计划把 Orchest 作为默认 runtime；目前 **没有代码依赖** |
+| 第一个生产宿主 | galac 已在控制面使用 Orchest SDK。Avatar 未指定 Runtime 时默认使用轻量执行核心 multivac |
 | Runtime 能力 | loop、tools、skills、MCP、subagents、approval、session store 已有；取消的可抢占性、恢复、沙箱、可观测性有明确缺口 |
 | 执行态持久化 | `SessionStore`（内存 + SQLite）已有，但是全量快照形态：只在 run 结束/错误时保存，hooks/retry/handoffs 被 `serde(skip)` 而无法随快照恢复。决策 1 = SessionStore 为准 + 每 step 写 checkpoint；M1 需把会话改为 append-only 事件日志 + 派生投影（业界主流，见 [调研](../research/sdk-comparison/agent-runtime-landscape-2026-10.md) §1） |
 | 生态 | 无独立第三方生产宿主；同一 workspace 的 Murmur 以 git tag 固定 v1.1.0，使用 Python `Agent` 做 LLM 调用；无已知外部 provider/tool/skill 包；除 crates.io 外无 skills/tools 安装层 |
@@ -40,13 +40,13 @@ Orchest 的方向是成为**可嵌入、可治理、可作为默认执行层的 
 
 北极星指标：**Supported production hosts**。独立团队、真实生产负载、把 SDK 作为默认执行层、运行在最近两个 minor 内、没有 fork core、适配层不含产品逻辑、通过一致性测试的宿主数量。
 
-本文中的**宿主（host）**指把 Orchest 嵌入自身产品的应用。Multivac 是第一个目标宿主，不是唯一宿主。
+本文中的**宿主（host）**指把 Orchest 嵌入自身产品的应用。galac 是第一个目标宿主，不是唯一宿主。
 
-反指标：GitHub stars、包下载量、provider 数量、示例 agent 数量、LOC、测试数量、“Multivac 已经用了”。这些可以上升而 SDK 仍然失败。
+反指标：GitHub stars、包下载量、provider 数量、示例 agent 数量、LOC、测试数量、“galac 已经用了”。这些可以上升而 SDK 仍然失败。
 
 ## 4. 战略支柱
 
-1. **Host-first**：每个新能力都要能指向一个宿主需求。Multivac 是第一个目标宿主，不是唯一宿主。
+1. **Host-first**：每个新能力都要能指向一个宿主需求。galac 是第一个目标宿主，不是唯一宿主。
 2. **Contract-first**：事件、权限、错误、恢复语义都是契约，必须版本化、可测试、可回退。
 3. **Ecosystem**：SDK 发布、provider 目录、skills/tools 包、文档与评测，决定外部采用速度。
 4. **Differentiation**：差异化是可嵌入、多语言、Skills/MCP 标准、可治理边界；不是 provider 数量或 TUI 功能对等。
@@ -109,7 +109,7 @@ Orchest 的方向是成为**可嵌入、可治理、可作为默认执行层的 
 | 能力事实：已有 model descriptors 与 `ThinkingLevel`，但缺少“run 中能否切换”“切换要什么代价”这类宿主可消费的事实 | 宿主无法渲染选择器或决定何时生效 | P0 | M1 |
 | 能力探测面：没有统一的"支持/不支持"声明（恢复、取消、审批、委派、切换模型） | 宿主只能靠猜或 try/catch 分支 | P0 | M1 |
 | 消息生命周期：没有 message 生命周期事件，也没有通用 blocking request 事件 | 适配器只能聚合；产品事件不应进 Orchest | P0 | M1 |
-| Multivac 适配器与工具桥（宿主实现 Orchest 的 `Tool` / `SessionStore`） | 无法成为默认 runtime | P0 | M2 |
+| galac 适配器与工具桥（宿主实现 Orchest 的 `Tool` / `SessionStore`） | 无法在 Execution Node 执行 Task | P0 | M2 |
 | SDK 打包发布与后续控制面能力对齐 | 外部开发者无法安装或无法控制 | P1 | M3 |
 | Provider 覆盖与动态目录 | 模型选择受限 | P1 | M3 |
 | skills/tools/provider 包与安装层 | 生态无法自增长 | P1 | M3 |
@@ -155,24 +155,24 @@ Orchest 的方向是成为**可嵌入、可治理、可作为默认执行层的 
 - 新增 message 生命周期与通用 blocking request 事件；**不新增产品事件**（plan proposal、task plan 属宿主）；新增变体保持 `#[non_exhaustive]` 兼容，不用 `RuntimeWarning` 承载结构化事件。
 - 上述每一项有一致性测试，不依赖真实 provider。
 
-不包含：Multivac 代码集成、沙箱、远端执行节点。
+不包含：galac 代码集成、沙箱、远端执行节点。
 
-### M2 — Multivac 本地默认 runtime
+### M2 — galac 本地 Task Runtime 接入评估
 
-目标：Multivac 新本地 Task 默认使用 Orchest；已有 Task 保持原 binding；vendor CLI 仍是可选适配器。
+目标：评估 galac 在 Execution Node 中嵌入 Orchest 执行本地 Task 的可行性。以下为候选方案，接入范围和 Task 默认值由 galac 另行决定。
 
-范围：Multivac 侧 `ProviderId`、in-process provider spec、`RuntimeAdapter`、host tool bridge、事件翻译、权限映射、feature flag、parity matrix。
+范围：galac 侧 `ProviderId`、in-process provider spec、`RuntimeAdapter`、host tool bridge、事件翻译、权限映射、feature flag、parity matrix。
 
 退出标准：
 
 - 同一组真实 Turn 在 Claude / Codex / OMP / Orchest 上契约等价：事件形状、审批、Stop、恢复、错误分类；不要求模型输出相同。
 - Stop / 重启 / 审批中断不产生重复副作用；无法确认时显示 Unknown，而不是假完成。
 - 权限档映射一致：ADR-003 的四档（`read_only` / `approve_each_write` / `auto` / `bypass_all`；代码当前仍是 `approve_on_request`）与界面标注一致；没有硬隔离时明确标 soft。
-- 默认切换可由配置回退；已有 Thread 不静默换 runtime。
-- Multivac 侧实现 Orchest 的 `Tool` 与 `SessionStore`（快照落地在 Multivac 的持久化里），adapter 只做格式翻译，不含产品逻辑。
+- 保留 Task 的 Runtime 选择流程和已有 Thread 的绑定。
+- galac 侧实现 Orchest 的 `Tool` 与 `SessionStore`（快照落地在 galac 的持久化里），adapter 只做格式翻译，不含产品逻辑。
 - 子 agent 是**半一等对象**：有独立记录（可查、可停、崩溃不丢），共享父工作区；用户可手动派发，模型只能请求（防止无限派生）。
 - 权限档与 Enforcement 标注一致：M1/M2 的 read-only 明确标 soft，不做静默降级。
-- Multivac 不新增第二套 agent loop 或权限分类器。
+- galac 不新增第二套 agent loop 或权限分类器。
 
 不包含：远端 Host、沙箱、完整生态发布。
 
@@ -230,7 +230,7 @@ SDK 0.2 只承担打包与发布；abort/steer/subscribe/session/MCP/approval �
 | 工作流 | 主要内容 | 主要里程碑 |
 |---|---|---|
 | Runtime core | 取消、事件、请求模型、恢复、工具效果 | M1 |
-| Host integration | Multivac adapter、工具桥、事件/权限映射 | M2、M4 |
+| Host integration | galac adapter、工具桥、事件/权限映射 | M2、M4 |
 | SDK & bindings | SDK 0.2 已发布；后续版本控制面能力对齐、异步/事件 | M3 |
 | Providers & catalog | provider 覆盖、动态目录、推理档 | M3 |
 | Ecosystem packaging | skills/tools/provider 包、安装、发现 | M3、M5 |
@@ -246,8 +246,8 @@ SDK 0.2 只承担打包与发布；abort/steer/subscribe/session/MCP/approval �
 
 | 指标 | M1 | M2 | M3 | M4 |
 |---|---|---|---|---|
-| 独立生产宿主 | 0 | 0（Multivac 为第一方） | 1 | 2+ |
-| Multivac 本地新 Task 默认 Orchest | 否 | 是（可回退） | 是 | 是 |
+| 独立生产宿主 | 0 | 0（galac 为第一方） | 1 | 2+ |
+| galac 本地 Task 接入评估 | 准备 SDK 契约 | 验证执行与恢复 | 由宿主决定 | 由宿主决定 |
 | Stop p95 | < 1s | < 1s | < 1s | < 1s |
 | canonical 事件丢失 | 0 | 0 | 0 | 0 |
 | 重复副作用 | 0 | 0 | 0 | 0 |
@@ -268,14 +268,14 @@ SDK 0.2 只承担打包与发布；abort/steer/subscribe/session/MCP/approval �
 - **产品化漂移**：为了“对标 Pi”加 TUI、编辑器、主题、工作流引擎，违背 [non-goals](../polaris/non-goals.md)。
 - **Pi 对等陷阱**：用 provider 数量、功能数量、star 数当目标，忽略嵌入与升级体验。
 - **软隔离冒充硬隔离**：没有沙箱时把 read-only 说成强保证，制造产品事故。
-- **Multivac 长出第二套 loop**：Orchest 缺的能力被产品层重新实现，边界失效。
+- **galac 长出第二套 loop**：Orchest 缺的能力被产品层重新实现，边界失效。
 - **远端走捷径**：在控制面里跑 Orchest 再代理工具，破坏 Execution Node 边界。
 - **API churn**：SDK 发布后频繁破坏，外部宿主无法升级。
 - **支持成本失控**：每个宿主都需要 core 团队定制。
 
 失败信号：
 
-- Multivac 在 M2 后仍主要用 vendor CLI 跑真实任务。
+- galac 在 M2 验证中无法通过 SDK 完成真实 Task 的执行与恢复。
 - M3 后没有独立宿主。
 - 宿主 fork core，或适配层出现产品逻辑。
 - 外部包无人维护。
@@ -293,7 +293,7 @@ SDK 0.2 只承担打包与发布；abort/steer/subscribe/session/MCP/approval �
 | `docs/research/` | 证据与比较；[Agent Runtime 全景（2026-10）](../research/sdk-comparison/agent-runtime-landscape-2026-10.md) 覆盖 51 个本地仓库的持久化/权限/委派/取消，是 M1 的取证；旧版 [Pi 差距分析](../research/sdk-comparison/orchest-vs-pi-agent-gap-analysis.md) 是历史基线，不代表当前实现 |
 | 本文 | 前瞻方向、里程碑、成功指标；不替代 PRD/issue |
 
-跨仓库约束：Multivac 的 `docs/polaris/component-boundaries.md` 规定接触 Workspace 字节的能力属于 Execution Node；`docs/analysis/adr-003-layering-and-permissions.md` 规定权限由 Runtime 执行。Orchest 作为默认 runtime 的设计必须服从这两条，不能把工具执行或权限判断搬回控制面。
+跨仓库约束：galac 的 `docs/polaris/component-boundaries.md` 规定接触 Workspace 字节的能力属于 Execution Node；`docs/analysis/adr-003-layering-and-permissions.md` 规定权限由 Runtime 执行。原生 Task Runtime 的设计必须服从这两条，不能把工具执行或权限判断搬回控制面。
 
 ## 11. 决策记录
 
@@ -303,7 +303,7 @@ SDK 0.2 只承担打包与发布；abort/steer/subscribe/session/MCP/approval �
 |---|---|---|---|
 | 执行态持久化归属 | Orchest（宿主实现 `SessionStore`） | **已定 2026-10-22** | SessionStore 是执行态权威；checkpoint 粒度 = 每 step + 每次工具副作用派发前；会话改事件日志 + 派生投影；新增 in-flight 副作用账本与合成闭包 |
 | read-only 承诺口径 | 宿主策略 + Orchest 原语 | **已定 2026-10-24** | M1/M2 软隔离（界面必须标注 soft），M4 宿主注入沙箱后转 hard；只读不等于禁命令执行；Orchest 提供原生权限模式表面，映射表归宿主 |
-| 远端拓扑 | Multivac | **已定 2026-10-24** | 远端常驻执行节点（内嵌 Orchest）由 Multivac 提供二进制；控制面内代理工具方案否决；M4 前远端继续用厂商 CLI；Orchest 保证可嵌入、无全局单例、允许多实例 |
+| 远端拓扑 | galac | **已定 2026-10-24** | 远端常驻执行节点（内嵌 Orchest）由 galac 提供二进制；控制面内代理工具方案否决；M4 前远端继续用厂商 CLI；Orchest 保证可嵌入、无全局单例、允许多实例 |
 | 子 agent 定位 | 宿主产品记录 / 生态包 | **已定 2026-10-24** | 半一等对象：独立记录（可查/可停/崩溃不丢）但共享父工作区；用户可手动派、模型只能请求；Orchest 暴露子 run 状态，持久委派进生态包 |
 | 生态包格式 | 生态 | **已定 2026-10-24** | 语言包管理器 + manifest + 社区索引；不建第一方 registry；工具默认进程外（MCP 或编译期 Rust 依赖）；不开放进程内插件 |
 | SDK 1.0 冻结 | Orchest | **已定 2026-10-24** | M3 控制面补齐 + 1 个独立宿主跨两个 minor 后冻结；冻结范围含事件 payload 与错误分类；每次发布给 SDK↔crate 版本矩阵；新能力先进 experimental 命名空间 |
