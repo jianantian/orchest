@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Rust hooks can reduce optional request material in `on_context_overflow`.
+
 - Set and revoke keyed system instructions with `RunHandle::set_instruction`
   and `revoke_instruction`. Applied instructions survive compaction and
   session replay until revoked or handed off to another agent. Readers of
@@ -45,6 +47,10 @@ except for the items `orchest-provider` re-exports.
   supply the optional duplex context.
 
 ### Fixed
+
+- Try bounded compaction before rejecting oversized requests when enabled.
+  Explicit context overflow now stops the run with `ContextWindowExceeded`
+  before tool dispatch, retry, or supervisor restart.
 
 - Keep compaction hook edits out of the session when summarization fails,
   returns incomplete output, or cannot preserve a complete tool group.

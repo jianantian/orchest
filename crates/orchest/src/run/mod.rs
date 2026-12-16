@@ -328,3 +328,6 @@ mod events_tests;
 mod permission_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod preflight_tests;

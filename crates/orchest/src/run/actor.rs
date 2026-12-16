@@ -1228,7 +1228,11 @@ async fn check_step_limits(state: &mut AgentRunState, subs: &[EventSink]) -> boo
     true
 }
 
-async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Option<ModelResponse> {
+async fn call_model_phase(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    limits: &mut Preflight,
+) -> Option<ModelResponse> {
     let step = state.log.step();
     let run_id = state.run_id;
 
@@ -1239,12 +1243,12 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
     // of this snapshot, so hook injections are ephemeral: they are passed to
     // the model for this call but never accumulate in the durable conversation
     // history projected from the session log.
-    let pre_step_messages = state.log.projection().model_messages();
+    let mut pre_step_messages = state.log.projection().model_messages();
     let mut retry_attempt: u32 = 0;
     loop {
         // Build per-attempt call context from the clean pre-step snapshot.
         // Hook mutations stay inside call_messages; the session log is untouched.
-        let call_messages = {
+        let mut request = {
             let mut model_ctx = crate::hook::ModelHookContext {
                 run_id,
                 messages: pre_step_messages.clone(),
@@ -1274,14 +1278,31 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
                 }
                 crate::hook::ModelHookAction::Continue => {}
             }
-            model_ctx.messages
+            model_ctx
         };
 
-        if !validate_context_window(state, subs, &call_messages).await {
-            #[cfg(feature = "session-evidence")]
-            record_local_decision(state, LocalDecision::ContextRejected);
+        let result = preflight(state, subs, limits, &mut pre_step_messages, &mut request).await;
+        if let Err(reason) = result {
+            if reason == Rejection::Cancelled || state.cancel.is_cancelled() {
+                abort_run(state).await;
+            } else {
+                #[cfg(feature = "session-evidence")]
+                record_local_decision(state, LocalDecision::ContextRejected);
+                let estimate = ContextBudget::estimate(
+                    &state.config.model,
+                    &request.messages,
+                    &state.tool_defs,
+                );
+                fail_context(
+                    state,
+                    subs,
+                    format!("context window exceeded: {reason:?}, estimated {estimate:?}"),
+                )
+                .await;
+            }
             return None;
         }
+        let call_messages = request.messages;
 
         let message_id = format!("msg_{}", uuid::Uuid::new_v4());
         emit(
@@ -1343,6 +1364,15 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
                 return apply_after_model_hooks(state, subs, call_messages, response).await;
             }
             Err(error) => {
+                if is_context_error(&error) {
+                    fail_context(
+                        state,
+                        subs,
+                        "context window exceeded: adapter rejected input".into(),
+                    )
+                    .await;
+                    return None;
+                }
                 if !handle_model_error_or_retry(state, subs, &error, retry_attempt).await {
                     return None;
                 }
@@ -1358,7 +1388,7 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
 /// Adapters built through the provider registry carry the catalog's
 /// `context_window` in `capabilities().context_window_size`, but the runtime
 /// `ModelSpec` used to default it to `None` — which silently disabled both the
-/// pre-call context-window validation ([`validate_context_window`]) and the
+/// pre-call context-window validation ([`preflight`]) and the
 /// compaction threshold. Applied once at run start, the resolution rule is:
 ///
 /// - an explicit `context_window_size` in the config always wins — a
@@ -1372,22 +1402,32 @@ pub(crate) fn backfill_context_window_size(config: &mut AgentConfig, model: &dyn
     }
 }
 
-async fn validate_context_window(
-    state: &mut AgentRunState,
-    subs: &[EventSink],
-    call_messages: &[Message],
-) -> bool {
-    let Some(estimate) = super::context_budget::ContextBudget::estimate(
-        &state.config.model,
-        call_messages,
-        &state.tool_defs,
-    ) else {
-        return true;
-    };
-    if estimate.fits() {
-        return true;
-    }
-    let error = format!("context window exceeded: estimated {estimate:?}");
+#[derive(Default)]
+struct Preflight {
+    reduction_used: bool,
+    summary_used: bool,
+}
+
+fn is_context_error(error: &crate::model::ModelError) -> bool {
+    [
+        error.code.as_deref(),
+        error.upstream.as_ref().and_then(|e| e.code.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|code| {
+        [
+            "context_window_exceeded",
+            "context_length_exceeded",
+            "model_context_window_exceeded",
+            "ContextWindowExceeded",
+        ]
+        .iter()
+        .any(|known| code.eq_ignore_ascii_case(known))
+    })
+}
+
+async fn fail_context(state: &mut AgentRunState, subs: &[EventSink], error: String) {
     state.refresh_terminal_hook_ctx(state.log.step());
     crate::hook::runner::run_on_run_error(
         &state.config.hooks,
@@ -1396,8 +1436,88 @@ async fn validate_context_window(
         primary(subs),
     )
     .await;
-    emit_run_failed(state, subs, error, RunFailureKind::Other).await;
-    false
+    emit_run_failed(state, subs, error, RunFailureKind::ContextWindowExceeded).await;
+}
+
+async fn preflight(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    limits: &mut Preflight,
+    base: &mut Vec<Message>,
+    ctx: &mut crate::hook::ModelHookContext,
+) -> Result<(), Rejection> {
+    let estimate = |messages: &[Message]| {
+        ContextBudget::estimate(&state.config.model, messages, &state.tool_defs)
+    };
+    let Some(mut budget) = estimate(&ctx.messages) else {
+        return Ok(());
+    };
+    if budget.fits() {
+        return Ok(());
+    }
+    if state.config.runtime.compaction.is_none() {
+        return Err(Rejection::Disabled);
+    }
+    if !limits.reduction_used && !state.config.hooks.is_empty() {
+        limits.reduction_used = true;
+        let reduced = tokio::select! {
+            biased;
+            () = state.cancel.cancelled() => return Err(Rejection::Cancelled),
+            ok = crate::hook::runner::shrink_context(
+                &state.config.hooks, ctx, budget.available(), primary(subs)
+            ) => ok,
+        };
+        if !reduced {
+            return Err(Rejection::HookBlocked);
+        }
+        budget = estimate(&ctx.messages).ok_or(Rejection::Disabled)?;
+    }
+
+    // Only replace a uniquely identifiable history. Never replay a hook or
+    // summarize the original if the host redacted material for this attempt.
+    if base.is_empty() {
+        return Err(Rejection::NoSafeBoundary);
+    }
+    let mut matches = ctx
+        .messages
+        .windows(base.len())
+        .enumerate()
+        .filter(|(_, w)| *w == base.as_slice());
+    let (at, _) = matches.next().ok_or(Rejection::HookBlocked)?;
+    if matches.next().is_some() {
+        return Err(Rejection::HookBlocked);
+    }
+    if budget.fits() {
+        return Ok(());
+    }
+    if limits.summary_used {
+        return Err(Rejection::AttemptLimit);
+    }
+    limits.summary_used = true;
+    let used = budget.messages;
+    // Account for ephemeral hook input and keyed instructions only on the
+    // ordinary request. The summary request has its own independent budget.
+    let extra = used.saturating_sub(super::context_budget::tokens(state.log.messages()));
+    budget.window = budget.window.saturating_sub(extra);
+    if budget.available() == 0 {
+        return Err(Rejection::ProtectedTooLarge);
+    }
+    let prepared = prepare_compaction(state, subs, budget, used).await?;
+    let next = state
+        .log
+        .projection()
+        .assemble(prepared.candidate.messages.clone());
+    ctx.messages
+        .splice(at..at + base.len(), next.iter().cloned());
+    if !estimate(&ctx.messages).is_some_and(|b| b.fits()) {
+        return Err(Rejection::CandidateTooLarge);
+    }
+    if state.cancel.is_cancelled() {
+        return Err(Rejection::Cancelled);
+    }
+    *base = next;
+    commit_compaction(state, subs, prepared, used).await;
+    Ok(())
 }
 
 async fn dispatch_model_call(
@@ -1670,7 +1790,8 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         return false;
     }
 
-    let Some(response) = call_model_phase(state, &subs).await else {
+    let mut limits = Preflight::default();
+    let Some(response) = call_model_phase(state, &subs, &mut limits).await else {
         return false;
     };
 
@@ -1686,7 +1807,16 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
     )
     .await;
 
-    if !compact_after_model(state, &subs, step, &response.usage).await {
+    if response.stop_reason == StopReason::ContextWindowExceeded {
+        fail_context(
+            state,
+            &subs,
+            "abnormal_stop_reason: ContextWindowExceeded".into(),
+        )
+        .await;
+        return false;
+    }
+    if !limits.summary_used && !compact_after_model(state, &subs, step, &response.usage).await {
         return false;
     }
 
@@ -1738,7 +1868,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             .await;
             return false;
         }
-        // Abnormal stop (e.g. ContextWindowExceeded) with no tool calls:
+        // Other abnormal stops with no tool calls:
         // falling through to the tool phase would push an empty-content User
         // message and re-call the model on the same context until max_steps,
         // burning tokens and diluting the failure. Fail the run immediately

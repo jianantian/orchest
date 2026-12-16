@@ -168,6 +168,7 @@ fn cap_budget(configured: BudgetConfig, remaining: &BudgetConfig) -> BudgetConfi
 /// | [`RunFailureKind::BudgetExceeded`] | Fatal | Unsafe | `BUDGET_EXCEEDED`        |
 /// | [`RunFailureKind::MaxStepsReached`]| Fatal | Unsafe | `MAX_STEPS_REACHED`      |
 /// | depth guard (`run_depth >= 3`)     | Fatal | Unsafe | `MAX_RUN_DEPTH_EXCEEDED` |
+/// | [`RunFailureKind::ContextWindowExceeded`] | Fatal | Unsafe | `CONTEXT_WINDOW_EXCEEDED` |
 /// | [`RunFailureKind::Other`]          | Fatal | Unsafe | `SUB_AGENT_RUN_FAILED`   |
 ///
 /// Every class is `Fatal`/`Unsafe` — the v0.9.4 retry dispatch never
@@ -549,6 +550,7 @@ fn child_failure_error(
     let code = match kind {
         RunFailureKind::BudgetExceeded => "BUDGET_EXCEEDED",
         RunFailureKind::MaxStepsReached => "MAX_STEPS_REACHED",
+        RunFailureKind::ContextWindowExceeded => "CONTEXT_WINDOW_EXCEEDED",
         RunFailureKind::Other => "SUB_AGENT_RUN_FAILED",
     };
     ToolError::fatal(format!(

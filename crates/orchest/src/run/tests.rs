@@ -456,7 +456,7 @@ impl ModelAdapter for AbnormalStopToolCallModel {
 }
 
 #[tokio::test]
-async fn abnormal_stop_reason_with_tool_use_dispatches_tools() {
+async fn context_overflow_with_tool_use_is_terminal() {
     let model = Arc::new(AbnormalStopToolCallModel {
         call_count: AtomicU32::new(0),
     });
@@ -464,27 +464,26 @@ async fn abnormal_stop_reason_with_tool_use_dispatches_tools() {
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
 
-    let (handle, mut rx) = AgentRun::start(test_config(), "hi".into(), model_for_run, registry);
-
-    let mut events = Vec::new();
+    let mut config = test_config();
+    config.supervision_strategy = SupervisionStrategy::Restart { max_retries: 2 };
+    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model_for_run, registry);
+    let mut failed = false;
     while let Some(event) = rx.recv().await {
-        events.push(event);
+        assert!(!matches!(
+            event,
+            RuntimeEvent::ToolCallStarted { .. } | RuntimeEvent::RunCompleted { .. }
+        ));
+        failed |= matches!(
+            event,
+            RuntimeEvent::RunFailed {
+                kind: RunFailureKind::ContextWindowExceeded,
+                ..
+            }
+        );
     }
     handle.wait().await;
-
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunCompleted { .. })),
-        "tool_use with an abnormal stop_reason still dispatches tools and completes"
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunFailed { .. })),
-        "no failure when tool_use is present"
-    );
-    assert_eq!(model.call_count.load(Ordering::SeqCst), 2);
+    assert!(failed);
+    assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
 }
 
 // ── RunCompleted carries the completing turn's stop_reason (v0_13 #220) ─────
@@ -690,13 +689,13 @@ impl ModelAdapter for NamedToolCallModel {
     }
 }
 
-struct FakeTool {
+pub(super) struct FakeTool {
     name: &'static str,
     approval: Approval,
 }
 
 impl FakeTool {
-    fn echo() -> Self {
+    pub(super) fn echo() -> Self {
         Self {
             name: "echo",
             approval: Approval::Never,

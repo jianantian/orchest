@@ -310,10 +310,10 @@ export type StopReason =
 /**
  * Structured run-failure classification, in the core serde JSON shape.
  * "BudgetExceeded" — the run's budget guard fired; "MaxStepsReached" — the
- * run hit its step ceiling; "Other" — any other failure, including events
+ * run hit its step ceiling; "ContextWindowExceeded" — request too large; "Other" — any other failure, including events
  * emitted before this field existed. Dispatch on this, not on `error` text.
  */
-export type RunFailureKind = "BudgetExceeded" | "MaxStepsReached" | "Other";
+export type RunFailureKind = "BudgetExceeded" | "MaxStepsReached" | "ContextWindowExceeded" | "Other";
 
 /** The host's answer to a blocking request. */
 export interface RequestResponse {

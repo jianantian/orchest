@@ -106,6 +106,35 @@ pub(crate) async fn run_before_model(
     ModelHookAction::Continue
 }
 
+pub(crate) async fn shrink_context(
+    hooks: &[Arc<dyn Hook>],
+    ctx: &mut ModelHookContext,
+    available: u64,
+    tx: &mpsc::Sender<RuntimeEvent>,
+) -> bool {
+    for hook in hooks {
+        match AssertUnwindSafe(hook.on_context_overflow(ctx, available))
+            .catch_unwind()
+            .await
+        {
+            Ok(ModelHookAction::Continue) => {}
+            Ok(ModelHookAction::Abort(_)) => return false,
+            Err(_) => {
+                emit(
+                    tx,
+                    RuntimeEvent::HookPanicked {
+                        hook_name: "on_context_overflow".into(),
+                        message: "context reduction aborted".into(),
+                    },
+                )
+                .await;
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub(crate) async fn run_after_model(
     hooks: &[Arc<dyn Hook>],
     ctx: &mut ModelHookContext,

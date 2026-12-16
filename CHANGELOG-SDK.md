@@ -50,6 +50,10 @@ from.
 
 ### Fixed
 
+- Try bounded compaction before rejecting oversized requests when enabled.
+  Explicit context overflow now stops the run with `ContextWindowExceeded`
+  before tool dispatch, retry, or supervisor restart.
+
 - Keep compaction hook edits out of the session when summarization fails,
   returns incomplete output, or cannot preserve a complete tool group.
 

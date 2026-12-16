@@ -466,7 +466,8 @@ class RunFailedEvent(TypedDict):
     type: Literal["run_failed"]
     error: str
     # Structured failure classification: "BudgetExceeded" (budget guard
-    # fired), "MaxStepsReached" (step ceiling hit), or "Other" (anything
+    # fired), "MaxStepsReached" (step ceiling hit),
+    # "ContextWindowExceeded" (request too large), or "Other" (anything
     # else, including events emitted before this field existed). Dispatch
     # on this, not on `error` text.
     kind: str

@@ -17,6 +17,8 @@ use super::context_budget::{tokens, ContextBudget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rejection {
+    Disabled,
+    AttemptLimit,
     Cancelled,
     HookBlocked,
     NoSafeBoundary,
@@ -134,6 +136,20 @@ fn split(history: &[Message], recent: usize, available: u64) -> Result<usize, Re
         .ok_or(Rejection::ProtectedTooLarge)
 }
 
+fn summary_input(messages: &[Message]) -> Result<[Message; 1], Rejection> {
+    let transcript = messages
+        .iter()
+        .map(serde_json::to_string)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| Rejection::SummaryTooLarge)?
+        .join("\n");
+    let prompt = crate::prompts::COMPACTION_SUMMARY_PROMPT.replace("{history}", &transcript);
+    Ok([Message {
+        role: Role::User,
+        content: vec![ContentBlock::Text(prompt)],
+    }])
+}
+
 pub(super) struct Request<'a> {
     pub config: &'a AgentConfig,
     pub model: &'a Arc<dyn ModelAdapter>,
@@ -201,22 +217,27 @@ pub(super) async fn prepare(
         .iter()
         .filter(system)
         .fold(budget.available(), |n, m| n.saturating_sub(tokens(m)));
-    let split_at = split(&non_system, settings.recent_messages, available)?;
-    let old_messages = &non_system[..split_at];
-    let transcript = old_messages
-        .iter()
-        .map(serde_json::to_string)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| Rejection::SummaryTooLarge)?
-        .join("\n");
-    let prompt = crate::prompts::COMPACTION_SUMMARY_PROMPT.replace("{history}", &transcript);
-    let input = [Message {
-        role: Role::User,
-        content: vec![ContentBlock::Text(prompt)],
-    }];
-    if ContextBudget::estimate(&config.model, &input, &[]).is_some_and(|b| !b.fits()) {
-        return Err(Rejection::SummaryTooLarge);
+    let mut split_at = split(&non_system, settings.recent_messages, available)?;
+    let mut input = summary_input(&non_system[..split_at])?;
+    let oversized = |input: &[Message]| {
+        ContextBudget::estimate(&config.model, input, &[]).is_some_and(|b| !b.fits())
+    };
+    if oversized(&input) {
+        // A small recent_messages target can select too much for the summary
+        // request. Try the smallest fitting prefix without calling the model.
+        let shorter = split(&non_system, non_system.len(), available)
+            .map_err(|_| Rejection::SummaryTooLarge)?;
+        if shorter >= split_at {
+            return Err(Rejection::SummaryTooLarge);
+        }
+        split_at = shorter;
+        input = summary_input(&non_system[..split_at])?;
+        if oversized(&input) {
+            return Err(Rejection::SummaryTooLarge);
+        }
     }
+    #[cfg(feature = "session-evidence")]
+    let old_messages = &non_system[..split_at];
     #[cfg(feature = "session-evidence")]
     let attempt = evidence.as_mut().map(|evidence| {
         evidence.start_summary(model.as_ref(), &input, &config.model.options, old_messages)
