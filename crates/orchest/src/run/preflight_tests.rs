@@ -354,3 +354,170 @@ async fn large_tool_result_bypasses_cooldown_and_stays_paired() {
         .any(|m| matches!(&m.content[0],ContentBlock::ToolUse{id,..} if id=="lookup")));
     assert!(final_input.iter().any(|m|matches!(&m.content[0],ContentBlock::ToolResult{tool_use_id,..} if tool_use_id=="lookup")));
 }
+
+#[cfg(feature = "sqlite-session")]
+#[tokio::test]
+async fn sqlite_reopen_checks_committed_projection_and_recovery() {
+    use crate::session::{SessionLog, SessionMeta, SqliteSessionStore};
+    for outcome in ["ok", "invalid", "cancel", "local"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.sqlite");
+        let store = Arc::new(SqliteSessionStore::open(&path).unwrap());
+        let mut initial = SessionLog::new();
+        initial.append(SessionEventKind::RunStarted {
+            run_id: crate::run::RunId::new(),
+            agent_name: "test".into(),
+        });
+        initial.append_message(msg(Role::System, "rules"));
+        initial.append(SessionEventKind::InstructionChanged {
+            key: "scope".into(),
+            text: Some("use B".into()),
+        });
+        initial.append(SessionEventKind::PermissionGranted {
+            tool_name: "read".into(),
+            key: "grant".into(),
+        });
+        for m in history() {
+            initial.append_message(m);
+        }
+        initial.append_message(msg(Role::User, &correction()));
+        store
+            .put_meta(&SessionMeta::new("session", "test"))
+            .await
+            .unwrap();
+        store.append("session", initial.events()).await.unwrap();
+        store.flush("session").await.unwrap();
+        drop(store);
+        let store = Arc::new(SqliteSessionStore::open(&path).unwrap());
+        let mut cfg = config(store.clone());
+        if outcome == "local" {
+            cfg.model.spec.context_window_size = Some(1);
+        }
+        #[cfg(feature = "session-evidence")]
+        let evidence = {
+            use crate::session::evidence::{EvidenceLimits, EvidenceStore};
+            let db = EvidenceStore::open(
+                dir.path().join("evidence.sqlite"),
+                EvidenceLimits::default(),
+            )
+            .await
+            .unwrap();
+            let capture = db.bind(store.clone(), "session");
+            cfg = cfg.with_session_evidence(capture.clone());
+            capture
+        };
+        let model = Arc::new(FakeModel {
+            block: outcome == "cancel",
+            timeout: outcome == "ok",
+            summary: (outcome == "invalid").then(String::new),
+            ..Default::default()
+        });
+        let (run, rx) = AgentRun::resume(cfg, model.clone(), ToolRegistry::new())
+            .await
+            .unwrap();
+        if outcome == "cancel" {
+            tokio::time::timeout(Duration::from_secs(5), model.started.notified())
+                .await
+                .unwrap();
+            run.abort();
+        }
+        let events = drain((run, rx)).await;
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, RuntimeEvent::RunCompleted { .. })),
+            outcome == "ok"
+        );
+        let expected = match outcome {
+            "ok" => vec![true, false, false],
+            "local" => vec![],
+            _ => vec![true],
+        };
+        assert_eq!(
+            model
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        #[cfg(feature = "session-evidence")]
+        {
+            use crate::session::evidence::{
+                AttemptPurpose, CompactionOutcome, EvidenceKind, LocalDecision,
+            };
+            let records = evidence.read(None, 128).await.unwrap().records;
+            let attempts = records
+                .iter()
+                .filter_map(|r| match r.kind {
+                    EvidenceKind::AttemptStarted { purpose, .. } => {
+                        Some(purpose == AttemptPurpose::CompactionSummary)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(attempts, expected);
+            assert_eq!(
+                records
+                    .iter()
+                    .any(|r| matches!(r.kind, EvidenceKind::CompactionApplied { .. })),
+                outcome == "ok"
+            );
+            if outcome == "cancel" {
+                assert!(records.iter().any(|r| matches!(
+                    r.kind,
+                    EvidenceKind::AttemptFinished {
+                        outcome: crate::session::evidence::AttemptOutcome::Cancelled,
+                        ..
+                    }
+                )));
+            }
+            if outcome == "invalid" {
+                assert!(records.iter().any(|r| matches!(
+                    r.kind,
+                    EvidenceKind::CompactionFinished {
+                        outcome: CompactionOutcome::SummaryReturned,
+                        ..
+                    }
+                )));
+            }
+            if outcome == "local" {
+                assert!(records.iter().any(|r| matches!(
+                    r.kind,
+                    EvidenceKind::LocalDecision {
+                        decision: LocalDecision::ContextRejected
+                    }
+                )));
+            }
+            drop(evidence);
+        }
+        store.flush("session").await.unwrap();
+        let saved = SessionLog::from_events(store.read("session", 1).await.unwrap()).unwrap();
+        drop(store);
+        let store = Arc::new(SqliteSessionStore::open(&path).unwrap());
+        let restored = SessionLog::from_events(store.read("session", 1).await.unwrap()).unwrap();
+        assert_eq!(saved.projection(), restored.projection());
+        assert!(restored.projection().session_grants.contains("grant"));
+        assert_eq!(
+            restored
+                .events()
+                .iter()
+                .filter(|e| matches!(e.kind, SessionEventKind::Compacted { .. }))
+                .count(),
+            usize::from(outcome == "ok")
+        );
+        if outcome == "ok" {
+            let next = Arc::new(FakeModel::default());
+            let run = AgentRun::resume(config(store), next.clone(), ToolRegistry::new())
+                .await
+                .unwrap();
+            drain(run).await;
+            assert_eq!(
+                next.calls.lock().unwrap()[0].1,
+                restored.projection().model_messages()
+            );
+        }
+    }
+}

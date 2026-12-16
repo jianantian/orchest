@@ -91,9 +91,8 @@ fn split(history: &[Message], recent: usize, available: u64) -> Result<usize, Re
     use std::collections::HashSet;
     let mut open = HashSet::new();
     let mut cuts = Vec::new();
-    let mut cost = 0u64;
+
     for (i, m) in history.iter().enumerate() {
-        cost = cost.saturating_add(tokens(m));
         for block in &m.content {
             match block {
                 ContentBlock::ToolUse { id, .. } if !open.insert(id) => {
@@ -106,34 +105,40 @@ fn split(history: &[Message], recent: usize, available: u64) -> Result<usize, Re
             }
         }
         if open.is_empty() {
-            cuts.push((i + 1, cost));
+            cuts.push(i + 1);
         }
     }
     if !open.is_empty() {
         return Err(Rejection::NoSafeBoundary);
     }
     let limit = protected_start(history);
-    cuts.retain(|(n, _)| *n <= limit);
+    cuts.retain(|&n| n <= limit);
     if cuts.is_empty() {
         return Err(Rejection::NoSafeBoundary);
     }
     let target = history.len().saturating_sub(recent);
-    let fits = |prefix: u64| cost.saturating_sub(prefix) < available;
-    if let Some(&(n, _)) = cuts
-        .iter()
-        .rev()
-        .find(|&&(n, prefix)| n <= target && fits(prefix))
-    {
-        return Ok(n);
+    // Work backwards once, stopping as soon as the preferred tail fits.
+    // There is no need to tokenize the prefix that will be summarized.
+    let mut end = history.len();
+    let mut remaining = available;
+    let mut fallback = None;
+    for n in cuts.into_iter().rev().chain(std::iter::once(0)) {
+        for m in &history[n..end] {
+            remaining = remaining.saturating_sub(tokens(m));
+            if remaining == 0 {
+                return fallback.ok_or(Rejection::ProtectedTooLarge);
+            }
+        }
+        if n == 0 {
+            return Err(Rejection::NoSafeBoundary);
+        }
+        if n <= target {
+            return Ok(n);
+        }
+        fallback = Some(n);
+        end = n;
     }
-    // Only shrink the requested tail when the retained part cannot fit.
-    if fits(0) {
-        return Err(Rejection::NoSafeBoundary);
-    }
-    cuts.into_iter()
-        .find(|&(_, prefix)| fits(prefix))
-        .map(|(n, _)| n)
-        .ok_or(Rejection::ProtectedTooLarge)
+    Err(Rejection::NoSafeBoundary)
 }
 
 fn summary_input(messages: &[Message]) -> Result<[Message; 1], Rejection> {
@@ -305,7 +310,7 @@ pub(super) async fn prepare(
             compacted.extend(replacement.take());
         }
     }
-    if tokens(&compacted) > budget.available() {
+    if super::context_budget::bounded_tokens(&compacted, budget.available()) > budget.available() {
         return Err(Rejection::CandidateTooLarge);
     }
     Ok(Candidate {
@@ -331,7 +336,7 @@ mod tests {
 
     use crate::run::CompactionConfig;
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // justified: tests vary model, history, usage and cooldown independently without building a run actor
     async fn maybe_compact_context(
         config: &AgentConfig,
         model: &Arc<dyn ModelAdapter>,

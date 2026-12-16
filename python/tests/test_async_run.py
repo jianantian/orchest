@@ -56,6 +56,8 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             delegates = asks_for_tool and body["tools"][0]["name"] == "delegate"
             try:
                 for event, data in chunks:
+                    if event == "message_delta" and body["messages"][-1]["content"][0].get("text") == "context overflow":
+                        data = {**data, "delta": {"stop_reason": "model_context_window_exceeded"}}
                     if delegates and event == "content_block_start":
                         data = {"content_block": {**data["content_block"], "name": "delegate"}}
                     if delegates and event == "content_block_delta":
@@ -121,6 +123,11 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             assert await run.wait() == events[-1]
 
         release_model.set()
+        async with await first.start_run("context overflow") as run:
+            terminal = [event async for event in run][-1]
+            assert terminal["type"] == "run_failed"
+            assert terminal["kind"] == "ContextWindowExceeded"
+            assert await run.wait() == terminal
         async with await first.start_run("again") as run:
             events = []
             async for event in run:

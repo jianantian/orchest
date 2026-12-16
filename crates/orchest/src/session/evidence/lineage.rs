@@ -155,6 +155,8 @@ impl CompactionObservation {
         options: &RequestOptions,
         source: &[Message],
     ) -> &AttemptObservation {
+        // Selection succeeded. Cancellation now needs to close this pending attempt.
+        self.outcome = None;
         let attempt = self.summary.insert(AttemptObservation::start(
             &self.evidence,
             (self.run_id, self.step),

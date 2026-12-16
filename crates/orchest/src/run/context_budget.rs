@@ -17,17 +17,34 @@ pub(super) fn tokens<T: serde::Serialize + ?Sized>(value: &T) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+pub(super) fn bounded_tokens<T: serde::Serialize + ?Sized>(value: &T, available: u64) -> u64 {
+    serde_json::to_string(value)
+        .map(|s| {
+            let bytes = s.len() as u64;
+            if bytes <= available {
+                bytes
+            } else {
+                crate::tokenizer::count_tokens(&s) as u64
+            }
+        })
+        .unwrap_or(u64::MAX)
+}
+
 impl ContextBudget {
     pub fn estimate(model: &ModelConfig, messages: &[Message], tools: &[ToolDef]) -> Option<Self> {
         // The runtime resolves the window from the adapter at startup. The
         // catalog's maximum output capability is not a default request size.
         let window = model.spec.context_window_size?;
-        Some(Self {
+        let mut estimate = Self {
             window,
-            messages: tokens(messages),
+            messages: 0,
             tools: if tools.is_empty() { 0 } else { tokens(tools) },
             output: model.options.max_tokens.or(model.spec.max_tokens),
-        })
+        };
+        // A cl100k token consumes at least one byte. When even the byte
+        // ceiling fits, avoid BPE. Near the limit always use the real count.
+        estimate.messages = bounded_tokens(messages, estimate.available());
+        Some(estimate)
     }
 
     pub fn available(self) -> u64 {

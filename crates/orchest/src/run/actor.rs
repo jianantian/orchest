@@ -1497,7 +1497,11 @@ async fn preflight(
     let used = budget.messages;
     // Account for ephemeral hook input and keyed instructions only on the
     // ordinary request. The summary request has its own independent budget.
-    let extra = used.saturating_sub(super::context_budget::tokens(state.log.messages()));
+    let extra = if ctx.messages.len() == state.log.messages().len() {
+        0
+    } else {
+        used.saturating_sub(super::context_budget::tokens(state.log.messages()))
+    };
     budget.window = budget.window.saturating_sub(extra);
     if budget.available() == 0 {
         return Err(Rejection::ProtectedTooLarge);
@@ -2037,9 +2041,7 @@ async fn compact_after_model(
     ) {
         return true;
     }
-    let Some(budget) =
-        ContextBudget::estimate(&state.config.model, state.log.messages(), &state.tool_defs)
-    else {
+    let Some(budget) = ContextBudget::estimate(&state.config.model, &[], &state.tool_defs) else {
         return true;
     };
     match prepare_compaction(state, subs, budget, usage.input_tokens).await {

@@ -48,6 +48,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Record the end of an in-flight summary attempt when cancellation interrupts
+  compaction with Session evidence enabled.
+
 - Try bounded compaction before rejecting oversized requests when enabled.
   Explicit context overflow now stops the run with `ContextWindowExceeded`
   before tool dispatch, retry, or supervisor restart.
