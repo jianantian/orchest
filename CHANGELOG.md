@@ -16,6 +16,11 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Set and revoke keyed system instructions with `RunHandle::set_instruction`
+  and `revoke_instruction`. Applied instructions survive compaction and
+  session replay until revoked or handed off to another agent. Readers of
+  sessions using these operations must understand `InstructionChanged`.
+
 - Discover ASR and TTS models with provider route and adapter capability details.
   Voice requests can require cataloged capabilities before provider I/O.
 
@@ -40,6 +45,10 @@ except for the items `orchest-provider` re-exports.
   supply the optional duplex context.
 
 ### Fixed
+
+- Preserve system instructions and pending user corrections during context
+  compaction, including when the recent message target is zero. Handoffs
+  exclude source-agent system messages from the transferred history.
 
 - Send `max_completion_tokens` on the OpenAI Chat Completions route, including when
   the caller configures a custom URL.

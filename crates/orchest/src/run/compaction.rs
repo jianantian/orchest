@@ -50,7 +50,7 @@ pub(crate) async fn maybe_compact_context(
         return;
     }
     let recent_count = compaction.recent_messages;
-    if messages.len() <= recent_count + 1 {
+    if messages.len() <= recent_count.saturating_add(1) {
         return;
     }
 
@@ -76,17 +76,32 @@ pub(crate) async fn maybe_compact_context(
 
         crate::hook::HookAction::Continue => {}
     }
+    // A history rewrite may not remove or replace system instructions.
+    let system = |m: &&Message| m.role == Role::System;
+    if !messages
+        .iter()
+        .filter(system)
+        .eq(compact_ctx.messages.iter().filter(system))
+    {
+        #[cfg(feature = "session-evidence")]
+        if let Some(evidence) = &mut evidence {
+            evidence.outcome(CompactionOutcome::HookBlocked);
+        }
+        return;
+    }
     *messages = compact_ctx.messages;
 
-    let system = messages
-        .iter()
-        .find(|message| matches!(message.role, Role::System))
-        .cloned();
     let non_system: Vec<Message> = messages
         .iter()
         .filter(|message| !matches!(message.role, Role::System))
         .cloned()
         .collect();
+    // Without a completed response, every user message may be a pending correction.
+    let pending = non_system
+        .iter()
+        .rposition(|m| m.role == Role::Assistant)
+        .map_or(non_system.len(), |last| non_system.len() - last - 1);
+    let recent_count = recent_count.max(pending);
     if non_system.len() <= recent_count {
         #[cfg(feature = "session-evidence")]
         if let Some(evidence) = &mut evidence {
@@ -105,7 +120,6 @@ pub(crate) async fn maybe_compact_context(
         return;
     }
     let old_messages = &non_system[..split_at];
-    let recent_messages = non_system[split_at..].to_vec();
     let history = old_messages
         .iter()
         .map(|message| serde_json::to_string(message).unwrap_or_default())
@@ -165,18 +179,23 @@ pub(crate) async fn maybe_compact_context(
         })
         .collect::<Vec<_>>()
         .join("");
-    let mut compacted = Vec::new();
-    if let Some(system) = system {
-        compacted.push(system);
-    }
-    compacted.push(Message {
+    let mut replacement = Some(Message {
         role: Role::User,
         content: vec![ContentBlock::Text(format!(
             "{}{summary}",
             crate::prompts::COMPACTION_SUMMARY_PREFIX
         ))],
     });
-    compacted.extend(recent_messages);
+    let mut compacted = Vec::new();
+    let mut remaining = split_at;
+    for message in messages.iter() {
+        if message.role == Role::System || remaining == 0 {
+            compacted.push(message.clone());
+        } else {
+            remaining -= 1;
+            compacted.extend(replacement.take());
+        }
+    }
     let removed_messages = messages.len().saturating_sub(compacted.len());
     *messages = compacted;
     *last_compaction_step = Some(step);

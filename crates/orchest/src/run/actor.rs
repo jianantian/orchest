@@ -77,6 +77,10 @@ pub(crate) enum AgentMsg {
         watcher_index: usize,
     },
     Steer(SteerCmd),
+    Instruction {
+        key: String,
+        text: Option<String>,
+    },
     Inject(InjectCmd),
     /// Wakes the worker after its cancel token was set.
     Cancel,
@@ -490,6 +494,11 @@ impl Actor for WorkerActor {
                 state.log.append(SessionEventKind::SystemMessage {
                     content: vec![ContentBlock::Text(cmd.instruction)],
                 });
+            }
+            AgentMsg::Instruction { key, text } => {
+                state
+                    .log
+                    .append(SessionEventKind::InstructionChanged { key, text });
             }
             AgentMsg::Inject(cmd) => {
                 state.log.append(SessionEventKind::UserMessage {
@@ -1229,7 +1238,7 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
     // of this snapshot, so hook injections are ephemeral: they are passed to
     // the model for this call but never accumulate in the durable conversation
     // history projected from the session log.
-    let pre_step_messages = state.log.messages().to_vec();
+    let pre_step_messages = state.log.projection().model_messages();
     let mut retry_attempt: u32 = 0;
     loop {
         // Build per-attempt call context from the clean pre-step snapshot.
@@ -1454,7 +1463,8 @@ fn start_evidence_attempt<'a>(
         EvidenceKind::ContextBasis {
             attempt_id: attempt.id,
             through_seq: state.log.next_seq() - 1,
-            projection_order: state.config.hooks.is_empty(),
+            projection_order: state.config.hooks.is_empty()
+                && !state.log.projection().has_instructions(),
         },
     );
     evidence.input(
@@ -2585,21 +2595,16 @@ async fn prepare_handoff_transition(
         .await
         .map_err(|error| ToolError::fatal(error.to_string()).with_code("HANDOFF_FILTER_FAILED"))?;
 
-    if next_messages
-        .first()
-        .map(|m| !matches!(m.role, Role::System))
-        .unwrap_or(true)
-    {
-        next_messages.insert(
-            0,
-            Message {
-                role: Role::System,
-                content: vec![ContentBlock::Text(new_agent_prompt.clone())],
-            },
-        );
-    } else if let Some(first) = next_messages.first_mut() {
-        first.content = vec![ContentBlock::Text(new_agent_prompt)];
-    }
+    // The filter sees the full history, but only the target agent supplies
+    // system messages to its model. Steering may appear anywhere in history.
+    next_messages.retain(|message| message.role != Role::System);
+    next_messages.insert(
+        0,
+        Message {
+            role: Role::System,
+            content: vec![ContentBlock::Text(new_agent_prompt)],
+        },
+    );
 
     let mut new_config = handoff_result.target_agent;
     let mut next_registry = ToolRegistry::new();

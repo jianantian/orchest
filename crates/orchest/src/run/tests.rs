@@ -2406,7 +2406,20 @@ async fn context_compaction_emits_event() {
     });
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
-    let (handle, mut rx) = AgentRun::start(config, "compact".into(), model, registry);
+    // Give the compressor a completed exchange. Even a zero recent
+    // target must leave this step's user input intact.
+    let history = vec![
+        Message {
+            role: Role::User,
+            content: vec![ContentBlock::Text("earlier".into())],
+        },
+        Message {
+            role: Role::Assistant,
+            content: vec![ContentBlock::Text("answered".into())],
+        },
+    ];
+    let (handle, mut rx) =
+        AgentRun::start_with_messages(config, history, "compact".into(), model, registry);
     let mut saw_compacted = false;
     while let Some(event) = rx.recv().await {
         if matches!(event, RuntimeEvent::ContextCompacted { .. }) {
@@ -2419,7 +2432,8 @@ async fn context_compaction_emits_event() {
     assert!(
         observed
             .iter()
-            .any(|messages| messages.iter().any(|text| text.contains("摘要"))),
+            .any(|messages| messages.iter().any(|text| text.contains("摘要"))
+                && messages.iter().any(|text| text == "compact")),
         "a later model call should receive the injected compaction summary; observed={observed:?}"
     );
 }
@@ -6479,12 +6493,15 @@ impl ModelAdapter for HandoffStateInspectingModel {
             )
         });
 
-        let output =
-            if active_prompt == Some("billing agent") && has_original_user && has_handoff_result {
-                "handoff_config_and_history_ok"
-            } else {
-                "handoff_state_missing"
-            };
+        let output = if active_prompt == Some("billing agent")
+            && has_original_user
+            && has_handoff_result
+            && messages.iter().filter(|m| m.role == Role::System).count() == 1
+        {
+            "handoff_config_and_history_ok"
+        } else {
+            "handoff_state_missing"
+        };
         Ok(ModelResponse {
             content: vec![ContentBlock::Text(output.into())],
             usage: TokenUsage::default(),
@@ -6665,7 +6682,17 @@ async fn handoff_transition_exposes_target_config_and_history() {
     });
 
     let model = Arc::new(HandoffStateInspectingModel::new());
-    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model, ToolRegistry::new());
+    let source_only = Message {
+        role: Role::System,
+        content: vec![ContentBlock::Text("private steering".into())],
+    };
+    let (handle, mut rx) = AgentRun::start_with_messages(
+        config,
+        vec![source_only],
+        "hi".into(),
+        model,
+        ToolRegistry::new(),
+    );
 
     let mut events = Vec::new();
     while let Some(e) = rx.recv().await {

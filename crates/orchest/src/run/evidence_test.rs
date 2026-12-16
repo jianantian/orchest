@@ -350,7 +350,14 @@ async fn evidence_correlates_summary_input_and_applied_compaction() {
     let model = Arc::new(FakeEvidenceModel::default());
     let (run, events) = AgentRun::start_with_messages(
         cfg.clone(),
-        vec![user_message("same text"), user_message("same text")],
+        vec![
+            user_message("same text"),
+            user_message("same text"),
+            Message {
+                role: Role::Assistant,
+                ..user_message("answered")
+            },
+        ],
         "recent".into(),
         model.clone(),
         ToolRegistry::new(),
@@ -403,7 +410,7 @@ async fn evidence_correlates_summary_input_and_applied_compaction() {
         .unwrap();
     assert!(capture.verify_event(applied, barrier).await.unwrap());
     assert_eq!(mapping[1], MessageOrigin::SummaryAttempt(summary));
-    assert_eq!(summarized, &[1, 2]);
+    assert_eq!(summarized, &[1, 2, 3]);
     let v2 = session.read("local", 1).await.unwrap();
     let first_origin = projection_origin(&v2, *previous_through_seq, 1).unwrap();
     let second_origin = projection_origin(&v2, *previous_through_seq, 2).unwrap();
@@ -477,7 +484,13 @@ async fn evidence_keeps_summary_failure_separate_from_hook_replacement() {
         }
         let (run, events) = AgentRun::start_with_messages(
             cfg,
-            vec![user_message("old"), user_message("older")],
+            vec![
+                user_message("old"),
+                Message {
+                    role: Role::Assistant,
+                    ..user_message("older")
+                },
+            ],
             "recent".into(),
             Arc::new(FakeEvidenceModel {
                 fail_summary: true,

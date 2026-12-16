@@ -308,6 +308,29 @@ pub struct RunHandle {
 }
 
 impl RunHandle {
+    /// Queue a system instruction for this agent. Reusing a key replaces its
+    /// text. Like steer, this sends a command without a durable receipt.
+    /// Applied instructions survive compaction and resume, but not handoff.
+    pub fn set_instruction(&self, key: &str, text: &str) {
+        self.update_instruction(key, Some(text.to_owned()));
+    }
+
+    /// Queue removal of a keyed instruction. Unknown keys are harmless.
+    pub fn revoke_instruction(&self, key: &str) {
+        self.update_instruction(key, None);
+    }
+
+    fn update_instruction(&self, key: &str, text: Option<String>) {
+        if let Ok(guard) = self.actor_ref.lock() {
+            if let Some(actor) = guard.as_ref() {
+                let _ = actor.cast(AgentMsg::Instruction {
+                    key: key.to_owned(),
+                    text,
+                });
+            }
+        }
+    }
+
     pub async fn wait(self) {
         let _ = self.actor_join.await;
     }
