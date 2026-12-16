@@ -79,6 +79,17 @@
 
 Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
 
+### 上下文压缩与会话恢复（规划中）
+
+按[会话恢复设计](../todo/session-compaction-and-recovery.md)依次推进，未绑定公开版本。各阶段分别验收，后续能力不由普通 resume 支持情况推断。
+
+| 阶段 | PRD | 交付目标 |
+|---|---|---|
+| 1 | [上下文压缩](./context-compaction/prd.md) | 保护引导与历史，按实际请求预算选择安全切点，验证重试与重放 |
+| 2 | [会话检查](./session-inspection/prd.md) | 只读查看终态、未结算调用、用量与配置差异 |
+| 3 | [可靠输入](./reliable-input/prd.md) | 提交去重、持久回执和输入纳入时机 |
+| 4 | [持久审批](./durable-approval/prd.md) | 跨进程答复与首次派发前恢复，未知副作用不重派 |
+
 ### v1.2 — 语音契约补齐与新 provider（历史发行，Git 标签 `v1.2.0`）
 
 两件增量的事，都赶在 SDK 0.2 之前：按 [ADR-0006](../adr/0006-voice-session-model.md) 补语音契约（`SessionInput::Finalize`、各方言补 Turn 与原生 finalize、方言无关的契约测试）并重设计 Python / Node 的 ASR 流式接口（语音线 V1）；接入 Vercel AI Gateway 的 chat 与 decision、Fireworks 的 chat（Fireworks decision 延后，owner 2026-10-27）。权威范围见 [`v1_2/prd.md`](./v1_2/prd.md)（[#342](https://github.com/jianantian/orchest/issues/342)–[#348](https://github.com/jianantian/orchest/issues/348)）。
