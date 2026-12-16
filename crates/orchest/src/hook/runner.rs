@@ -292,6 +292,8 @@ pub(crate) async fn run_before_compact(
                     },
                 )
                 .await;
+                // A partially rewritten candidate may contain revoked material.
+                return HookAction::Skip;
             }
         }
     }

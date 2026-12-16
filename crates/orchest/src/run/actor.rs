@@ -39,8 +39,9 @@ use crate::tool::{
 };
 
 use super::cancel::{CancelToken, Cancellation};
-use super::compaction::maybe_compact_context;
+use super::compaction::{self, Rejection};
 use super::config::{AgentConfig, RunId, SkillDisclosure, ToolExecutionPolicy};
+use super::context_budget::ContextBudget;
 use super::handle::ChildRunRegistry;
 use super::helpers::{append_searched_tool_defs, connect_mcp_servers, truncate_output};
 use super::process::PROCESS_TERMINATION_TIMEOUT;
@@ -1826,53 +1827,117 @@ fn append_tool_results(log: &mut SessionLog, results: Vec<ContentBlock>) {
     }
 }
 
+struct PreparedCompaction {
+    candidate: compaction::Candidate,
+    #[cfg(feature = "session-evidence")]
+    observation: Option<CompactionObservation>,
+}
+
+async fn prepare_compaction(
+    state: &AgentRunState,
+    subs: &[EventSink],
+    budget: ContextBudget,
+    used: u64,
+) -> Result<PreparedCompaction, Rejection> {
+    #[cfg(feature = "session-evidence")]
+    let mut observation = state.evidence.clone().map(|e| {
+        CompactionObservation::new(e, state.run_id, state.log.step(), state.log.next_seq() - 1)
+    });
+    let request = compaction::Request {
+        config: &state.config,
+        model: &state.model,
+        history: state.log.messages(),
+        tx: primary(subs),
+        run_id: state.run_id,
+        budget,
+        used,
+    };
+    let result = tokio::select! {
+        biased;
+        ()=state.cancel.cancelled()=>None,
+        result=compaction::prepare(request,#[cfg(feature="session-evidence")] observation.as_mut())=>Some(result),
+    };
+    #[cfg(feature = "session-evidence")]
+    if let Some(obs) = &observation {
+        obs.finish(result.is_none());
+    }
+    let candidate = result.ok_or(Rejection::Cancelled)??;
+    Ok(PreparedCompaction {
+        candidate,
+        #[cfg(feature = "session-evidence")]
+        observation,
+    })
+}
+
+async fn commit_compaction(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    prepared: PreparedCompaction,
+    used: u64,
+) {
+    let candidate = prepared.candidate;
+    let event = candidate.event();
+    let _applied = state.log.append(SessionEventKind::Compacted {
+        messages: candidate.messages,
+    });
+    #[cfg(feature = "session-evidence")]
+    if let Some(obs) = prepared.observation {
+        obs.applied(_applied);
+    }
+    state.last_compaction_step = Some(state.log.step());
+    telemetry::record_context_compaction(
+        candidate.removed,
+        used.saturating_sub(u64::from(candidate.summary_tokens)),
+    );
+    emit(subs, event).await;
+}
+
 async fn compact_after_model(
     state: &mut AgentRunState,
     subs: &[EventSink],
     step: u32,
     usage: &crate::model::TokenUsage,
 ) -> bool {
-    let run_id = state.run_id;
-    let mut working_messages = state.log.messages().to_vec();
-    #[cfg(feature = "session-evidence")]
-    let mut compaction = state.evidence.clone().map(|evidence| {
-        CompactionObservation::new(evidence, run_id, step, state.log.next_seq() - 1)
-    });
-    let cancel = state.cancel.clone();
-    let cancelled = tokio::select! {
-        biased;
-        () = cancel.cancelled() => true,
-        () = maybe_compact_context(
-            &state.config,
-            &state.model,
-            &mut working_messages,
-            primary(subs),
-            &mut state.last_compaction_step,
-            step,
-            usage,
-            run_id,
-            #[cfg(feature = "session-evidence")]
-            compaction.as_mut(),
-        ) => false,
+    if !compaction::due(
+        &state.config,
+        state.last_compaction_step,
+        step,
+        usage,
+        state.log.messages().len(),
+    ) {
+        return true;
+    }
+    let Some(budget) =
+        ContextBudget::estimate(&state.config.model, state.log.messages(), &state.tool_defs)
+    else {
+        return true;
     };
-    #[cfg(feature = "session-evidence")]
-    if let Some(compaction) = &compaction {
-        compaction.finish(cancelled);
-    }
-    if cancelled {
-        abort_run(state).await;
-        return false;
-    }
-    if working_messages.as_slice() != state.log.messages() {
-        let _event = state.log.append(SessionEventKind::Compacted {
-            messages: working_messages,
-        });
-        #[cfg(feature = "session-evidence")]
-        if let Some(compaction) = compaction {
-            compaction.applied(_event);
+    match prepare_compaction(state, subs, budget, usage.input_tokens).await {
+        Err(Rejection::Cancelled) => {
+            abort_run(state).await;
+            return false;
+        }
+        Ok(prepared) => {
+            let messages = state
+                .log
+                .projection()
+                .assemble(prepared.candidate.messages.clone());
+            if ContextBudget::estimate(&state.config.model, &messages, &state.tool_defs)
+                .is_some_and(|b| b.fits())
+            {
+                commit_compaction(state, subs, prepared, usage.input_tokens).await;
+            }
+        }
+        Err(reason) => {
+            emit(
+                subs,
+                RuntimeEvent::RuntimeWarning {
+                    message: format!("context compaction skipped: {reason:?}"),
+                },
+            )
+            .await
         }
     }
-
     true
 }
 

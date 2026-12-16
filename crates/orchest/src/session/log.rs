@@ -187,7 +187,10 @@ impl SessionProjection {
     /// Assemble the model input before per-attempt hooks. Keyed instructions
     /// never enter summary input or the history passed to another agent.
     pub fn model_messages(&self) -> Vec<Message> {
-        let mut messages = self.messages.clone();
+        self.assemble(self.messages.clone())
+    }
+
+    pub(crate) fn assemble(&self, mut messages: Vec<Message>) -> Vec<Message> {
         if !self.instructions.is_empty() {
             let at = messages
                 .iter()

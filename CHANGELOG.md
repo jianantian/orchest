@@ -46,6 +46,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Keep compaction hook edits out of the session when summarization fails,
+  returns incomplete output, or cannot preserve a complete tool group.
+
 - Check estimated input and configured output allowance together, including
   tool definitions on ordinary requests and the prompt on summary calls.
 

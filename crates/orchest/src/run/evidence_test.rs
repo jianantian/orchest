@@ -314,7 +314,7 @@ struct RewriteBeforeCompaction;
 #[async_trait::async_trait]
 impl Hook for RewriteBeforeCompaction {
     async fn before_compact(&self, ctx: &mut crate::hook::CompactHookContext) -> HookAction {
-        ctx.messages.push(user_message("hook replacement"));
+        ctx.messages.insert(1, user_message("hook replacement"));
         HookAction::Continue
     }
 }
@@ -460,7 +460,7 @@ async fn evidence_correlates_summary_input_and_applied_compaction() {
 }
 
 #[tokio::test]
-async fn evidence_keeps_summary_failure_separate_from_hook_replacement() {
+async fn failed_compaction_never_applies_hook_replacement() {
     use crate::session::evidence::CompactionOutcome;
 
     for hook_rewrites in [false, true] {
@@ -473,7 +473,7 @@ async fn evidence_keeps_summary_failure_separate_from_hook_replacement() {
         .unwrap();
         let session = Arc::new(InMemorySessionStore::new());
         let capture = store.bind(session.clone(), "local");
-        let mut cfg = config(session, capture.clone());
+        let mut cfg = config(session.clone(), capture.clone());
         cfg.model.spec.context_window_size = Some(4096);
         cfg.runtime.compaction = Some(crate::run::CompactionConfig {
             threshold: 0.1,
@@ -507,12 +507,15 @@ async fn evidence_keeps_summary_failure_separate_from_hook_replacement() {
                 ..
             }
         )));
-        assert_eq!(
-            page.records.iter().any(|r| matches!(
-                r.kind,
-                EvidenceKind::CompactionApplied { mapping: None, .. }
-            )),
-            hook_rewrites
-        );
+        assert!(!page
+            .records
+            .iter()
+            .any(|r| matches!(r.kind, EvidenceKind::CompactionApplied { .. })));
+        assert!(!session
+            .read("local", 1)
+            .await
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e.kind, crate::session::SessionEventKind::Compacted { .. })));
     }
 }
