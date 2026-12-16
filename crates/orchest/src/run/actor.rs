@@ -1376,17 +1376,17 @@ async fn validate_context_window(
     subs: &[EventSink],
     call_messages: &[Message],
 ) -> bool {
-    let Some(context_window_size) = state.config.model.spec.context_window_size else {
+    let Some(estimate) = super::context_budget::ContextBudget::estimate(
+        &state.config.model,
+        call_messages,
+        &state.tool_defs,
+    ) else {
         return true;
     };
-    let estimated_tokens = estimate_context_tokens(call_messages, &state.tool_defs);
-    if estimated_tokens <= context_window_size {
+    if estimate.fits() {
         return true;
     }
-
-    let error = format!(
-        "context window exceeded: estimated {estimated_tokens} tokens, limit {context_window_size}"
-    );
+    let error = format!("context window exceeded: estimated {estimate:?}");
     state.refresh_terminal_hook_ctx(state.log.step());
     crate::hook::runner::run_on_run_error(
         &state.config.hooks,
@@ -2685,16 +2685,6 @@ async fn emit_run_failed(
 
 async fn emit(subs: &[EventSink], event: RuntimeEvent) {
     crate::events::deliver_to_subscribers(subs, event).await;
-}
-
-fn estimate_context_tokens(messages: &[Message], tool_defs: &[ToolDef]) -> u64 {
-    let message_tokens = serde_json::to_string(messages)
-        .map(|serialized| crate::tokenizer::count_tokens(&serialized) as u64)
-        .unwrap_or(0);
-    let tool_tokens = serde_json::to_string(tool_defs)
-        .map(|serialized| (serialized.len() as u64).div_ceil(4))
-        .unwrap_or(0);
-    message_tokens + tool_tokens
 }
 
 fn primary(subs: &[EventSink]) -> &mpsc::Sender<RuntimeEvent> {

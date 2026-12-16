@@ -46,6 +46,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Check estimated input and configured output allowance together, including
+  tool definitions on ordinary requests and the prompt on summary calls.
+
 - Preserve system instructions and pending user corrections during context
   compaction, including when the recent message target is zero. Handoffs
   exclude source-agent system messages from the transferred history.

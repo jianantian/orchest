@@ -130,6 +130,15 @@ pub(crate) async fn maybe_compact_context(
         role: Role::User,
         content: vec![ContentBlock::Text(prompt)],
     }];
+    if super::context_budget::ContextBudget::estimate(&config.model, &input, &[])
+        .is_some_and(|b| !b.fits())
+    {
+        #[cfg(feature = "session-evidence")]
+        if let Some(evidence) = &mut evidence {
+            evidence.outcome(CompactionOutcome::NoSafeBoundary);
+        }
+        return;
+    }
     #[cfg(feature = "session-evidence")]
     let attempt = evidence.as_mut().map(|evidence| {
         evidence.start_summary(model.as_ref(), &input, &config.model.options, old_messages)

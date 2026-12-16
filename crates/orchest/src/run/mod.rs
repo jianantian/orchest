@@ -5,6 +5,7 @@ pub(crate) mod actor;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
+mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;
 pub(crate) mod helpers;
