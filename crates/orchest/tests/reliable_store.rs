@@ -48,8 +48,20 @@ async fn exclusive_and_restart() {
     store.delete(id).await.unwrap();
     store.put_meta(&SessionMeta::new(id, "a")).await.unwrap();
     assert_eq!(
-        request(&store, id, Some(&address), cmd).await.unwrap_err(),
+        request(&store, id, Some(&address), cmd.clone())
+            .await
+            .unwrap_err(),
         InputError::Stale
+    );
+    store.append(id, log.events()).await.unwrap();
+    let new = request(&store, id, None, Command::Inspect)
+        .await
+        .unwrap()
+        .address;
+    assert_ne!(new, address);
+    assert_eq!(
+        request(&store, id, Some(&new), cmd).await.unwrap().status,
+        submit.status
     );
     assert_eq!(
         request(&InMemorySessionStore::default(), id, None, Command::Inspect)
@@ -62,6 +74,14 @@ async fn exclusive_and_restart() {
 fn sdk_submission() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/sdk-runtime-events.json")).unwrap();
+    for e in fixture["input_errors"].as_array().unwrap() {
+        let error: InputError = serde_json::from_value(e.clone()).unwrap();
+        assert_eq!(serde_json::to_value(error).unwrap(), *e);
+    }
+    for v in fixture["input_states"].as_array().unwrap() {
+        let state: State = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(serde_json::to_value(state).unwrap(), *v);
+    }
     let cmd: Command = serde_json::from_value(fixture["reliable"].clone()).unwrap();
     let Command::Submit(content) = cmd else {
         panic!("expected submit")

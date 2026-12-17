@@ -11,14 +11,14 @@ use tokio::sync::{Mutex, Semaphore};
 pub(crate) struct Gate {
     pub restarts: std::sync::atomic::AtomicU32,
     pub dirty: Mutex<bool>,
-    slots: Semaphore,
+    slots: Arc<Semaphore>,
 }
 impl Default for Gate {
     fn default() -> Self {
         Self {
             restarts: Default::default(),
             dirty: Mutex::new(false),
-            slots: Semaphore::new(64),
+            slots: Arc::new(Semaphore::new(64)),
         }
     }
 }
@@ -40,20 +40,37 @@ impl RunHandle {
         if !b.store.reliable_inputs() || b.store.guarded_reader().is_none() {
             return Err(E::Unsupported);
         }
-        let writer = endpoint.writer.upgrade().ok_or(E::Closed)?;
+        // Retain access to confirmed results even when the supervisor has exited.
+        let Some(writer) = endpoint.writer.upgrade() else {
+            return crate::session::input::request(&*b.store, &b.session_id, address, command)
+                .await;
+        };
         if writer.get().is_none() {
             return Err(E::Busy);
         }
-        let _slot = b.gate.slots.try_acquire().map_err(|_| E::Busy)?;
-        let mut dirty = b.gate.dirty.lock().await;
-        if self.task_done.has_changed().is_err() {
-            return Err(E::Closed);
-        }
-        // Set before awaiting storage: cancellation can race a committed append.
-        if matches!(command, Command::Submit(_) | Command::Withdraw(_)) {
-            *dirty = true
-        }
-        persistence::execute(&*b.store, &b.session_id, address, &command, true).await
+        let slot = b
+            .gate
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| E::Busy)?;
+        let address = address.cloned();
+        let b = b.clone();
+        let done = self.task_done.clone();
+        // Dropping the response future must not release the gate in the
+        // middle of an append running on a backend's blocking pool.
+        tokio::spawn(async move {
+            let _slot = slot;
+            let _writer = writer;
+            let mut dirty = b.gate.dirty.lock().await;
+            let online = done.has_changed().is_ok();
+            if matches!(command, Command::Submit(_) | Command::Withdraw(_)) {
+                *dirty = true;
+            }
+            persistence::execute(&*b.store, &b.session_id, address.as_ref(), &command, online).await
+        })
+        .await
+        .map_err(|_| E::Pending)?
     }
 }
 

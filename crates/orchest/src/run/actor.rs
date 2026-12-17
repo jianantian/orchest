@@ -1309,6 +1309,19 @@ async fn call_model_phase(
     let mut pre_step_messages = state.log.projection().model_messages();
     let mut retry_attempt: u32 = 0;
     loop {
+        // A correction received during a failed attempt belongs in the
+        // next request. Keep the per-step summary allowance across retries.
+        if retry_attempt > 0
+            && state
+                .session
+                .as_ref()
+                .is_some_and(|b| b.store.reliable_inputs())
+        {
+            if !checkpoint(state, subs, Checkpoint::StepStart).await {
+                return None;
+            }
+            pre_step_messages = state.log.projection().model_messages();
+        }
         // Build per-attempt call context from the clean pre-step snapshot.
         // Hook mutations stay inside call_messages; the session log is untouched.
         let mut request = {
@@ -1912,26 +1925,27 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             let stop_reason = response.stop_reason.clone();
             append_assistant_message(state, &response.content);
             end_step(state);
-            let terminal = SessionEventKind::RunEnded {
+            let terminal = || SessionEventKind::RunEnded {
                 output: output.clone(),
                 stop_reason: stop_reason.clone(),
             };
-            if let Some(b) = state.session.clone().filter(|b| b.store.reliable_inputs()) {
+            let reliable = state.session.clone().filter(|b| b.store.reliable_inputs());
+            if let Some(b) = &reliable {
                 report_ledger(state, &subs).await;
                 let result = async {
                     let mut dirty = b.gate.dirty.lock().await;
                     b.sync_inputs(&mut state.log, &mut dirty).await?;
                     let done = super::input::corrections(&state.log).is_empty();
                     if done {
-                        state.log.append(terminal);
+                        state.log.append(terminal());
                     }
-                    write_locked(&b, &mut state.log).await?;
+                    write_locked(b, &mut state.log).await?;
                     // Only choose the head after the predecessor has crossed flush.
                     if done
                         && !state.cancel.is_cancelled()
                         && super::input::follow_up(&mut state.log, false)
                     {
-                        write_locked(&b, &mut state.log).await?;
+                        write_locked(b, &mut state.log).await?;
                         return Ok(false);
                     }
                     Ok::<_, SessionError>(done)
@@ -1959,9 +1973,6 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
                         return false;
                     }
                 }
-            } else {
-                state.log.append(terminal);
-                persist_terminal(state).await;
             }
             state.refresh_terminal_hook_ctx(step);
             crate::hook::runner::run_on_run_end(
@@ -1970,6 +1981,10 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
                 primary(&subs),
             )
             .await;
+            if reliable.is_none() {
+                state.log.append(terminal());
+                persist_terminal(state).await;
+            }
             state.finished = true;
             emit(
                 &subs,

@@ -239,6 +239,10 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             saved = await first.reliable_input(req)
             assert saved["receipt"]["status"]["state"] == "accepted"
             assert saved == await first.reliable_input(req)
+            changed_input = {**req["command"]["submit"], "content": [{"Text": "changed"}]}
+            conflict = await first.reliable_input({**req, "command": {"submit": changed_input}})
+            assert conflict["error"] == load_fixture()["input_errors"][1]
+            assert saved["receipt"]["status"]["state"] in load_fixture()["input_states"]
             assert (await first.reliable_input({**req, "command": {"withdraw": "stable"}}))["receipt"]["status"]["state"] == "withdrawn"
             assert (await inspect_session(session))["open_step"] == 0
             alias = tmp_path / "alias.sqlite"

@@ -1,6 +1,6 @@
 # 第三阶段 · 可靠输入与执行边界
 
-2026-12-17 · 规划中 · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs)
+2026-12-17 · 待合并 · [验收报告](verification.md) · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs)
 
 ## 背景与目标
 
@@ -47,14 +47,14 @@
 
 | 编号 | 规格 | 计划 | 验收重点 |
 |---|---|---|---|
-| 001 | [工作身份与提交等价规则](issues/001-work-identity/spec.md) | [计划](issues/001-work-identity/plan.md) | 区分工作、启动、步骤和提交 |
-| 002 | [会话事件与状态重建](issues/002-log-projection/spec.md) | [计划](issues/002-log-projection/plan.md) | 用同一事实重建纳入记录和用户消息 |
-| 003 | [单写约束与耐久证明](issues/003-durable-store/spec.md) | [计划](issues/003-durable-store/plan.md) | 区分可读位置和已证实的持久位置 |
-| 004 | [Rust 提交、查询与撤回](issues/004-submission-api/spec.md) | [计划](issues/004-submission-api/plan.md) | 让运行中和离线请求共用写者规则 |
-| 005 | [更正纳入与最终响应竞争](issues/005-correction-boundary/spec.md) | [计划](issues/005-correction-boundary/plan.md) | 在完整工具组之后处理当前工作更正 |
-| 006 | [工作结算与后续输入](issues/006-settlement/spec.md) | [计划](issues/006-settlement/plan.md) | 凭持久终态逐项开启新工作 |
-| 007 | [三语言接口与能力发现](issues/007-sdk-contract/spec.md) | [计划](issues/007-sdk-contract/plan.md) | 让宿主能区分重试、等待和冲突 |
-| 008 | [崩溃恢复与跨端验收](issues/008-recovery-verification/spec.md) | [计划](issues/008-recovery-verification/plan.md) | 用进程退出和实际请求验证阶段承诺 |
+| [001 · #406](https://github.com/jianantian/orchest/issues/406) | [工作身份与提交等价规则](issues/001-work-identity/spec.md) | [计划](issues/001-work-identity/plan.md) | 区分工作、启动、步骤和提交 |
+| [002 · #407](https://github.com/jianantian/orchest/issues/407) | [会话事件与状态重建](issues/002-log-projection/spec.md) | [计划](issues/002-log-projection/plan.md) | 用同一事实重建纳入记录和用户消息 |
+| [003 · #408](https://github.com/jianantian/orchest/issues/408) | [单写约束与耐久证明](issues/003-durable-store/spec.md) | [计划](issues/003-durable-store/plan.md) | 区分可读位置和已证实的持久位置 |
+| [004 · #409](https://github.com/jianantian/orchest/issues/409) | [Rust 提交、查询与撤回](issues/004-submission-api/spec.md) | [计划](issues/004-submission-api/plan.md) | 让运行中和离线请求共用写者规则 |
+| [005 · #410](https://github.com/jianantian/orchest/issues/410) | [更正纳入与最终响应竞争](issues/005-correction-boundary/spec.md) | [计划](issues/005-correction-boundary/plan.md) | 在完整工具组之后处理当前工作更正 |
+| [006 · #411](https://github.com/jianantian/orchest/issues/411) | [工作结算与后续输入](issues/006-settlement/spec.md) | [计划](issues/006-settlement/plan.md) | 凭持久终态逐项开启新工作 |
+| [007 · #412](https://github.com/jianantian/orchest/issues/412) | [三语言接口与能力发现](issues/007-sdk-contract/spec.md) | [计划](issues/007-sdk-contract/plan.md) | 让宿主能区分重试、等待和冲突 |
+| [008 · #413](https://github.com/jianantian/orchest/issues/413) | [崩溃恢复与跨端验收](issues/008-recovery-verification/spec.md) | [计划](issues/008-recovery-verification/plan.md) | 用进程退出和实际请求验证阶段承诺 |
 
 下列退出标准按顺序对应五组验证。008 汇总所有结果。
 
@@ -68,11 +68,11 @@
 
 ## 退出标准
 
-- [ ] 同会话并发提交同 ID 同内容只形成一份接收事实和一条有效用户消息。改变内容、附件、目标或方式均冲突。不同会话同 ID 互不影响。
-- [ ] 持久 SQLite 上分别在 append 后、flush 后回执前、纳入后模型返回前和终态后强制退出。重开后以原 ID 重试，无已确认输入丢失、无重复纳入。用延迟刷盘后端单独验证未知状态。
-- [ ] 两个更正和两个后续输入交错到达。捕获实际 adapter 输入，证明更正按序进入完整工具组之后，后续输入逐项进入新工作。强制两种结束竞争顺序，结果符合契约。
-- [ ] 已结束工作重发同 ID 返回原状态，新 ID 更正被拒绝。终态 flush 失败不报告持久完成、不启动下一项。取消与纳入并发、模型重试、历史压缩和删除派生索引后重建，提交状态与原始日志一致。查询零写入。
-- [ ] 三语言复用状态及错误样例，验证不支持、写者忙、ID 冲突与耐久性待确认可独立处理。旧即时接口保持原行为。
+- [x] 同会话并发提交同 ID 同内容只形成一份接收事实和一条有效用户消息。改变内容、附件、目标或方式均冲突。不同会话同 ID 互不影响。
+- [x] 持久 SQLite 上分别在 append 后、flush 后回执前、纳入后模型返回前和终态后强制退出。重开后以原 ID 重试，无已确认输入丢失、无重复纳入。用延迟刷盘后端单独验证未知状态。
+- [x] 两个更正和两个后续输入交错到达。捕获实际 adapter 输入，证明更正按序进入完整工具组之后，后续输入逐项进入新工作。强制两种结束竞争顺序，结果符合契约。
+- [x] 已结束工作重发同 ID 返回原状态，新 ID 更正被拒绝。终态 flush 失败不报告持久完成、不启动下一项。取消与纳入并发、模型重试、历史压缩和删除派生索引后重建，提交状态与原始日志一致。查询零写入。
+- [x] 三语言复用状态及错误样例，验证不支持、写者忙、ID 冲突与耐久性待确认可独立处理。旧即时接口保持原行为。
 
 ## 范围外
 

@@ -130,6 +130,9 @@ pub(crate) async fn execute(
         let known = inputs.records.get(key);
         // Never expose an unconfirmed transition as a terminal result.
         if r.pending {
+            if let (Command::Submit(s), Some((old, _))) = (cmd, known) {
+                s.is_new(Some(old), None)?;
+            }
             return Ok(r);
         }
         r.status = known.map(|v| v.1.clone());

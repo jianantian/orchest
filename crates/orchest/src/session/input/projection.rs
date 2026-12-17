@@ -39,6 +39,8 @@ pub struct Inputs {
     pub(crate) records: BTreeMap<String, (Submission, Status)>,
     pub(crate) active: Option<u64>,
     launch: u64,
+    terminal: bool,
+    settled: bool,
     pub(crate) invalid: bool,
 }
 impl Inputs {
@@ -64,12 +66,17 @@ impl Inputs {
         use InputError::Corrupt;
         let seq = e.seq;
         match &e.kind {
-            K::RunStarted { .. } => self.launch = seq,
+            K::RunStarted { .. } => {
+                self.launch = seq;
+                self.terminal = false;
+            }
+            K::StepStarted { .. } => self.settled = false,
             K::InputV1 { fact } => match fact {
                 Fact::Start => {
                     if self.active.is_some() || self.launch == 0 {
                         return Err(Corrupt);
                     }
+                    self.settled = false;
                     self.active = Some(seq);
                 }
                 Fact::Accepted { input, checksum } => {
@@ -113,7 +120,11 @@ impl Inputs {
                         return Err(Corrupt);
                     }
                     match mode {
-                        Mode::FollowUp if self.active.is_none() => self.active = Some(seq),
+                        Mode::FollowUp if self.active.is_none() && self.settled => {
+                            self.active = Some(seq);
+                            self.terminal = false;
+                            self.settled = false;
+                        }
                         Mode::Correction { work } if self.active == Some(work) => (),
                         _ => return Err(Corrupt),
                     }
@@ -127,6 +138,11 @@ impl Inputs {
                 }
             },
             K::RunEnded { .. } | K::RunFailed { .. } | K::RunAborted { .. } => {
+                if self.terminal && !self.records.is_empty() {
+                    return Err(Corrupt);
+                }
+                self.terminal = true;
+                self.settled = true;
                 if let Some(work) = self.active.take() {
                     for (_, s) in self
                         .records

@@ -202,6 +202,10 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
         const saved = await stored.reliableInput(req);
         assert.equal(saved.receipt.status.state, "accepted");
         assert.deepEqual(await stored.reliableInput(req), saved);
+        const changedInput = { ...fixture.reliable.submit, content: [{ Text: "changed" }] };
+        const conflict = await stored.reliableInput({ address, command: { submit: changedInput } });
+        assert.equal(conflict.error, fixture.input_errors[1]);
+        assert.ok(fixture.input_states.includes(saved.receipt.status.state));
         assert.equal((await stored.reliableInput({ address, command: { withdraw: "stable" } })).receipt.status.state, "withdrawn");
         // The live approval can precede the next checkpoint.
         assert.equal((await inspectSession(session)).open_step, 0);

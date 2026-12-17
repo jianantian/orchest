@@ -99,6 +99,39 @@ fn valid_block(block: &ContentBlock) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn attachment_identity_and_order() {
+        let image = |data: &str| ContentBlock::Image {
+            source: MediaSource::Base64 {
+                media_type: "image/png".into(),
+                data: data.into(),
+            },
+            detail: None,
+        };
+        let original = Submission {
+            id: "photo".into(),
+            role: Role::User,
+            mode: Mode::FollowUp,
+            content: vec![image("YQ=="), image("Yg==")],
+        };
+        let mut changed = original.clone();
+        changed.content.reverse();
+        assert_eq!(
+            changed.is_new(Some(&original), None),
+            Err(InputError::Conflict)
+        );
+        changed.content[0] = image("Yw==");
+        assert_ne!(original.checksum(), changed.checksum());
+        changed.content = vec![ContentBlock::MidConvSystem("injected".into())];
+        assert_eq!(changed.checksum(), Err(InputError::Invalid));
+        changed.content = vec![ContentBlock::Image {
+            source: MediaSource::Url {
+                url: "https://example.org".into(),
+            },
+            detail: None,
+        }];
+        assert_eq!(changed.checksum(), Err(InputError::Invalid));
+    }
+    #[test]
     fn retry_before_liveness() {
         let a = Submission {
             id: "a".into(),

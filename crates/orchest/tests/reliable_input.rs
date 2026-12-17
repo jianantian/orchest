@@ -15,6 +15,8 @@ use tokio::sync::{mpsc, Notify};
 #[derive(Default)]
 struct FakeModel {
     tools: bool,
+    fail: bool,
+    retry: bool,
     calls: Mutex<Vec<Vec<Message>>>,
     started: Notify,
     release: Notify,
@@ -59,6 +61,16 @@ impl ModelAdapter for FakeModel {
         if first {
             self.started.notify_one();
             self.release.notified().await
+        }
+        if (first && self.fail) || (self.retry && self.calls.lock().unwrap().len() == 2) {
+            return Err(ModelError {
+                message: "failure".into(),
+                code: None,
+                provider: None,
+                status: Some(503),
+                retry_after_secs: None,
+                upstream: None,
+            });
         }
         Ok(ModelResponse {
             content: vec![ContentBlock::Text("done".into())],
@@ -122,14 +134,46 @@ async fn concurrent_submit_and_withdraw() {
             State::Withdrawn
         );
     }
-    model.release.notify_one();
+    h.reliable_input(
+        a,
+        submit(
+            "race",
+            Mode::Correction {
+                work: r.active.unwrap(),
+            },
+        ),
+    )
+    .await
+    .unwrap();
+    let (_, withdraw) = tokio::join!(
+        async { model.release.notify_one() },
+        h.reliable_input(a, Command::Withdraw("race".into()))
+    );
     h.wait().await;
     let log = SessionLog::from_events(store.read("s", 1).await.unwrap()).unwrap();
     assert_eq!(
         log.projection().inputs.status("a").unwrap().state,
         State::Withdrawn
     );
-    assert_eq!(model.calls.lock().unwrap().len(), 1);
+    let race = log.projection().inputs.status("race").unwrap();
+    let calls = model.calls.lock().unwrap();
+    let count = calls
+        .iter()
+        .flatten()
+        .filter(|m| m.content == [ContentBlock::Text("race".into())])
+        .count();
+    match withdraw {
+        Ok(r) => {
+            assert_eq!(r.status.unwrap().state, State::Withdrawn);
+            assert_eq!(race.included, None);
+            assert_eq!(count, 0);
+        }
+        Err(InputError::Included) => {
+            assert!(race.included.is_some());
+            assert_eq!(count, 1);
+        }
+        result => panic!("unexpected withdrawal: {result:?}"),
+    }
 }
 
 #[tokio::test]
@@ -243,19 +287,19 @@ async fn blocked_tool_group() {
         )
         .await
         .unwrap();
-        let got = h
-            .reliable_input(
-                Some(&r.address),
-                submit(
-                    id,
-                    Mode::Correction {
-                        work: r.active.unwrap(),
-                    },
-                ),
-            )
-            .await
-            .unwrap();
-        assert_eq!(got.status.unwrap().state, State::Accepted);
+        let cmd = submit(
+            id,
+            Mode::Correction {
+                work: r.active.unwrap(),
+            },
+        );
+        let (one, two) = tokio::join!(
+            h.reliable_input(Some(&r.address), cmd.clone()),
+            h.reliable_input(Some(&r.address), cmd)
+        );
+        let status = one.unwrap().status.unwrap();
+        assert_eq!(status.state, State::Accepted);
+        assert_eq!(two.unwrap().status, Some(status));
     }
     model.release.notify_one();
     h.wait().await;
@@ -286,9 +330,16 @@ async fn blocked_tool_group() {
 
 #[tokio::test]
 async fn cancellation_retains_queue_until_resume() {
+    interrupted(false).await;
+    interrupted(true).await;
+}
+async fn interrupted(fail: bool) {
     let d = tempfile::tempdir().unwrap();
     let store = Arc::new(SqliteSessionStore::open(d.path().join("db")).unwrap());
-    let model = Arc::new(FakeModel::default());
+    let model = Arc::new(FakeModel {
+        fail,
+        ..Default::default()
+    });
     let (h, _rx) = AgentRun::start(
         config(store.clone()),
         "hi".into(),
@@ -312,12 +363,20 @@ async fn cancellation_retains_queue_until_resume() {
     )
     .await
     .unwrap();
-    h.abort();
+    if fail {
+        model.release.notify_one()
+    } else {
+        h.abort()
+    }
     h.wait().await;
     let query = |id: &str| request(&*store, "s", a, Command::Query(id.into()));
     assert_eq!(
         query("now").await.unwrap().status.unwrap().state,
-        State::Cancelled
+        if fail {
+            State::Failed
+        } else {
+            State::Cancelled
+        }
     );
     assert_eq!(
         query("later").await.unwrap().status.unwrap().state,
@@ -332,4 +391,51 @@ async fn cancellation_retains_queue_until_resume() {
         State::Completed
     );
     assert_eq!(model.calls.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn retry_does_not_duplicate_turn() {
+    use orchest::run::{BackoffStrategy, RetryPolicy};
+    let d = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteSessionStore::open(d.path().join("db")).unwrap());
+    let model = Arc::new(FakeModel {
+        retry: true,
+        ..Default::default()
+    });
+    let mut cfg = config(store.clone());
+    cfg.retry_policy = Some(RetryPolicy {
+        max_retries: 1,
+        backoff: BackoffStrategy::Fixed(std::time::Duration::ZERO),
+    });
+    let (h, _rx) = AgentRun::start(cfg, "hi".into(), model.clone(), ToolRegistry::new());
+    model.started.notified().await;
+    let r = h.reliable_input(None, Command::Inspect).await.unwrap();
+    h.reliable_input(
+        Some(&r.address),
+        submit(
+            "edit",
+            Mode::Correction {
+                work: r.active.unwrap(),
+            },
+        ),
+    )
+    .await
+    .unwrap();
+    model.release.notify_one();
+    h.wait().await;
+    let log = SessionLog::from_events(store.read("s", 1).await.unwrap()).unwrap();
+    assert_eq!(
+        log.projection().inputs.status("edit").unwrap().state,
+        State::Completed
+    );
+    assert_eq!(
+        log.messages()
+            .iter()
+            .filter(|m| m.content == [ContentBlock::Text("edit".into())])
+            .count(),
+        1
+    );
+    let calls = model.calls.lock().unwrap();
+    assert_eq!(calls.len(), 3);
+    assert_eq!(calls[1], calls[2]);
 }
