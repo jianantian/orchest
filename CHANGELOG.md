@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Define versioned reliable user submissions scoped to a session instance and work origin.
+
 - Check SessionInspection and ConditionalResume capabilities independently.
   SQLite read-only handles do not advertise resume.
 
