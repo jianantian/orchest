@@ -61,6 +61,9 @@ pub struct Terminal {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInspection {
+    /// Generic readers have no trusted clock. Use approval::inspect for actionable status.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approvals: Vec<crate::session::approval::View>,
     pub configuration: super::ConfigurationDiff,
     pub usage: super::UsageReport,
     pub observation: Option<super::Observation>,
@@ -109,6 +112,12 @@ impl SessionInspection {
         let log = SessionLog::from_events(events).map_err(|_| CorruptLog)?;
         let p = log.projection();
         let mut report = Self {
+            approvals: p
+                .approvals
+                .records
+                .iter()
+                .map(|r| r.view(false, None))
+                .collect(),
             configuration: Default::default(),
             usage: super::UsageReport::fold(log.events()),
             observation: None,

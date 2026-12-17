@@ -970,6 +970,7 @@ fn orchest_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<evidence::PyEvidenceStore>()?;
     m.add_class::<evidence::PyAttemptReader>()?;
     m.add_function(wrap_pyfunction!(run_stream::reliable_input, m)?)?;
+    m.add_function(wrap_pyfunction!(run_stream::approval_session, m)?)?;
     m.add_function(wrap_pyfunction!(run_stream::inspect_session, m)?)?;
     m.add_function(wrap_pyfunction!(atomic::complete, m)?)?;
     m.add_function(wrap_pyfunction!(decision::decide, m)?)?;

@@ -15,6 +15,20 @@ from.
 
 ### Added
 
+- Expose opt-in durable approval, offline decisions and guarded continuation in Rust, Python and Node.
+
+- Recover interrupted tool groups by call ID and preserve work corrections during a durable wait.
+
+- Continue a confirmed approval with fresh permissions and an exclusive, durable dispatch barrier.
+
+- Opt in to durable first approvals. A durable_tool_approval request pauses the run after flush and protects pending work from ordinary resume.
+
+- Accept idempotent offline decisions and cancellations under the session writer lease.
+
+- Include redacted first-dispatch approval status in session inspection.
+
+- Add versioned ApprovalV1 session facts for first-dispatch approval. Upgrade readers before using durable waits.
+
 - Expose reliable_input / reliableInput and independent reliable_input capability discovery in Rust, Python and Node.
 
 - Consume queued follow-ups one at a time after durable success or explicit session resume.

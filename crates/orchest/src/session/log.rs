@@ -40,6 +40,9 @@ pub struct SessionEvent {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SessionEventKind {
+    ApprovalV1 {
+        fact: super::approval::Fact,
+    },
     InputV1 {
         fact: super::input::Fact,
     },
@@ -188,6 +191,7 @@ enum StepClosure {
 /// State derived from a session log.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProjection {
+    pub approvals: super::approval::Approvals,
     pub inputs: super::input::Inputs,
     // Kept outside the history replaced by Compacted. Order is last update order.
     instructions: Vec<(String, String)>,
@@ -225,6 +229,31 @@ pub struct SessionProjection {
 }
 
 impl SessionProjection {
+    // Result facts may arrive in a different order after a crash.
+    // Reorder the projected group only, never rewrite earlier events.
+    fn order_approval_results(&mut self) {
+        let Some((results, history)) = self.messages.split_last_mut() else {
+            return;
+        };
+        let Some(assistant) = history.last() else {
+            return;
+        };
+        let order: std::collections::HashMap<_, _> = assistant
+            .content
+            .iter()
+            .enumerate()
+            .filter_map(|(n, b)| match b {
+                ContentBlock::ToolUse { id, .. } => Some((id, n)),
+                _ => None,
+            })
+            .collect();
+        results.content.sort_by_key(|b| match b {
+            ContentBlock::ToolResult { tool_use_id, .. } => {
+                order.get(tool_use_id).copied().unwrap_or(usize::MAX)
+            }
+            _ => usize::MAX,
+        });
+    }
     /// Assemble the model input before per-attempt hooks. Keyed instructions
     /// never enter summary input or the history passed to another agent.
     pub fn model_messages(&self) -> Vec<Message> {
@@ -264,6 +293,9 @@ impl SessionProjection {
 
     /// Folds one event into the projection.
     pub fn apply(&mut self, event: &SessionEvent) {
+        if self.apply_approval(event).is_err() {
+            self.approvals.invalid = true;
+        }
         match self.inputs.apply(event) {
             Ok(Some(content)) => self.push_message(Role::User, content),
             Ok(None) => (),
@@ -277,7 +309,7 @@ impl SessionProjection {
             self.eligible_grants.clear();
         }
         match &event.kind {
-            SessionEventKind::InputV1 { .. } => (),
+            SessionEventKind::ApprovalV1 { .. } | SessionEventKind::InputV1 { .. } => (),
             SessionEventKind::RunStarted { run_id, agent_name } => {
                 self.run_id = Some(*run_id);
                 self.agent_name = Some(agent_name.clone());
@@ -349,6 +381,9 @@ impl SessionProjection {
                     }),
                 }
                 self.tool_results_open = true;
+                if self.approvals.current().is_some() {
+                    self.order_approval_results()
+                }
             }
             SessionEventKind::Compacted { messages } => {
                 self.messages = messages.clone();
@@ -439,6 +474,9 @@ impl SessionLog {
     pub fn from_events(events: Vec<SessionEvent>) -> Result<Self, SessionError> {
         check_sequence(1, &events)?;
         let projection = SessionProjection::from_events(&events);
+        if projection.approvals.invalid {
+            return Err(SessionError::Storage("invalid approval history".into()));
+        }
         if projection.inputs.invalid {
             return Err(SessionError::Storage("invalid input history".into()));
         }
@@ -550,7 +588,39 @@ impl SessionLog {
         self.close_open_step(StepClosure::Aborted)
     }
 
+    /// Only one serial Ask can be parked. All other outstanding calls
+    /// retain the ordinary crash semantics, including prior dispatches.
+    pub(crate) fn close_approval_peers(&mut self) {
+        let Some(r) = self.projection.approvals.current() else {
+            return;
+        };
+        let waiting = r.wait.call.clone();
+        for call in self.projection.unanswered.clone() {
+            if call.id == waiting {
+                continue;
+            }
+            let dispatched = self
+                .projection
+                .unsettled
+                .iter()
+                .any(|d| d.tool_use_id == call.id);
+            self.append(SessionEventKind::ToolResult {
+                tool_use_id: call.id.clone(),
+                content: closure_result(&call, dispatched, StepClosure::Crashed),
+            });
+        }
+        for request in self.projection.pending.clone() {
+            self.append(SessionEventKind::RequestResolved {
+                request_id: request.id,
+                resolution: RequestResolution::Cancelled,
+            });
+        }
+    }
     fn close_open_step(&mut self, closure: StepClosure) -> bool {
+        if matches!(closure, StepClosure::Crashed) && self.projection.approvals.current().is_some()
+        {
+            return false;
+        }
         let Some(step) = self.projection.open_step else {
             return false;
         };

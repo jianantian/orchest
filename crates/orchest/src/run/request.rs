@@ -62,6 +62,7 @@ pub struct RequestKind(String);
 
 impl RequestKind {
     /// Approve a tool call before it runs.
+    pub const DURABLE_APPROVAL: &'static str = "durable_tool_approval";
     pub const TOOL_APPROVAL: &'static str = "tool_approval";
     /// Approve retrying a tool call whose failure may have had effects.
     pub const RETRY_APPROVAL: &'static str = "retry_approval";

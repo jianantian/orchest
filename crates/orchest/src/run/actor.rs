@@ -252,6 +252,41 @@ impl Actor for WorkerActor {
         )
         .await;
 
+        let waiting = resume
+            .as_ref()
+            .filter(|r| r.log.projection().approvals.current().is_some());
+        let parked = waiting.is_some_and(|r| !r.explicit);
+        // A parked group can still settle a denial or an unknown outcome
+        // without access to arguments. Only dispatch requires those bytes.
+        let unsupported = match &config.durable_approval {
+            Some(o) if waiting.is_none() => {
+                !crate::capabilities::Capabilities::approval_ready(&config)
+                    || !tokio::fs::metadata(&o.directory)
+                        .await
+                        .is_ok_and(|m| m.is_dir())
+            }
+            _ => false,
+        };
+        if parked || unsupported {
+            let reason = if parked {
+                "approval_required"
+            } else {
+                "durable_approval_unsupported"
+            };
+            return Ok(fail_pre_start(
+                &myself,
+                &event_subs,
+                run_id,
+                config,
+                model,
+                registry,
+                request_bus,
+                child_registry.clone(),
+                run_hook_ctx,
+                reason.into(),
+            )
+            .await);
+        }
         let webhook_runtime = if config.runtime.webhook_enabled {
             match start_webhook_server().await {
                 Ok(rt) => Some(rt),
@@ -708,6 +743,9 @@ fn build_startup_log(
 ) -> SessionLog {
     if let Some(rs) = resume {
         let mut log = rs.log;
+        if log.projection().approvals.current().is_some() {
+            return log;
+        }
         log.close_interrupted_step();
         if rs.input.is_some() && log.projection().inputs.work().is_some() {
             log.append(SessionEventKind::RunAborted {
@@ -788,7 +826,13 @@ async fn persist_durable(
     binding.sync_inputs(log, &mut dirty).await?;
     write_locked(binding, log).await
 }
-async fn write_locked(binding: &SessionBinding, log: &mut SessionLog) -> Result<(), SessionError> {
+pub(super) async fn write_locked(
+    binding: &SessionBinding,
+    log: &mut SessionLog,
+) -> Result<(), SessionError> {
+    if log.projection().approvals.invalid {
+        return Err(SessionError::Storage("invalid approval transition".into()));
+    }
     if log.projection().inputs.invalid {
         return Err(SessionError::Storage(
             "invalid reliable input transition".into(),
@@ -892,7 +936,9 @@ async fn checkpoint(state: &mut AgentRunState, subs: &[EventSink], point: Checkp
     let Some(binding) = state.session.clone() else {
         return true;
     };
-    if !point.due(binding.policy) {
+    let approval_result = matches!(point, Checkpoint::AfterToolResult)
+        && state.log.projection().approvals.current().is_some();
+    if !approval_result && !point.due(binding.policy) {
         return true;
     }
     let result = if matches!(point, Checkpoint::StepStart) && binding.store.reliable_inputs() {
@@ -1852,8 +1898,44 @@ struct ParallelExecutionContext {
     cancel: CancelToken,
 }
 
+/// Stop without closing an approval whose persistence may be uncertain.
+async fn stop_approval(
+    state: &mut AgentRunState,
+    error: crate::session::approval::ApprovalError,
+) -> bool {
+    state.finished = true;
+    emit(
+        &state.event_subs,
+        RuntimeEvent::RunFailed {
+            error: error.to_string(),
+            kind: RunFailureKind::Other,
+        },
+    )
+    .await;
+    false
+}
+
 /// Execute one outer-loop iteration. Returns true to continue, false to stop.
 async fn run_one_step(state: &mut AgentRunState) -> bool {
+    if state.log.projection().approvals.current().is_some() {
+        let subs = state.event_subs.clone();
+        match super::approval::prepare(state).await {
+            Err(e) => return stop_approval(state, e).await,
+            Ok(Some(call)) => {
+                if !run_tool_and_handoff_phase(state, &subs, state.run_id, None, &[call]).await {
+                    return false;
+                }
+            }
+            Ok(None) => {
+                if !checkpoint(state, &subs, Checkpoint::AfterToolResult).await {
+                    return false;
+                }
+                end_step(state)
+            }
+        }
+        return checkpoint(state, &subs, Checkpoint::StepEnd).await;
+    }
+
     let subs = state.event_subs.clone();
     let step = state.log.step();
     let run_id = state.run_id;
@@ -2017,7 +2099,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         _ => {}
     }
 
-    if !run_tool_and_handoff_phase(state, &subs, run_id, &response, &tool_uses).await {
+    if !run_tool_and_handoff_phase(state, &subs, run_id, Some(&response), &tool_uses).await {
         return false;
     }
     checkpoint(state, &subs, Checkpoint::StepEnd).await
@@ -2213,10 +2295,13 @@ async fn run_tool_and_handoff_phase(
     state: &mut AgentRunState,
     subs: &[EventSink],
     run_id: RunId,
-    response: &ModelResponse,
+    response: Option<&ModelResponse>,
     tool_uses: &[ToolCall],
 ) -> bool {
-    append_assistant_message(state, &response.content);
+    let continuing = response.is_none();
+    if let Some(response) = response {
+        append_assistant_message(state, &response.content);
+    }
 
     let mut tool_results = Vec::new();
     let mut handoff_triggered = false;
@@ -2311,35 +2396,37 @@ async fn run_tool_and_handoff_phase(
             tool_metadata: tool_meta.clone(),
             tool_output: None,
         };
-        match crate::hook::runner::run_before_tool(
-            &state.config.hooks,
-            &mut tool_hook_ctx,
-            primary(subs),
-        )
-        .await
-        {
-            crate::hook::HookAction::Skip => {
-                tool_results.push(ContentBlock::ToolResult {
-                    tool_use_id: tool_call.id.clone(),
-                    content: tool_skipped_by_hook_result(),
-                });
-                state.budget.record_tool_call();
-                continue;
+        if !continuing {
+            match crate::hook::runner::run_before_tool(
+                &state.config.hooks,
+                &mut tool_hook_ctx,
+                primary(subs),
+            )
+            .await
+            {
+                crate::hook::HookAction::Skip => {
+                    tool_results.push(ContentBlock::ToolResult {
+                        tool_use_id: tool_call.id.clone(),
+                        content: tool_skipped_by_hook_result(),
+                    });
+                    state.budget.record_tool_call();
+                    continue;
+                }
+                crate::hook::HookAction::Reject(reason) => {
+                    let error = ToolError::fatal(reason).with_code("HOOK_REJECTED");
+                    tool_results.push(ContentBlock::ToolResult {
+                        tool_use_id: tool_call.id.clone(),
+                        content: tool_error_result(&error),
+                    });
+                    state.budget.record_tool_call();
+                    continue;
+                }
+                crate::hook::HookAction::Abort(reason) => {
+                    emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
+                    return false;
+                }
+                crate::hook::HookAction::Continue => {}
             }
-            crate::hook::HookAction::Reject(reason) => {
-                let error = ToolError::fatal(reason).with_code("HOOK_REJECTED");
-                tool_results.push(ContentBlock::ToolResult {
-                    tool_use_id: tool_call.id.clone(),
-                    content: tool_error_result(&error),
-                });
-                state.budget.record_tool_call();
-                continue;
-            }
-            crate::hook::HookAction::Abort(reason) => {
-                emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
-                return false;
-            }
-            crate::hook::HookAction::Continue => {}
         }
         let tool_input = tool_hook_ctx.tool_input;
 
@@ -2371,7 +2458,25 @@ async fn run_tool_and_handoff_phase(
                 });
                 continue;
             }
-            PermissionDecision::Ask { basis } => {
+            PermissionDecision::Ask { basis } if !continuing => {
+                if state.config.durable_approval.is_some() {
+                    let parked = super::approval::park(state, &effective_call).await;
+                    state.finished = true;
+                    match parked {
+                        Ok(request) => emit(subs, RuntimeEvent::RequestOpened { request }).await,
+                        Err(e) => {
+                            emit(
+                                subs,
+                                RuntimeEvent::RunFailed {
+                                    error: e.to_string(),
+                                    kind: RunFailureKind::Other,
+                                },
+                            )
+                            .await
+                        }
+                    }
+                    return false;
+                }
                 let approval_context = approval_context_for(tool.metadata());
                 let permission = json!({
                     "effects": tool.metadata().effects,
@@ -2441,7 +2546,12 @@ async fn run_tool_and_handoff_phase(
                 state.budget.record_tool_call();
             }
 
-            if attempt == 1 {
+            if continuing && attempt == 1 {
+                if let Err(e) = super::approval::dispatch(state).await {
+                    return stop_approval(state, e).await;
+                }
+                report_ledger(state, subs).await;
+            } else if attempt == 1 {
                 state.log.append(SessionEventKind::ToolDispatched {
                     tool_use_id: effective_call.id.clone(),
                     tool_name: effective_call.name.clone(),

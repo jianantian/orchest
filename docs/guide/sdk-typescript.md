@@ -426,3 +426,36 @@ if ("error" in state && state.error === "missing") await reliableInput(session, 
 ```
 
 工作位置过大时保留十进制字符串。更正使用 `{ correction: { work: active } }` 指向当前工作，撤回命令为 `{ withdraw: "next-17" }`。离线追加不会启动模型，前项失败或取消后用 `await agent.resumeSession(session)` 显式继续。busy 时等待写者，conflict、stale、unsupported 时停止重试。error 为 pending 或 receipt.pending 为真时保留原请求并稍后查询。
+
+### 首次派发前持久审批
+
+按[目录和权限要求](quickstart.md#工具首次调用前暂停)准备 privateDir，给 probe 注册 approval 为 always。下例假定单个等待且宿主已核实用户授权。
+
+```ts
+import { approvalSession } from "orchest-sdk";
+
+const session = { sqlitePath, sessionId: "release" };
+const durableApproval = { directory: privateDir, ttl_ms: 600000 };
+const cfg = { ...session, durableApproval, description: {
+  tools: { probe: "v1" }, authorization_domain: "org", policy_revision: "p1" } };
+const run = await agent.startRun("publish", undefined, cfg);
+try {
+  for await (const event of run) { /* 消费事件 */ }
+  const end = await run.wait();
+  if (end.type !== "request_opened" || end.request.kind !== "durable_tool_approval")
+    throw Error("no pause");
+} finally { await run.close(); }
+
+const before = await approvalSession(session);
+if (!("report" in before) || before.report.approvals[0]?.stage !== "waiting")
+  throw Error("no wait");
+const key = before.report.approvals[0].key;
+const answer = await approvalSession(session, { key, action: "approve", audit: auditId });
+if ("error" in answer) throw Error(answer.error);
+const fresh = await approvalSession(session);
+if (!("report" in fresh)) throw Error("inspection failed");
+const continued = await agent.resumeSession({ ...cfg, observation: fresh.report.observation,
+  durableApproval: { ...durableApproval, key } });
+```
+
+完整保存 key，大整数保持十进制字符串。答复可在独立进程重试，同一决定幂等，也可选择 deny 或 cancel。重新检查后再用受信 agent 接管并消费、关闭 continued。busy 等待写权释放，pending 或 unconfirmed 先核实存储，unknown 交宿主核对外部结果，禁止重派。run.respond 无法放行持久等待。

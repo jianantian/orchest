@@ -72,6 +72,8 @@ impl BindingRunError {
             },
             #[cfg(feature = "sqlite-session")]
             Self::Session(error) => match error {
+                crate::session::SessionError::ApprovalRequired => "approval_required",
+                crate::session::SessionError::Approval(_) => "approval_rejected",
                 crate::session::SessionError::StaleObservation => "session_stale_observation",
                 crate::session::SessionError::UnsupportedCondition => {
                     "session_condition_unsupported"
@@ -205,6 +207,12 @@ impl BindingRunStream {
             event = receiver.recv() => event,
         };
         match &event {
+            Some(event @ RuntimeEvent::RequestOpened { request, .. })
+                if request.kind.as_str() == crate::run::RequestKind::DURABLE_APPROVAL
+                    && request.payload.get("key").is_some() =>
+            {
+                *self.terminal() = Some(event.clone())
+            }
             Some(RuntimeEvent::RunRestarted { .. }) => *self.terminal() = None,
             Some(
                 event @ (RuntimeEvent::RunCompleted { .. }

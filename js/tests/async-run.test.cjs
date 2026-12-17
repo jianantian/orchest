@@ -9,7 +9,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const test = require("node:test");
 
-const { Agent, EvidenceStore, RunError, inspectSession, reliableInput } = require("../index.js");
+const { Agent, EvidenceStore, RunError, approvalSession, inspectSession, reliableInput } = require("../index.js");
 
 
 const copiedFixture = join(__dirname, "sdk-runtime-events.json");
@@ -187,6 +187,35 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
     try {
       await assert.rejects(first.resumeSession(), { code: "session_not_configured" });
       await assert.rejects(first.resumeSession(session), { code: "session_not_found" });
+      const worker = makeAgent();
+      let sends = 0;
+      worker.registerToolWithHandler("probe", "fixture", { type: "object" }, () => {
+        sends++;
+        return "ok";
+      }, { approval: "always" });
+      const durable = { ...session, sessionId: "durable",
+        description: { authorization_domain: "A", policy_revision: "p", tools: { probe: "v1" } },
+        durableApproval: { directory, ttl_ms: 600000 } };
+      const paused = await worker.startRun("park", undefined, durable);
+      assert.equal(paused.capabilities().durable_approval, true);
+      for await (const e of paused) {
+        if (e.type === "request_opened") await assert.rejects(paused.respond(e.request.id, { decision: "approve" }));
+      }
+      assert.equal((await paused.wait()).request.kind, "durable_tool_approval");
+      await paused.close();
+      const { key } = (await approvalSession(durable)).report.approvals[0];
+      const reply = { key, action: "approve", audit: "test" };
+      assert.equal((await approvalSession(durable, {
+        ...reply, key: { ...key, revision: "9007199254740993" },
+      })).error, "stale");
+      const decision = await approvalSession(durable, reply);
+      assert.equal(decision.decision.stage, "revalidate");
+      assert.deepEqual(await approvalSession(durable, reply), decision);
+      assert.equal(sends, 0);
+      const { observation } = (await approvalSession(durable)).report;
+      await drain(await worker.resumeSession({ ...durable, observation, durableApproval: { ...durable.durableApproval, key } }));
+      assert.equal(sends, 1);
+      assert.equal((await approvalSession(durable)).report.approvals[0].stage, "settled");
       const activeAgent = makeAgent();
       activeAgent.registerToolWithHandler("probe", "fixture", { type: "object" }, () => "ok", { approval: "always" });
       const stored = await activeAgent.startRun("stored", undefined, { ...session, description: { authorization_domain: "A" } });

@@ -23,6 +23,7 @@ import type {
   TranscribeOptions,
 } from "./types";
 
+export function approvalSession(session: LocalSession, reply?: import("./types").ApprovalReply): Promise<import("./types").ApprovalResult>;
 export function inspectSession(session: LocalSession): Promise<import("./types").SessionInspection>;
 
 export class NativeGeneration {

@@ -459,7 +459,12 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
             input: None,
             explicit: false,
         }),
-        None => state.original_resume.clone(),
+        // A restart may never reuse a pre-dispatch observation after losing
+        // access to the authoritative log.
+        None => state.original_resume.clone().map(|mut r| {
+            r.explicit = false;
+            r
+        }),
     };
 
     AgentRunArgs {

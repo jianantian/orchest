@@ -35,6 +35,10 @@ pub enum SessionError {
     WriterConflict(String),
     #[error("session observation is stale")]
     StaleObservation,
+    #[error("durable approval requires explicit continuation")]
+    ApprovalRequired,
+    #[error(transparent)]
+    Approval(#[from] super::approval::ApprovalError),
     #[error("conditional resume is not supported")]
     UnsupportedCondition,
 }
