@@ -888,7 +888,23 @@ async fn checkpoint(state: &mut AgentRunState, subs: &[EventSink], point: Checkp
     if !point.due(binding.policy) {
         return true;
     }
-    match persist_durable(&binding, &mut state.log).await {
+    let result = if matches!(point, Checkpoint::StepStart) && binding.store.reliable_inputs() {
+        let mut dirty = binding.gate.dirty.lock().await;
+        async {
+            binding.sync_inputs(&mut state.log, &mut dirty).await?;
+            let step = state.log.step();
+            for id in super::input::corrections(&state.log) {
+                state.log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Included { id, step },
+                });
+            }
+            write_locked(&binding, &mut state.log).await
+        }
+        .await
+    } else {
+        persist_durable(&binding, &mut state.log).await
+    };
+    match result {
         Ok(()) => {
             #[cfg(feature = "session-evidence")]
             record_durable_through(state);
@@ -1889,6 +1905,49 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             let stop_reason = response.stop_reason.clone();
             append_assistant_message(state, &response.content);
             end_step(state);
+            let terminal = SessionEventKind::RunEnded {
+                output: output.clone(),
+                stop_reason: stop_reason.clone(),
+            };
+            if let Some(b) = state.session.clone().filter(|b| b.store.reliable_inputs()) {
+                report_ledger(state, &subs).await;
+                let result = async {
+                    let mut dirty = b.gate.dirty.lock().await;
+                    b.sync_inputs(&mut state.log, &mut dirty).await?;
+                    let done = super::input::corrections(&state.log).is_empty();
+                    if done {
+                        state.log.append(terminal);
+                    }
+                    write_locked(&b, &mut state.log).await?;
+                    Ok::<_, SessionError>(done)
+                }
+                .await;
+                match result {
+                    Ok(done) => {
+                        #[cfg(feature = "session-evidence")]
+                        record_durable_through(state);
+                        if !done {
+                            return true;
+                        }
+                    }
+                    Err(_) => {
+                        // The commit may already be visible. Never append a second outcome.
+                        state.finished = true;
+                        emit(
+                            &subs,
+                            RuntimeEvent::RunFailed {
+                                error: "session completion unconfirmed".into(),
+                                kind: RunFailureKind::Other,
+                            },
+                        )
+                        .await;
+                        return false;
+                    }
+                }
+            } else {
+                state.log.append(terminal);
+                persist_terminal(state).await;
+            }
             state.refresh_terminal_hook_ctx(step);
             crate::hook::runner::run_on_run_end(
                 &state.config.hooks,
@@ -1897,11 +1956,6 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             )
             .await;
             state.finished = true;
-            state.log.append(SessionEventKind::RunEnded {
-                output: output.clone(),
-                stop_reason: stop_reason.clone(),
-            });
-            persist_terminal(state).await;
             emit(
                 &subs,
                 RuntimeEvent::RunCompleted {

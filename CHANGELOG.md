@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Apply confirmed corrections after complete tool groups and serialize them with normal completion.
+
 - Reliable runs expose their work origin. Rust RunHandle accepts durable user input during model and tool waits.
 
 - File-backed SQLite supports guarded reliable input snapshots and exclusive deletion.

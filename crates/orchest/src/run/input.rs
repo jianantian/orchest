@@ -70,3 +70,12 @@ impl SessionBinding {
         Ok(())
     }
 }
+
+pub(super) fn corrections(log: &SessionLog) -> Vec<String> {
+    use crate::session::input::Mode;
+    let inputs = &log.projection().inputs;
+    inputs
+        .work()
+        .map(|work| inputs.queue(Mode::Correction { work }))
+        .unwrap_or_default()
+}
