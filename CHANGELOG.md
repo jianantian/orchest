@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Inspect SQLite and in-memory sessions through SessionReader. New sessions carry a generation ID.
+
 - Report cumulative settlements and flag interrupted steps for reconciliation.
 
 - Fold a Session v2 prefix into a metadata-only Rust SessionInspection report.

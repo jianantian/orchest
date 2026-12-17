@@ -5,3 +5,5 @@ pub use report::{Call, CallState, InspectionError, Outcome, Request, SessionInsp
 mod tests;
 mod usage;
 pub use usage::{AttemptUsage, UsageReport};
+mod snapshot;
+pub use snapshot::{inspect_session, Observation, SessionReader, Snapshot};

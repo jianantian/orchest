@@ -62,6 +62,8 @@ pub struct Terminal {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInspection {
     pub usage: super::UsageReport,
+    pub observation: Option<super::Observation>,
+    pub durable_seq: Option<u64>,
     pub schema: String,
     pub session_id: String,
     pub observed_seq: u64,
@@ -99,6 +101,8 @@ impl SessionInspection {
         let p = log.projection();
         let mut report = Self {
             usage: super::UsageReport::fold(log.events()),
+            observation: None,
+            durable_seq: None,
             schema: meta.schema_version.clone(),
             session_id: id.into(),
             observed_seq: log.next_seq() - 1,

@@ -6,30 +6,31 @@
 use std::fs::{File, OpenOptions}; // allow-blocking-io: used by open_for_sdk's blocking worker.
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 use std::{os::unix::fs::MetadataExt, path::PathBuf};
 
 use async_trait::async_trait;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
+mod inspect;
 use super::log::{check_sequence, SessionEvent};
 use super::store::{SessionError, SessionMeta, SessionStore};
 
 pub struct SqliteSessionStore {
     conn: Arc<Mutex<Connection>>,
-    #[cfg(all(feature = "session-evidence", unix))]
+    #[cfg(unix)]
     reader_file: Option<Arc<ReaderFile>>,
 }
 
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 struct ReaderFile {
     path: PathBuf,
     device: u64,
     inode: u64,
 }
 
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 impl ReaderFile {
     fn verify(&self) -> Result<(), SessionError> {
         // allow-blocking-io: evidence readers verify the path on the blocking pool.
@@ -59,37 +60,6 @@ impl SqliteSessionStore {
     pub fn open_in_memory() -> Result<Self, SessionError> {
         let conn = Connection::open_in_memory().map_err(storage)?;
         Self::init(conn)
-    }
-
-    #[cfg(feature = "session-evidence")]
-    pub(crate) async fn open_reader(path: std::path::PathBuf) -> Result<Self, SessionError> {
-        tokio::task::spawn_blocking(move || {
-            #[cfg(unix)]
-            let reader_file = {
-                let path = std::path::absolute(&path).map_err(storage)?;
-                // allow-blocking-io: open and identify the database on the blocking pool.
-                let metadata = std::fs::metadata(&path).map_err(storage)?;
-                ReaderFile {
-                    path,
-                    device: metadata.dev(),
-                    inode: metadata.ino(),
-                }
-            };
-            #[cfg(unix)]
-            let path = &reader_file.path;
-            let conn =
-                Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-                    .map_err(storage)?;
-            #[cfg(unix)]
-            reader_file.verify()?;
-            Ok(Self {
-                conn: Arc::new(Mutex::new(conn)),
-                #[cfg(unix)]
-                reader_file: Some(Arc::new(reader_file)),
-            })
-        })
-        .await
-        .map_err(storage)?
     }
 
     pub(crate) async fn open_for_sdk(
@@ -151,7 +121,7 @@ impl SqliteSessionStore {
         tx.commit().map_err(storage)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
-            #[cfg(all(feature = "session-evidence", unix))]
+            #[cfg(unix)]
             reader_file: None,
         })
     }
@@ -162,11 +132,11 @@ impl SqliteSessionStore {
         F: FnOnce(&mut Connection) -> Result<T, SessionError> + Send + 'static,
     {
         let conn = Arc::clone(&self.conn);
-        #[cfg(all(feature = "session-evidence", unix))]
+        #[cfg(unix)]
         let reader_file = self.reader_file.clone();
         tokio::task::spawn_blocking(move || {
             let mut c = conn.lock().map_err(storage)?;
-            #[cfg(all(feature = "session-evidence", unix))]
+            #[cfg(unix)]
             if let Some(file) = &reader_file {
                 file.verify()?;
             }
@@ -221,9 +191,37 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
 #[async_trait]
 impl SessionStore for SqliteSessionStore {
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError> {
-        let json = serde_json::to_string(meta)?;
         let meta = meta.clone();
-        self.with_conn(move |c| {
+        self.with_conn(move |conn| {
+            let c = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            let old: Option<String> = c
+                .query_row(
+                    "SELECT meta_json FROM session_meta WHERE session_id=?1",
+                    [&meta.session_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(storage)?;
+            let mut value = serde_json::to_value(&meta)?;
+            if let Some(old) = old {
+                if let Some(instance) =
+                    serde_json::from_str::<serde_json::Value>(&old)?.get("instance")
+                {
+                    value["instance"] = instance.clone();
+                }
+            } else if !c
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM session_events WHERE session_id=?1)",
+                    [&meta.session_id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(storage)?
+            {
+                value["instance"] = serde_json::json!(uuid::Uuid::new_v4());
+            }
+            let json = serde_json::to_string(&value)?;
             c.execute(
                 "INSERT OR REPLACE INTO session_meta \
                  (session_id, schema_version, meta_json, created_at) VALUES (?1, ?2, ?3, ?4)",
@@ -235,7 +233,7 @@ impl SessionStore for SqliteSessionStore {
                 ],
             )
             .map_err(storage)?;
-            Ok(())
+            c.commit().map_err(storage)
         })
         .await
     }

@@ -142,15 +142,39 @@ pub trait SessionStore: Send + Sync {
 
 #[derive(Default)]
 struct InMemorySession {
+    instance: Option<uuid::Uuid>,
     meta: Option<SessionMeta>,
     events: Vec<SessionEvent>,
 }
 
-#[derive(Default)]
 pub struct InMemorySessionStore {
+    scope: uuid::Uuid,
     sessions: Arc<Mutex<HashMap<String, InMemorySession>>>,
 }
 
+impl Default for InMemorySessionStore {
+    fn default() -> Self {
+        Self {
+            scope: uuid::Uuid::new_v4(),
+            sessions: Default::default(),
+        }
+    }
+}
+use super::inspection::{InspectionError, SessionReader, Snapshot};
+#[async_trait]
+impl SessionReader for InMemorySessionStore {
+    async fn snapshot(&self, id: &str) -> Result<Snapshot, InspectionError> {
+        let g = self.sessions.lock().await;
+        let s = g.get(id).ok_or(InspectionError::SessionMissing)?;
+        Ok(Snapshot {
+            meta: s.meta.clone().ok_or(InspectionError::CorruptLog)?,
+            events: s.events.clone(),
+            identity: s.instance.map(|i| (self.scope.to_string(), i)),
+            durable_seq: None,
+            attempts: vec![],
+        })
+    }
+}
 impl InMemorySessionStore {
     pub fn new() -> Self {
         Self::default()
@@ -160,12 +184,12 @@ impl InMemorySessionStore {
 #[async_trait]
 impl SessionStore for InMemorySessionStore {
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError> {
-        self.sessions
-            .lock()
-            .await
-            .entry(meta.session_id.clone())
-            .or_default()
-            .meta = Some(meta.clone());
+        let mut guard = self.sessions.lock().await;
+        let s = guard.entry(meta.session_id.clone()).or_default();
+        if s.meta.is_none() && s.events.is_empty() {
+            s.instance = Some(uuid::Uuid::new_v4());
+        }
+        s.meta = Some(meta.clone());
         Ok(())
     }
 
