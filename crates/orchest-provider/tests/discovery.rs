@@ -290,3 +290,59 @@ fn rejects_invalid_scope_before_network_io() {
         assert!(!format!("{error:?}").contains("secret"));
     }
 }
+
+#[tokio::test]
+async fn deepseek_preserves_reported_metadata_and_isolates_credentials() {
+    let server = listener().await;
+    let make = |key| {
+        ModelDiscovery::new("deepseek", key)
+            .unwrap()
+            .with_endpoint(&format!("http://{}/models", server.local_addr().unwrap()))
+            .unwrap()
+    };
+    let mut first = make("fixture");
+    let mut second = make("second-secret");
+    let body = r#"{"data":[{"id":"new/flash","display_name":"New","context_window":4096,"max_output_tokens":512,"input_modalities":["text","other"],"output_modalities":["text"],"effort":{"supported_levels":["future"]},"api_capabilities":{"chat":{"new":true}}},{"id":"sparse"}]}"#;
+    let result = page(&server, &mut first, "/models", BEARER, ("200 OK", body))
+        .await
+        .unwrap();
+    assert_eq!(result.provider, "deepseek");
+    let m = &result.models[0];
+    assert_eq!(m.id, "new/flash");
+    assert_eq!(m.display_name.as_deref(), Some("New"));
+    assert_eq!(
+        (m.context_window, m.max_output_tokens),
+        (Some(4096), Some(512))
+    );
+    assert_eq!(m.input_modalities.as_ref().unwrap()[1], "other");
+    assert_eq!(m.output_modalities.as_ref().unwrap()[0], "text");
+    assert_eq!(m.effort.as_ref().unwrap()["supported_levels"][0], "future");
+    assert_eq!(m.api_capabilities.as_ref().unwrap()["chat"]["new"], true);
+    assert!(result.models[1].effort.is_none());
+    finished(&server, &mut first).await;
+    let auth = "authorization: Bearer second-secret";
+    let err = page(
+        &server,
+        &mut second,
+        "/models",
+        auth,
+        ("401 Unauthorized", "second-secret"),
+    )
+    .await
+    .unwrap_err();
+    assert!(!format!("{err:?} {second:?}").contains("second-secret"));
+    let mut empty = make("fixture");
+    assert!(page(
+        &server,
+        &mut empty,
+        "/models",
+        BEARER,
+        ("200 OK", r#"{"data":[]}"#)
+    )
+    .await
+    .unwrap()
+    .models
+    .is_empty());
+    let mut slow = make("fixture").with_timeout(Duration::from_millis(50));
+    assert_eq!(slow.next_page().await.unwrap_err().code, ErrorCode::Timeout);
+}

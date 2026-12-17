@@ -72,3 +72,24 @@ when discovery fails or omits it.
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
 [MIT license](LICENSE-MIT) at your option.
+
+### Online discovery
+
+Use a fresh client for each credential. The static catalog and explicit chat
+routes remain usable without calling the listing endpoint.
+
+```rust
+use orchest_provider::discovery::ModelDiscovery;
+async fn list(key: &str) -> Result<(), orchest_protocol::ProtocolError> {
+    let mut client = ModelDiscovery::new("deepseek", key)?;
+    while let Some(page) = client.next_page().await? {
+        for model in page.models {
+            println!("{} {:?}", model.id, model.effort);
+        }
+    }
+    Ok(())
+}
+```
+
+[DeepSeek metadata](https://api-docs.deepseek.com/api/list-models/) is optional.
+An omitted effort or protocol field indicates unknown support.
