@@ -59,7 +59,7 @@ impl BindingSessionOptions {
     async fn bind(
         self,
         config: AgentConfig,
-    ) -> Result<(AgentConfig, SqliteSessionWriter), SessionError> {
+    ) -> Result<(AgentConfig, Arc<SqliteSessionWriter>), SessionError> {
         let (store, writer) =
             SqliteSessionStore::open_for_sdk(self.path, self.session_id.clone()).await?;
         let store: Arc<dyn crate::session::SessionStore> = Arc::new(store);
@@ -69,6 +69,9 @@ impl BindingSessionOptions {
             Some(evidence) => config.with_session_evidence(evidence.bind(store, self.session_id)),
             None => config,
         };
+        let writer = Arc::new(writer);
+        let mut config = config;
+        config.session_writer = Some(writer.clone());
         Ok((config, writer))
     }
 }

@@ -360,7 +360,15 @@ impl Actor for WorkerActor {
                     &registry,
                 ),
             });
-            if let Err(error) = open_session_log(binding, resuming, &config.name, &mut log).await {
+            let opened = async {
+                if config.session_writer.is_none() {
+                    config.session_writer =
+                        binding.store.acquire_writer(&binding.session_id).await?;
+                }
+                open_session_log(binding, resuming, &config.name, &mut log).await
+            }
+            .await;
+            if let Err(error) = opened {
                 return Ok(fail_pre_start(
                     &myself,
                     &event_subs,
@@ -2922,7 +2930,7 @@ fn decide_permission(
     state.config.runtime.decide(
         &permission_call,
         metadata,
-        &state.log.projection().session_grants,
+        &state.log.projection().eligible_grants,
     )
 }
 

@@ -190,6 +190,23 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
 
 #[async_trait]
 impl SessionStore for SqliteSessionStore {
+    fn guarded_reader(&self) -> Option<&dyn super::inspection::SessionReader> {
+        Some(self)
+    }
+    async fn acquire_writer(&self, id: &str) -> Result<Option<Arc<dyn Send + Sync>>, SessionError> {
+        let id = id.to_string();
+        let lease = self
+            .with_conn(move |c| {
+                let Some(path) = c.path().filter(|v| !v.is_empty()) else {
+                    return Ok(None);
+                };
+                let path = Path::new(path).canonicalize().map_err(storage)?;
+                lock_session_writer(&path, &id).map(Some)
+            })
+            .await?;
+        Ok(lease.map(|l| Arc::new(l) as Arc<dyn Send + Sync>))
+    }
+
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError> {
         let meta = meta.clone();
         self.with_conn(move |conn| {

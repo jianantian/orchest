@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- **Breaking:** On resume, session approvals now require matching domain, policy and tool revisions. A stale observation rejects continuation before dispatch.
+
 - New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.
 
 - Pass a provider and deployment model directly to transcription and speech

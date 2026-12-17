@@ -774,3 +774,52 @@ async fn keyed_instructions_replay_without_entering_summary_or_handoff() {
     assert_eq!(log.projection(), replay.projection());
     assert_eq!(replay.projection().model_messages(), [target]);
 }
+
+#[tokio::test]
+async fn check_condition_before_accepting_new_input() {
+    use crate::session::inspection::inspect_session;
+    let db = Arc::new(InMemorySessionStore::new());
+    let mut cfg = config(&db, "s");
+    let model = ScriptedModel::new(vec![]);
+    let (h, rx) = AgentRun::start(
+        cfg.clone(),
+        "first".into(),
+        model.clone(),
+        ToolRegistry::new(),
+    );
+    drain(h, rx).await;
+    cfg.resume_condition = inspect_session(db.as_ref(), "s").await.unwrap().observation;
+    assert!(cfg.resume_condition.is_some());
+    let lock = db.acquire_writer("s").await.unwrap();
+    assert!(matches!(
+        AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new()).await,
+        Err(SessionError::WriterConflict(_))
+    ));
+    drop(lock);
+    let (h, rx) = AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(h, rx).await;
+    let saved = stored(&db, "s").await;
+    assert!(matches!(
+        AgentRun::resume_with_input(
+            cfg.clone(),
+            "stale".into(),
+            model.clone(),
+            ToolRegistry::new()
+        )
+        .await,
+        Err(SessionError::StaleObservation)
+    ));
+    assert_eq!(stored(&db, "s").await, saved);
+    cfg.resume_condition = inspect_session(db.as_ref(), "s").await.unwrap().observation;
+    db.delete("s").await.unwrap();
+    db.put_meta(&SessionMeta::new("s", "agent")).await.unwrap();
+    db.append("s", &saved).await.unwrap();
+    assert!(matches!(
+        AgentRun::resume(cfg, model.clone(), ToolRegistry::new()).await,
+        Err(SessionError::StaleObservation)
+    ));
+    assert_eq!(stored(&db, "s").await, saved);
+    assert_eq!(model.seen().len(), 2);
+}

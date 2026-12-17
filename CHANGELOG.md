@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- **Breaking:** On resume, session approvals now require matching domain, policy and tool revisions. A stale observation rejects continuation before dispatch.
+
 - New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.
 
 - Inspect SQLite and in-memory sessions through SessionReader. New sessions carry a generation ID.

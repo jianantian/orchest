@@ -66,6 +66,10 @@ impl BindingRunError {
             },
             #[cfg(feature = "sqlite-session")]
             Self::Session(error) => match error {
+                crate::session::SessionError::StaleObservation => "session_stale_observation",
+                crate::session::SessionError::UnsupportedCondition => {
+                    "session_condition_unsupported"
+                }
                 crate::session::SessionError::NotConfigured => "session_not_configured",
                 crate::session::SessionError::NotFound(_) => "session_not_found",
                 crate::session::SessionError::AlreadyExists(_) => "session_already_exists",

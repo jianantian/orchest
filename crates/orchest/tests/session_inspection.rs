@@ -95,3 +95,48 @@ async fn durable_prefix_is_independent() {
         Err(E::ReadConflict)
     );
 }
+
+// The child owns the writer while the parent inspects the unchanged prefix.
+#[tokio::test]
+async fn child_writer() {
+    let Some(path) = std::env::var_os("ORCHEST_TEST_WRITER_PATH") else {
+        return;
+    };
+    let db = Db::open(path).unwrap();
+    let _lease = db.acquire_writer("s").await.unwrap().unwrap();
+    println!("writer acquired");
+    let mut signal = String::new();
+    std::io::stdin().read_line(&mut signal).unwrap();
+}
+#[tokio::test]
+async fn inspection_coexists_with_exclusive_writer() {
+    use std::io::BufRead;
+    use std::process::{Command, Stdio};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.db");
+    let db = Db::open(&path).unwrap();
+    seed(&db).await;
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_writer", "--nocapture"])
+        .env("ORCHEST_TEST_WRITER_PATH", &path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ready = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut lines = ready.lines();
+    assert!(lines.any(|line| line.unwrap().contains("writer acquired")));
+    let r = Db::open_reader(path).await.unwrap();
+    assert!(inspect_session(&r, "s")
+        .await
+        .unwrap()
+        .observation
+        .is_some());
+    assert!(matches!(
+        db.acquire_writer("s").await,
+        Err(orchest::session::SessionError::WriterConflict(_))
+    ));
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+    assert!(db.acquire_writer("s").await.unwrap().is_some());
+}

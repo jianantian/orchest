@@ -61,3 +61,30 @@ pub async fn inspect_session_with(
     }
     Ok(r)
 }
+
+impl Snapshot {
+    pub(crate) fn into_checked_log(
+        self,
+        id: &str,
+        condition: &Observation,
+    ) -> Result<crate::session::SessionLog, crate::session::SessionError> {
+        use crate::session::{SessionError, SessionLog};
+        let (scope, instance) = self.identity.ok_or(SessionError::UnsupportedCondition)?;
+        self.meta.check_schema()?;
+        if scope.is_empty()
+            || instance.is_nil()
+            || condition.scope != scope
+            || condition.instance != instance
+            || condition.session_id != id
+            || self.meta.session_id != id
+            || self.events.len() as u64 != condition.seq
+            || self.events.is_empty()
+        {
+            return Err(SessionError::StaleObservation);
+        }
+        // Reject malformed input even when a caller constructed the condition manually.
+        SessionInspection::from_events(id, &self.meta, self.events.clone())
+            .map_err(|_| SessionError::StaleObservation)?;
+        SessionLog::from_events(self.events)
+    }
+}

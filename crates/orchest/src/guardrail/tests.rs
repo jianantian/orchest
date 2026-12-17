@@ -49,6 +49,8 @@ fn test_config() -> AgentConfig {
         hooks: vec![],
         retry_policy: None,
         handoffs: vec![],
+        session_writer: None,
+        resume_condition: None,
         execution_description: Default::default(),
         session_store: None,
         session_id: None,

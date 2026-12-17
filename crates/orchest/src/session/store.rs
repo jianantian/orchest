@@ -33,6 +33,10 @@ pub enum SessionError {
     /// Another SDK run holds the local write lease for this session.
     #[error("session '{0}' already has a writer")]
     WriterConflict(String),
+    #[error("session observation is stale")]
+    StaleObservation,
+    #[error("conditional resume is not supported")]
+    UnsupportedCondition,
 }
 
 /// When a run makes its session log durable.
@@ -102,6 +106,19 @@ impl SessionMeta {
 /// (for example durable on every append), but callers rely on `flush` only.
 #[async_trait]
 pub trait SessionStore: Send + Sync {
+    /// Lease held through worker cleanup. Backends without leases support
+    /// ordinary host-coordinated runs only.
+    async fn acquire_writer(
+        &self,
+        _id: &str,
+    ) -> Result<Option<Arc<dyn Send + Sync>>, SessionError> {
+        Ok(None)
+    }
+    /// Opt in only when the snapshot is protected by the acquired lease.
+    fn guarded_reader(&self) -> Option<&dyn SessionReader> {
+        None
+    }
+
     /// Writes the metadata of a session, replacing any previous value.
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError>;
     /// Reads the metadata of a session.
@@ -149,6 +166,7 @@ struct InMemorySession {
 
 pub struct InMemorySessionStore {
     scope: uuid::Uuid,
+    writers: Mutex<HashMap<String, std::sync::Weak<Mutex<()>>>>,
     sessions: Arc<Mutex<HashMap<String, InMemorySession>>>,
 }
 
@@ -156,6 +174,7 @@ impl Default for InMemorySessionStore {
     fn default() -> Self {
         Self {
             scope: uuid::Uuid::new_v4(),
+            writers: Default::default(),
             sessions: Default::default(),
         }
     }
@@ -183,6 +202,23 @@ impl InMemorySessionStore {
 
 #[async_trait]
 impl SessionStore for InMemorySessionStore {
+    fn guarded_reader(&self) -> Option<&dyn SessionReader> {
+        Some(self)
+    }
+    async fn acquire_writer(&self, id: &str) -> Result<Option<Arc<dyn Send + Sync>>, SessionError> {
+        let mut writers = self.writers.lock().await;
+        writers.retain(|_, w| w.strong_count() > 0);
+        let lock = writers
+            .get(id)
+            .and_then(|w| w.upgrade())
+            .unwrap_or_default();
+        writers.insert(id.into(), Arc::downgrade(&lock));
+        let guard = lock
+            .try_lock_owned()
+            .map_err(|_| SessionError::WriterConflict(id.into()))?;
+        Ok(Some(Arc::new(guard)))
+    }
+
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError> {
         let mut guard = self.sessions.lock().await;
         let s = guard.entry(meta.session_id.clone()).or_default();

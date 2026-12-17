@@ -136,3 +136,16 @@ impl ConfigurationDiff {
         d
     }
 }
+
+impl ExecutionFingerprint {
+    pub(crate) fn permits_reuse(&self, previous: &Self, tool: &str) -> bool {
+        let id = hash(tool);
+        let version = |d: &Self| d.tools.as_ref().and_then(|m| m.get(&id)).cloned().flatten();
+        self.authorization_domain.is_some()
+            && self.authorization_domain == previous.authorization_domain
+            && self.policy_revision.is_some()
+            && self.policy_revision == previous.policy_revision
+            && version(self).is_some()
+            && version(self) == version(previous)
+    }
+}
