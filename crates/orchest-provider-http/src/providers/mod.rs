@@ -10,6 +10,7 @@ pub mod elss;
 pub mod fireworks;
 pub mod minimax;
 pub mod openai;
+pub mod opencode_go;
 pub mod openrouter;
 pub mod vercel;
 pub mod volcengine;

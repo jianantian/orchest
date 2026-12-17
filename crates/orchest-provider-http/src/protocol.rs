@@ -790,6 +790,18 @@ static OPENROUTER_ENTRY: ProviderEntry = ProviderEntry {
     build_adapter: crate::providers::openrouter::build_chat_adapter,
 };
 
+static GO_ENTRY: ProviderEntry = ProviderEntry {
+    name: "opencode-go",
+    default_base_url: "https://opencode.ai/inference/go",
+    default_api_key_env: "OPENCODE_API_KEY",
+    protocols: &[Protocol::Chat],
+    protocol_aliases: &[],
+    path_overrides: &[],
+    extra_headers: &[],
+    profiles: &[],
+    build_adapter: crate::providers::opencode_go::build_chat_adapter,
+};
+
 static VERCEL_ENTRY: ProviderEntry = ProviderEntry {
     name: "vercel",
     default_base_url: crate::defaults::vercel::API_URL,
@@ -882,6 +894,7 @@ static ALL_ENTRIES: &[&ProviderEntry] = &[
     &DEEPSEEK_ENTRY,
     &VOLCENGINE_ENTRY,
     &OPENROUTER_ENTRY,
+    &GO_ENTRY,
     &VERCEL_ENTRY,
     &FIREWORKS_ENTRY,
     &ANTHROPIC_ENTRY,

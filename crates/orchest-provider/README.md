@@ -93,3 +93,23 @@ async fn list(key: &str) -> Result<(), orchest_protocol::ProtocolError> {
 
 [DeepSeek metadata](https://api-docs.deepseek.com/api/list-models/) is optional.
 An omitted effort or protocol field indicates unknown support.
+
+### OpenCode Go (Rust, Chat Completions)
+
+Use a Go key and a stable conversation ID. Create another adapter for another
+conversation. Pass the raw discovered ID after the explicit protocol.
+
+```rust
+let mut list = orchest_provider::discovery::ModelDiscovery::new("opencode-go", &key)?;
+let page = list.next_page().await?;
+let adapter = orchest_provider::create_opencode_go_adapter(
+    orchest_provider::ProviderRuntimeConfig {
+        model: format!("opencode-go/chat/{id}"), api_key: Some(key),
+        api_url: None, api_key_env: None, max_tokens: None,
+    }, Default::default(), "example/1.0", &conversation_id)?;
+```
+
+The Go listing can include other model types. Select only models that support
+Chat Completions and the tools you use. Messages and Responses are unsupported.
+Local HTTP fixtures cover concurrent sessions, streaming and tool results.
+Live subscription inference is unverified.

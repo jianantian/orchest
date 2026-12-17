@@ -95,6 +95,7 @@ pub struct ChatAdapter {
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
+    isolated_client: Option<reqwest::Client>,
     extra_headers: Vec<(&'static str, String)>,
 }
 
@@ -120,6 +121,18 @@ impl ChatAdapter {
         api_key: String,
         api_url: String,
     ) -> Result<Box<dyn ModelAdapter>, ProtocolError> {
+        Ok(Box::new(Self::configured(
+            config, resolved, api_key, api_url,
+        )?))
+    }
+
+    #[allow(clippy::result_large_err)] // ProtocolError carries diagnostic context
+    pub(crate) fn configured(
+        config: &ProviderConfig,
+        resolved: &ResolvedModel<'_>,
+        api_key: String,
+        api_url: String,
+    ) -> Result<Self, ProtocolError> {
         let profile = resolved
             .provider
             .profile_for(Protocol::Chat)
@@ -134,7 +147,8 @@ impl ChatAdapter {
         facts
             .check_output(config.max_tokens)
             .map_err(ProtocolError::from)?;
-        Ok(Box::new(ChatAdapter {
+        Ok(ChatAdapter {
+            isolated_client: None,
             api_key,
             api_url,
             model: resolved.model.to_string(),
@@ -145,7 +159,29 @@ impl ChatAdapter {
             catalog,
             profile,
             extra_headers: resolve_headers(resolved.provider),
-        }))
+        })
+    }
+
+    /// Session headers must stay on the original endpoint.
+    #[allow(clippy::result_large_err)] // ProtocolError carries diagnostic context
+    pub(crate) fn with_session_headers(
+        mut self,
+        headers: Vec<(&'static str, String)>,
+    ) -> Result<Self, ProtocolError> {
+        self.isolated_client = Some(
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(300))
+                .build()
+                .map_err(|_| {
+                    ProtocolError::new(
+                        orchest_protocol::ErrorCode::Internal,
+                        "cannot create session client",
+                    )
+                })?,
+        );
+        self.extra_headers.extend(headers);
+        Ok(self)
     }
 
     fn cx(&self) -> ResolvedModel<'_> {
@@ -175,6 +211,7 @@ impl ChatAdapter {
             entry,
             catalog: crate::catalog::find_model(model),
             profile,
+            isolated_client: None,
             extra_headers: resolve_headers(entry),
         }
     }
@@ -445,7 +482,10 @@ impl ModelAdapter for ChatAdapter {
             self.build_request_body(&effective_options, messages, tools)?;
         option_adjustments.extend(body_adjustments);
 
-        let mut request = crate::http::shared_client()
+        let mut request = self
+            .isolated_client
+            .as_ref()
+            .unwrap_or_else(|| crate::http::shared_client())
             .post(&self.api_url)
             .bearer_auth(&self.api_key)
             .json(&body);
@@ -468,7 +508,11 @@ impl ModelAdapter for ChatAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let body_text = response.text().await.unwrap_or_default();
+            let body_text = if self.isolated_client.is_some() {
+                String::new()
+            } else {
+                response.text().await.unwrap_or_default()
+            };
             let upstream_body: Option<Value> = serde_json::from_str(&body_text).ok();
             let (upstream_code, upstream_msg) = upstream_body
                 .as_ref()

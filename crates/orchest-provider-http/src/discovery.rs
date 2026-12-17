@@ -16,6 +16,11 @@ use crate::{defaults, protocol};
 #[non_exhaustive]
 pub struct DiscoveredModel {
     pub id: String,
+    pub name: Option<String>,
+    #[serde(rename = "type")]
+    pub model_type: Option<String>,
+    pub modalities: Option<Value>,
+    pub limit: Option<Value>,
     pub owned_by: Option<String>,
     pub display_name: Option<String>,
     pub context_window: Option<u64>,
@@ -65,11 +70,16 @@ impl std::fmt::Debug for ModelDiscovery {
 }
 
 impl ModelDiscovery {
-    /// Prepare an OpenAI, DeepSeek or Anthropic listing without sending a request.
+    /// Prepare an OpenAI, OpenCode Go, DeepSeek or Anthropic listing without sending a request.
     pub fn new(provider: &str, api_key: &str) -> Result<Self, ProtocolError> {
         let error = |code, message: &str| ProtocolError::new(code, message).with_provider(provider);
         let entry = protocol::provider_entry(provider)
-            .filter(|entry| matches!(entry.name, "openai" | "anthropic" | "deepseek"))
+            .filter(|entry| {
+                matches!(
+                    entry.name,
+                    "openai" | "anthropic" | "deepseek" | "opencode-go"
+                )
+            })
             .ok_or_else(|| {
                 error(
                     ErrorCode::UnsupportedOperation,

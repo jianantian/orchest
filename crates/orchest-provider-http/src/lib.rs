@@ -216,7 +216,29 @@ pub fn create_adapter_with_facts(
     // is present.
     let entry = protocol::provider_entry(normalized.provider)
         .ok_or_else(|| unknown_provider(normalized.provider))?;
-    create_adapter_via_protocol(entry, &normalized, &config, &facts)
+    create_adapter_via_protocol(entry, &normalized, &config, &facts, serde_json::Value::Null)
+}
+
+/// Construct a Chat adapter scoped to one OpenCode Go conversation.
+/// Use a distinct session ID for each conversation and reuse the adapter across steps.
+pub fn create_opencode_go_adapter(
+    config: ProviderRuntimeConfig,
+    facts: ChatModelFacts,
+    user_agent: &str,
+    session: &str,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    facts.validate()?;
+    let normalized = normalize_provider_model(&config.model)?;
+    let entry = protocol::provider_entry(normalized.provider)
+        .filter(|e| e.name == "opencode-go")
+        .ok_or_else(|| ModelError::internal("expected opencode-go route", "invalid_provider"))?;
+    create_adapter_via_protocol(
+        entry,
+        &normalized,
+        &config,
+        &facts,
+        serde_json::json!({"user-agent":user_agent,"x-opencode-session":session}),
+    )
 }
 
 /// Resolve `normalized` into a [`ResolvedModel`](protocol::ResolvedModel) and
@@ -228,6 +250,7 @@ fn create_adapter_via_protocol(
     normalized: &NormalizedProviderModel<'_>,
     config: &ProviderRuntimeConfig,
     facts: &ChatModelFacts,
+    options: serde_json::Value,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
     let proto = match normalized.protocol {
         Some(explicit) => {
@@ -278,7 +301,7 @@ fn create_adapter_via_protocol(
         api_key: Some(api_key),
         api_url: config.api_url.clone(),
         max_tokens: config.max_tokens,
-        options: serde_json::Value::Null,
+        options,
     };
 
     factory

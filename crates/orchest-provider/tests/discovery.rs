@@ -346,3 +346,25 @@ async fn deepseek_preserves_reported_metadata_and_isolates_credentials() {
     let mut slow = make("fixture").with_timeout(Duration::from_millis(50));
     assert_eq!(slow.next_page().await.unwrap_err().code, ErrorCode::Timeout);
 }
+
+#[tokio::test]
+async fn go_discovery_retains_gateway_facts() {
+    let server = listener().await;
+    let path = "/inference/go/v1/models";
+    let mut go = ModelDiscovery::new("opencode-go", "fixture")
+        .unwrap()
+        .with_endpoint(&format!("http://{}{path}", server.local_addr().unwrap()))
+        .unwrap();
+    let body = r#"{"data":[{"id":"foo/bar","type":"chat","limit":{"context":8192},"modalities":{"input":["text"]},"capabilities":{"tools":{"supported":true},"reasoning":{"effort":["low"]}}}]}"#;
+    let result = page(&server, &mut go, path, BEARER, ("200 OK", body))
+        .await
+        .unwrap();
+    assert_eq!(result.provider, "opencode-go");
+    let m = &result.models[0];
+    assert_eq!(m.model_type.as_deref(), Some("chat"));
+    assert_eq!(m.limit.as_ref().unwrap()["context"], 8192);
+    assert_eq!(m.modalities.as_ref().unwrap()["input"][0], "text");
+    let caps = m.capabilities.as_ref().unwrap();
+    assert_eq!(caps["tools"]["supported"], true);
+    assert_eq!(caps["reasoning"]["effort"][0], "low");
+}
