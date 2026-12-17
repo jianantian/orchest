@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Fold a Session v2 prefix into a metadata-only Rust SessionInspection report.
+
 - Rust hooks can reduce optional request material in `on_context_overflow`.
 
 - Set and revoke keyed system instructions with `RunHandle::set_instruction`
