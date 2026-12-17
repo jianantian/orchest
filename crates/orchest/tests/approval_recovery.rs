@@ -1,5 +1,7 @@
 #![cfg(feature = "sqlite-session")]
 mod approval_support;
+#[path = "approval_recovery/journey.rs"]
+mod journey;
 use approval_support::*;
 use async_trait::async_trait;
 use orchest::{
@@ -129,7 +131,8 @@ async fn approve(db: &dyn SessionStore, key: Key) -> Result<View, ApprovalError>
     .await
 }
 async fn run(d: &Path, db: Arc<dyn SessionStore>, host: Arc<FakeHost>) -> Result<(), SessionError> {
-    let report = inspect(&*db, "s", clock).await.unwrap();
+    let now: Clock = if host.real_clock { system_clock } else { clock };
+    let report = inspect(&*db, "s", now).await.unwrap();
     let (h, mut events) = AgentRun::continue_approval(
         host.config(db, d),
         report.approvals[0].key.clone(),
@@ -158,6 +161,9 @@ async fn crash_child() {
     };
     let dir = std::path::PathBuf::from(std::env::var("ORCHEST_APPROVAL_DIR").unwrap());
     let d = dir.as_path();
+    if point == "compact" {
+        return journey::start(d).await;
+    }
     let db = store(d, &point);
     match point.as_str() {
         "wait" => {
@@ -183,7 +189,7 @@ async fn child(d: &Path, point: &str) {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    if point == "offline" {
+    if matches!(point, "offline" | "compact") {
         assert!(c.wait().await.unwrap().success());
         return;
     }
@@ -318,13 +324,9 @@ async fn cross_language() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     let path = d.join("db");
+    let before = journey::reopen(d).await;
     let db = Arc::new(Db::open(&path).unwrap());
-    let host = Arc::new(FakeHost {
-        real_clock: true,
-        ..Default::default()
-    });
-    let key = host.start(db.clone(), d).await;
-    let before = inspect(&*db, "s", system_clock).await.unwrap();
+    let key = &before.approvals[0].key;
     let python = std::env::var("ORCHEST_TEST_PYTHON").unwrap();
     let node = std::env::var("ORCHEST_TEST_NODE").unwrap();
     let py = include_str!("fixtures/approval/decide.py");
@@ -334,7 +336,7 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
 "#;
     for phase in ["approve", "continue", "done"] {
         let report = inspect(&*db, "s", system_clock).await.unwrap();
-        assert_eq!(report.approvals[0].key, key);
+        assert_eq!(&report.approvals[0].key, key);
         if phase == "approve" {
             assert_eq!(report.observation, before.observation);
         }
@@ -361,16 +363,22 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
         }
         if phase == "continue" {
             assert_eq!(report.approvals[0].stage, Stage::Revalidate);
-            assert!(host.calls.lock().unwrap().is_empty());
+            assert!(report.approvals[0].dispatch.is_none());
+            journey::reject_stale(d, db.clone(), &before).await;
             let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/sdk-runtime-events.json");
-            let output = tokio::process::Command::new("node")
-                .args(["-e", include_str!("fixtures/approval/continue.cjs"), &node])
-                .arg(&path)
-                .arg(fixture)
-                .output()
-                .await
-                .unwrap();
+            let output = tokio::time::timeout(
+                Duration::from_secs(45),
+                tokio::process::Command::new("node")
+                    .kill_on_drop(true)
+                    .args(["-e", include_str!("fixtures/approval/continue.cjs"), &node])
+                    .arg(&path)
+                    .arg(fixture)
+                    .output(),
+            )
+            .await
+            .expect("Node takeover timed out")
+            .unwrap();
             assert!(
                 output.status.success(),
                 "{}",
@@ -378,7 +386,6 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
             );
         }
     }
-    assert!(host.calls.lock().unwrap().is_empty());
-    let end = inspect(&*db, "s", system_clock).await.unwrap();
-    assert_eq!(end.approvals[0].stage, Stage::Settled);
+    drop(db);
+    journey::finish(d, &before).await;
 }

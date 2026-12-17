@@ -30,6 +30,8 @@ pub struct FakeHost {
     pub calls: Mutex<Vec<Value>>,
     pub messages: Mutex<Vec<Vec<Message>>>,
     pub multiple: bool,
+    pub summary: Option<&'static str>,
+    pub summaries: Mutex<Vec<Vec<Message>>>,
     pub real_clock: bool,
     pub journal: Option<std::path::PathBuf>,
 }

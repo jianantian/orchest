@@ -83,6 +83,10 @@
 
 Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
 
+### 会话恢复端到端回归
+
+[实施项 #424](https://github.com/jianantian/orchest/issues/424) 在同一 SQLite 实例上验证压缩、检查、可靠输入、持久审批和再次压缩。见[验收与复现](./session-recovery-e2e/prd.md)。
+
 ### v1.2 — 语音契约补齐与新 provider（历史发行，Git 标签 `v1.2.0`）
 
 两件增量的事，都赶在 SDK 0.2 之前：按 [ADR-0006](../adr/0006-voice-session-model.md) 补语音契约（`SessionInput::Finalize`、各方言补 Turn 与原生 finalize、方言无关的契约测试）并重设计 Python / Node 的 ASR 流式接口（语音线 V1）；接入 Vercel AI Gateway 的 chat 与 decision、Fireworks 的 chat（Fireworks decision 延后，owner 2026-10-27）。权威范围见 [`v1_2/prd.md`](./v1_2/prd.md)（[#342](https://github.com/jianantian/orchest/issues/342)–[#348](https://github.com/jianantian/orchest/issues/348)）。
