@@ -1,12 +1,12 @@
 # 上下文压缩与请求窗口保护
 
-2026-12-17 · 规划中 · [设计依据 §2](../../todo/session-compaction-and-recovery.md) · [Session 契约](../v2_0/prd.md) · [证据契约](../../archive/iteration/session_evidence/prd.md)
+2026-12-17 · 已完成 · [PR #398](https://github.com/jianantian/orchest/pull/398) · [验收报告](verification.md) · [设计依据 §2](../../../todo/session-compaction-and-recovery.md) · [Session 契约](../../../iteration/v2_0/prd.md) · [证据契约](../session_evidence/prd.md)
 
 ## 背景与目标
 
 用户把报告范围从 A 改为 B，工具随后返回大批材料。即使下一步要压缩、重试或重新打开会话，模型仍应按 B 工作。宿主需要知道哪些材料会发送、什么情况下请求会停止，以及压缩是否真的改变了会话。
 
-当前基线为 Orchest 20b6232e。[调用前校验](../../../crates/orchest/src/run/actor.rs#L1228-L1275)可能先于常规压缩拒绝请求。[压缩](../../../crates/orchest/src/run/compaction.rs)仅保留第一条 System，Hook 改写后失败也可能导致工作副本被提交。本迭代覆盖 Rust 共享运行时，不指定发行版本。
+当前基线为 Orchest 20b6232e。[调用前校验](../../../../crates/orchest/src/run/actor.rs)可能先于常规压缩拒绝请求。[压缩](../../../../crates/orchest/src/run/compaction.rs)仅保留第一条 System，Hook 改写后失败也可能导致工作副本被提交。本迭代覆盖 Rust 共享运行时，不指定发行版本。
 
 ## 交付契约
 
@@ -41,8 +41,8 @@
 1. 固定夹具中，持续指令遗漏、已撤销指令复活、临时材料落盘、孤立工具结果和失败压缩误提交均为零。检查实际 adapter 输入和重放投影。
 2. 已知窗口和预留的用例中，超过估算上限的请求发出次数为零。每步摘要调用零或一次。精确等于上限可发送。未知容量明确标记，不宣称提供方一定接受。
 3. 以受控模型、持久 SQLite 和 evidence 开关复测。重放结果一致，诊断默认不含正文。对照完整可重建材料和仅有对话历史两组样本，记录成本、延迟、日志增长和基线波动。正确性不以收益抵换。
-4. 落实各 spec 全部验收项。按 [WORKFLOW](../../../WORKFLOW.md) 在编码前按序创建全部 GitHub issues，实施时每项一个提交并关联实际编号。用户可见变化在对应提交更新 CHANGELOG.md，影响 Python 或 Node 时同步 CHANGELOG-SDK.md 和对应测试。合并前跑完工作流四项检查。
+4. 落实各 spec 全部验收项。按 [WORKFLOW](../../../../WORKFLOW.md) 在编码前按序创建全部 GitHub issues，实施时每项一个提交并关联实际编号。用户可见变化在对应提交更新 CHANGELOG.md，影响 Python 或 Node 时同步 CHANGELOG-SDK.md 和对应测试。合并前跑完工作流四项检查。
 
 ## 范围外
 
-会话检查 API、持久输入回执、跨进程等待、消费对账、分支与调度器仍归[后续设计](../../todo/session-compaction-and-recovery.md)。本轮不引入宿主状态库、记忆检索、行业摘要模板、提供方价格表或模型路由。宿主负责重新提供有权访问的外部材料，运行时负责发送边界。
+会话检查 API、持久输入回执、跨进程等待、消费对账、分支与调度器仍归[后续设计](../../../todo/session-compaction-and-recovery.md)。本轮不引入宿主状态库、记忆检索、行业摘要模板、提供方价格表或模型路由。宿主负责重新提供有权访问的外部材料，运行时负责发送边界。

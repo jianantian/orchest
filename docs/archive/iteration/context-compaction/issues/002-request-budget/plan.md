@@ -2,10 +2,10 @@
 
 ## 先读文件
 
-先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[001](../001-instruction-lifetime/spec.md)。下列源码路径相对 `crates/orchest/src/`。
+先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[001](../001-instruction-lifetime/spec.md)。下列源码路径相对 `crates/orchest/src/`。
 
 - run/actor.rs 的 backfill_context_window_size、estimate_context_tokens、dispatch_model_call。
-- run/config.rs、tokenizer.rs、run/compaction.rs 和 [ModelSpec](../../../../../crates/orchest-protocol/src/types.rs)。
+- run/config.rs、tokenizer.rs、run/compaction.rs 和 [ModelSpec](../../../../../../crates/orchest-protocol/src/types.rs)。
 
 ## 变更文件
 

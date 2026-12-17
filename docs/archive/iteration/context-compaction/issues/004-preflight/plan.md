@@ -2,7 +2,7 @@
 
 ## 先读文件
 
-先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[003](../003-safe-compaction/spec.md)。下列源码路径相对 `crates/orchest/src/`。
+先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[003](../003-safe-compaction/spec.md)。下列源码路径相对 `crates/orchest/src/`。
 
 - run/actor.rs 的 call_model_phase、validate_context_window、compact_after_model 和取消路径。
 - run/supervisor.rs 的 is_restartable_run_failure、run/retry.rs、events.rs、hook/mod.rs、hook/runner.rs。

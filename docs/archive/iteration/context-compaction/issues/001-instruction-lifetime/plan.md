@@ -2,9 +2,9 @@
 
 ## 先读文件
 
-先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为现有 Session v2 与运行控制契约。下列源码路径相对 `crates/orchest/src/`。
+先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为现有 Session v2 与运行控制契约。下列源码路径相对 `crates/orchest/src/`。
 
-- [控制入口](../../../../../crates/orchest/src/run/handle.rs)、run/actor.rs 的 Steer、Inject 与 Handoff。
+- [控制入口](../../../../../../crates/orchest/src/run/handle.rs)、run/actor.rs 的 Steer、Inject 与 Handoff。
 - session/log.rs 的 apply、session/store.rs 的 schema 检查、session/evidence/lineage.rs 的投影来源。
 
 ## 变更文件

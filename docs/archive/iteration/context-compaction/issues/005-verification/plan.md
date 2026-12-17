@@ -2,10 +2,10 @@
 
 ## 先读文件
 
-先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[004](../004-preflight/spec.md)。下列源码路径相对 `crates/orchest/src/`。
+先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[004](../004-preflight/spec.md)。下列源码路径相对 `crates/orchest/src/`。
 
 - run/evidence_test.rs、run/checkpoint_tests.rs、session/evidence/outcome.rs、session/evidence/lineage.rs 和 session/sqlite.rs。
-- [Session 证据 PRD](../../../../archive/iteration/session_evidence/prd.md)、[开发流程](../../../../../WORKFLOW.md)。
+- [Session 证据 PRD](../../../session_evidence/prd.md)、[开发流程](../../../../../../WORKFLOW.md)。
 
 ## 变更文件
 

@@ -2,7 +2,7 @@
 
 ## 先读文件
 
-先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[002](../002-request-budget/spec.md)。下列源码路径相对 `crates/orchest/src/`。
+先读[本项规格](spec.md)、[PRD](../../prd.md)、[设计 §2](../../../../../todo/session-compaction-and-recovery.md)和仓库根目录的 `CONVENTIONS.md`。前置依赖为[002](../002-request-budget/spec.md)。下列源码路径相对 `crates/orchest/src/`。
 
 - run/compaction.rs 的 align_split_to_tool_boundary、hook/runner.rs 的 run_before_compact。
 - run/actor.rs 的 compact_after_model、session/log.rs 的工具结果合并、session/evidence/lineage.rs。

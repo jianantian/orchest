@@ -1,6 +1,6 @@
 # 第二阶段 · 会话只读检查与恢复判断
 
-2026-12-17 · 规划中 · 前置为[上下文压缩](../context-compaction/prd.md) · [设计 §3](../../todo/session-compaction-and-recovery.md) · [恢复契约](../v2_0/issues/002-checkpoint-and-resume/spec.md)
+2026-12-17 · 规划中 · 前置为[上下文压缩](../../archive/iteration/context-compaction/prd.md) · [设计 §3](../../todo/session-compaction-and-recovery.md) · [恢复契约](../v2_0/issues/002-checkpoint-and-resume/spec.md)
 
 ## 背景与目标
 

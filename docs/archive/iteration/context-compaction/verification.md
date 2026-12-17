@@ -1,6 +1,6 @@
 # 上下文压缩验收记录
 
-[阶段目标](prd.md) · [Rust 使用说明](../../guide/quickstart.md)
+[阶段目标](prd.md) · [Rust 使用说明](../../../guide/quickstart.md)
 
 ## 正确性
 
@@ -18,7 +18,7 @@ SQLite 测试在关闭和开启 session-evidence 时分别通过。恢复至 400
 
 ## 两轮对照
 
-基线为合并设计后的 `45c2e8dc`，候选为本报告所在的 #397 提交。每组各预热一次，随后取 11 次。两版本顺序运行。下表为首轮 RunCompleted 耗时中位数及最小至最大值，单位为微秒。替身没有流式首字，计时含首轮完成前的压缩，不代表网络首字延迟。
+基线为合并设计后的 `45c2e8dc`，候选为完成 #397 的 `cda09450`。每组各预热一次，随后取 11 次。两版本顺序运行。下表为首轮 RunCompleted 耗时中位数及最小至最大值，单位为微秒。替身没有流式首字，计时含首轮完成前的压缩，不代表网络首字延迟。
 
 | 夹具 | 基线 | 候选 | 摘要次数 | 模拟输入 / 输出 token | 首轮日志字节 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -33,7 +33,7 @@ SQLite 测试在关闭和开启 session-evidence 时分别通过。恢复至 400
 
 ## 复现
 
-从本报告所在提交的仓库根目录执行。基线只移入同一份公开 API 测试。
+从 `cda09450` 的仓库根目录执行。基线只移入同一份公开 API 测试。
 
 ```sh
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
@@ -56,7 +56,7 @@ bash scripts/lint-check.sh
 
 ## 绑定与恢复
 
-用仓库的 [verify-orchest](../../../.agents/skills/verify-orchest/SKILL.md) 执行下列离线验证。安装后的 Python wheel 通过 51 项，跳过 1 项。安装后的 Node 包通过 40 项，跳过 1 项。TypeScript 类型检查、Session、跨进程 SQLite 重启与离线路由均通过。两个绑定都通过本地 HTTP 流验证了超窗停止原因映射到终态 kind。使用本机调试构建，未连接真实提供方，也未覆盖其他平台的发布包。
+用仓库的 [verify-orchest](../../../../.agents/skills/verify-orchest/SKILL.md) 执行下列离线验证。安装后的 Python wheel 通过 51 项，跳过 1 项。安装后的 Node 包通过 40 项，跳过 1 项。TypeScript 类型检查、Session、跨进程 SQLite 重启与离线路由均通过。两个绑定都通过本地 HTTP 流验证了超窗停止原因映射到终态 kind。使用本机调试构建，未连接真实提供方，也未覆盖其他平台的发布包。
 
 ```sh
 CONTROL="$PWD/.agents/skills/verify-orchest/scripts/control-orchest"
