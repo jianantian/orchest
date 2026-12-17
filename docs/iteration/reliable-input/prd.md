@@ -1,10 +1,10 @@
 # 第三阶段 · 可靠输入与执行边界
 
-2026-12-17 · 规划中 · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs#L98-L140)
+2026-12-17 · 规划中 · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs)
 
 ## 背景与目标
 
-用户在工具执行期间更正范围，又安排一项后续工作。网络断开时，宿主需要知道更正是否已保存、后续工作何时进入上下文，以及重发会不会重复执行。[现有即时控制](../../../crates/orchest/src/run/handle.rs#L356-L378)没有持久回执。运行 ID 也无法标识同一会话中的多次提交。
+用户在工具执行期间更正范围，又安排一项后续工作。网络断开时，宿主需要知道更正是否已保存、后续工作何时进入上下文，以及重发会不会重复执行。[现有即时控制](../../../crates/orchest/src/run/handle.rs)没有持久回执。运行 ID 也无法标识同一会话中的多次提交。
 
 让宿主按稳定 ID 提交、查询和取消尚未纳入的输入。保证同一提交最多产生一次有效上下文纳入，已确认的输入可以跨进程找回。模型重试和外部副作用遵循各自契约。
 
@@ -38,14 +38,33 @@
 
 1. 以追加日志为权威，去重索引可重建。接收事实与去重身份、纳入事实与消息、终态与提交归属各自必须一致可重建。禁止依赖两个无原子保证的独立写入。
 2. append 序号冲突先重读判重。flush 失败或应答丢失时，调用方可用原 ID 重试。若只能证明可读，返回耐久性待确认，不能据此发成功回执。只读查询不负责补刷盘。
-3. [当前终态落盘失败](../../../crates/orchest/src/run/actor.rs#L860-L882)只发警告。可靠路径不能以 RunCompleted、单次 worker 失败或调用方看到的文本证明提交已结算。终态归属和耐久性均确认后才报告持久终态。确认前不得推进下一项独立输入，恢复时从已证实的位置判断，禁止猜测成功或重派副作用。
+3. [当前终态落盘失败](../../../crates/orchest/src/run/actor.rs)只发警告。可靠路径不能以 RunCompleted、单次 worker 失败或调用方看到的文本证明提交已结算。终态归属和耐久性均确认后才报告持久终态。确认前不得推进下一项独立输入，恢复时从已证实的位置判断，禁止猜测成功或重派副作用。
 4. 按提交 ID 查询返回观察位置、耐久证明、状态及关联步骤或终态引用，默认不返回正文。取消和纳入竞争只允许一个先行结果，纳入后撤回返回已纳入。丢失受控引用时保留身份并明确报错，不用空消息替代。
 
 ## 实施顺序
 
-1. 定义状态转换、提交等价规则和事件版本，先验证从日志重建及旧日志行为。
-2. 实现写者串行化、可靠回执和只读查询，接入工具后与工作结束边界。按[检查契约](../../archive/iteration/session-inspection/prd.md)验证所有权。
-3. Rust 负责状态机和冲突语义。Python、Node 透传提交、查询和撤回结果，补齐类型、能力发现和断线重试示例。
+按表中顺序实施，每项依赖上一项。首项沿用[第二阶段的实例与观察位置契约](../../archive/iteration/session-inspection/prd.md)。编码前按 [WORKFLOW.md](../../../WORKFLOW.md) 一次建齐 GitHub issues，每项单独提交，提交消息包含对应的 `closes #N`。涉及公开行为时，在同一提交中更新 CHANGELOG.md 的 Unreleased 条目。
+
+| 编号 | 规格 | 计划 | 验收重点 |
+|---|---|---|---|
+| 001 | [工作身份与提交等价规则](issues/001-work-identity/spec.md) | [计划](issues/001-work-identity/plan.md) | 区分工作、启动、步骤和提交 |
+| 002 | [会话事件与状态重建](issues/002-log-projection/spec.md) | [计划](issues/002-log-projection/plan.md) | 用同一事实重建纳入记录和用户消息 |
+| 003 | [单写约束与耐久证明](issues/003-durable-store/spec.md) | [计划](issues/003-durable-store/plan.md) | 区分可读位置和已证实的持久位置 |
+| 004 | [Rust 提交、查询与撤回](issues/004-submission-api/spec.md) | [计划](issues/004-submission-api/plan.md) | 让运行中和离线请求共用写者规则 |
+| 005 | [更正纳入与最终响应竞争](issues/005-correction-boundary/spec.md) | [计划](issues/005-correction-boundary/plan.md) | 在完整工具组之后处理当前工作更正 |
+| 006 | [工作结算与后续输入](issues/006-settlement/spec.md) | [计划](issues/006-settlement/plan.md) | 凭持久终态逐项开启新工作 |
+| 007 | [三语言接口与能力发现](issues/007-sdk-contract/spec.md) | [计划](issues/007-sdk-contract/plan.md) | 让宿主能区分重试、等待和冲突 |
+| 008 | [崩溃恢复与跨端验收](issues/008-recovery-verification/spec.md) | [计划](issues/008-recovery-verification/plan.md) | 用进程退出和实际请求验证阶段承诺 |
+
+下列退出标准按顺序对应五组验证。008 汇总所有结果。
+
+| 验证 | 负责项 |
+|---|---|
+| 提交等价与并发去重 | 001、002、004 |
+| 持久回执与进程退出 | 002、003、008 |
+| 工具边界与工作顺序 | 005、006 |
+| 终态、撤回、查询与重建 | 002–006 |
+| 三语言契约与兼容性 | 007、008 |
 
 ## 退出标准
 
