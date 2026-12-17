@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orchest import Agent, AgentError, EvidenceStore, inspect_session
+from orchest import Agent, AgentError, EvidenceStore, inspect_session, reliable_input
 
 
 def load_fixture() -> dict:
@@ -232,6 +232,14 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             assert first.capabilities()["resume"] is True
             assert first.capabilities()["session_inspection"]
             assert first.capabilities()["conditional_resume"]
+            assert first.capabilities()["reliable_input"]
+            address = (await first.reliable_input({"command": "inspect"}))["receipt"]["address"]
+            req = {"address": address, "command": load_fixture()["reliable"]}
+            assert (await reliable_input(session, req))["error"] == "busy"
+            saved = await first.reliable_input(req)
+            assert saved["receipt"]["status"]["state"] == "accepted"
+            assert saved == await first.reliable_input(req)
+            assert (await first.reliable_input({**req, "command": {"withdraw": "stable"}}))["receipt"]["status"]["state"] == "withdrawn"
             assert (await inspect_session(session))["open_step"] == 0
             alias = tmp_path / "alias.sqlite"
             alias.symlink_to(path)
@@ -285,6 +293,7 @@ with sqlite3.connect(sys.argv[1]) as conn:
                 "SELECT event_json FROM session_events WHERE session_id = ? ORDER BY seq",
                 (session["session_id"],),
             ).fetchall() == before
+        assert (await reliable_input(session, req))["receipt"]["status"]["state"] == "withdrawn"
         report = await inspect_session(session)
         assert report == await inspect_session(session)
         changed = await inspect_session({**session, "description": {"authorization_domain": "B"}})

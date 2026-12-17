@@ -1,4 +1,7 @@
 {
+  "reliable": {
+    "submit": {"id": "stable", "role": "user", "mode": "follow_up", "content": [{"Text": "later"}]}
+  },
   "complete": [
     [
       "message_start",

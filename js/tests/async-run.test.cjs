@@ -9,7 +9,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const test = require("node:test");
 
-const { Agent, EvidenceStore, RunError, inspectSession } = require("../index.js");
+const { Agent, EvidenceStore, RunError, inspectSession, reliableInput } = require("../index.js");
 
 
 const copiedFixture = join(__dirname, "sdk-runtime-events.json");
@@ -195,6 +195,14 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
         assert.equal(stored.capabilities().resume, true);
         assert.equal(stored.capabilities().session_inspection, true);
         assert.equal(stored.capabilities().conditional_resume, true);
+        assert.equal(stored.capabilities().reliable_input, true);
+        const { address } = (await stored.reliableInput({ command: "inspect" })).receipt;
+        const req = { address, command: fixture.reliable };
+        assert.equal((await reliableInput(session, req)).error, "busy");
+        const saved = await stored.reliableInput(req);
+        assert.equal(saved.receipt.status.state, "accepted");
+        assert.deepEqual(await stored.reliableInput(req), saved);
+        assert.equal((await stored.reliableInput({ address, command: { withdraw: "stable" } })).receipt.status.state, "withdrawn");
         // The live approval can precede the next checkpoint.
         assert.equal((await inspectSession(session)).open_step, 0);
         await assert.rejects(first.resumeSession(session), { code: "session_writer_conflict" });
@@ -206,6 +214,8 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
         await stored.close();
       }
       await assert.rejects(first.startRun("existing", undefined, session), { code: "session_already_exists" });
+      const { address } = (await reliableInput(session, { command: "inspect" })).receipt;
+      assert.equal((await reliableInput(session, { address, command: fixture.reliable })).receipt.status.state, "withdrawn");
       const report = await inspectSession(session);
       assert.deepEqual(report, await inspectSession(session));
       assert.ok(report.requests.at(-1).resolved_seq > report.requests.at(-1).opened_seq);

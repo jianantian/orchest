@@ -405,3 +405,24 @@ values are `null`.
 For private WSS endpoints, `providerOptions.ca_cert_pem` accepts an
 additional CA certificate in PEM format. The connection still verifies TLS
 and the endpoint hostname.
+
+## 可靠输入与断线重试
+
+在已启动的 SQLite 运行上检查 `run.capabilities().reliable_input`，宿主应在发送前保存完整请求。
+
+```ts
+import { reliableInput, type InputRequest } from "orchest-sdk";
+
+const info = await run.reliableInput({ command: "inspect" });
+if ("error" in info) throw new Error(info.error);
+const { address } = info.receipt;
+const request: InputRequest = { address, command: { submit: {
+  id: "next-17", role: "user", mode: "follow_up", content: [{ Text: "检查下一章" }],
+} } };
+const saved = await run.reliableInput(request);
+// 断线后使用保存的地址查询
+const state = await reliableInput(session, { address, command: { query: "next-17" } });
+if ("error" in state && state.error === "missing") await reliableInput(session, request);
+```
+
+工作位置过大时保留十进制字符串。更正使用 `{ correction: { work: active } }` 指向当前工作，撤回命令为 `{ withdraw: "next-17" }`。离线追加不会启动模型，前项失败或取消后用 `await agent.resumeSession(session)` 显式继续。busy 时等待写者，conflict、stale、unsupported 时停止重试。error 为 pending 或 receipt.pending 为真时保留原请求并稍后查询。

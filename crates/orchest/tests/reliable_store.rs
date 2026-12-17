@@ -58,3 +58,14 @@ async fn exclusive_and_restart() {
         InputError::Unsupported
     );
 }
+#[test]
+fn sdk_submission() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/sdk-runtime-events.json")).unwrap();
+    let cmd: Command = serde_json::from_value(fixture["reliable"].clone()).unwrap();
+    let Command::Submit(content) = cmd else {
+        panic!("expected submit")
+    };
+    assert_eq!(content.mode, Mode::FollowUp);
+    assert!(content.checksum().is_ok());
+}

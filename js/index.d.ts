@@ -1,3 +1,4 @@
+export { reliableInput };
 export { inspectSession };
 export { Agent };
 export { EvidenceStore };
@@ -164,6 +165,8 @@ declare class Run {
      * @param {import("./types").RequestResponse} payload
      */
     respond(requestId: string, payload: import("./types").RequestResponse): Promise<void>;
+    /** @param {import("./types").InputRequest} request */
+    reliableInput(request: import("./types").InputRequest): Promise<import("./types").InputResult>;
     capabilities(): import("./types").Capabilities;
     /** Return the final root-run event after the iterator reaches EOF. */
     wait(): Promise<{
@@ -232,3 +235,7 @@ declare class Agent extends native.Agent {
  * @param {import("./types").LocalSession} session
  */
 declare function inspectSession(session: import("./types").LocalSession): Promise<import("./types").SessionInspection>;
+/** @param {import("./types").LocalSession} session
+ * @param {import("./types").InputRequest} request
+ */
+declare function reliableInput(session: import("./types").LocalSession, request: import("./types").InputRequest): Promise<import("./types").InputResult>;

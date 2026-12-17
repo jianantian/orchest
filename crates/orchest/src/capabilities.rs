@@ -21,6 +21,7 @@ pub enum Capability {
     Resume,
     SessionInspection,
     ConditionalResume,
+    ReliableInput,
     /// Cancellation that takes effect inside a step, not only between steps.
     PreemptiveCancel,
     /// An approval scope a host can answer with.
@@ -69,6 +70,8 @@ pub struct Capabilities {
     pub session_inspection: bool,
     #[serde(default)]
     pub conditional_resume: bool,
+    #[serde(default)]
+    pub reliable_input: bool,
     pub preemptive_cancel: bool,
     pub approval_scopes: Vec<ApprovalScope>,
     /// Request kinds the runtime raises itself.
@@ -95,6 +98,10 @@ impl Capabilities {
                     .session_store
                     .as_ref()
                     .is_some_and(|s| s.guarded_reader().is_some()),
+            reliable_input: config.session_id.is_some()
+                && config.session_store.as_ref().is_some_and(|s| {
+                    s.writable() && s.reliable_inputs() && s.guarded_reader().is_some()
+                }),
             conditional_resume: config.session_id.is_some()
                 && config
                     .session_store
@@ -137,6 +144,9 @@ impl Capabilities {
         match capability {
             Capability::SessionInspection => {
                 (!self.session_inspection).then_some("no session reader")
+            }
+            Capability::ReliableInput => {
+                (!self.reliable_input).then_some("no reliable session writer")
             }
             Capability::ConditionalResume => {
                 (!self.conditional_resume).then_some("no guarded session backend")
