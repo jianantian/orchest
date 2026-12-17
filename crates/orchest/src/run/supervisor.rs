@@ -380,6 +380,13 @@ pub(crate) fn spawn_supervised(
     if args.config.session_writer.get().is_none() {
         args.config.session_writer = Default::default();
     }
+    args.config.input_gate = Default::default();
+    let endpoint = super::actor::SessionBinding::from_config(&args.config).map(|binding| {
+        super::input::Endpoint {
+            binding,
+            writer: Arc::downgrade(&args.config.session_writer),
+        }
+    });
     let sup_args = SupervisorArgs {
         run_id,
         config: args.config.clone(),
@@ -410,6 +417,7 @@ pub(crate) fn spawn_supervised(
 
     let cancel = args_cancel;
     let handle = super::handle::RunHandle {
+        endpoint,
         run_id,
         cancel,
         capabilities,
@@ -432,6 +440,7 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: state.config.checkpoint_policy,
+                gate: state.config.input_gate.clone(),
             };
             super::load_session_log(&binding).await.ok()
         }

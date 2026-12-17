@@ -126,6 +126,7 @@ pub(crate) struct AgentRunState {
 /// The store and id a run's session log is written to.
 #[derive(Clone)]
 pub(crate) struct SessionBinding {
+    pub gate: Arc<super::input::Gate>,
     pub store: Arc<dyn SessionStore>,
     pub session_id: String,
     pub policy: CheckpointPolicy,
@@ -138,6 +139,7 @@ impl SessionBinding {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: config.checkpoint_policy,
+                gate: config.input_gate.clone(),
             }),
             _ => None,
         }
@@ -341,6 +343,7 @@ impl Actor for WorkerActor {
 
         let session = SessionBinding::from_config(&config);
         let resuming = resume.is_some();
+        let new_work = resume.as_ref().is_none_or(|r| r.input.is_some());
         let run_started = SessionEventKind::RunStarted {
             run_id,
             agent_name: config.name.clone(),
@@ -353,6 +356,11 @@ impl Actor for WorkerActor {
             input,
         );
         if let Some(binding) = &session {
+            if new_work && binding.store.reliable_inputs() {
+                log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Start,
+                });
+            }
             log.append(SessionEventKind::ExecutionDescribed {
                 fingerprint: crate::session::inspection::ExecutionDescription::effective(
                     &config,
@@ -694,6 +702,12 @@ fn build_startup_log(
     if let Some(rs) = resume {
         let mut log = rs.log;
         log.close_interrupted_step();
+        if rs.input.is_some() && log.projection().inputs.work().is_some() {
+            log.append(SessionEventKind::RunAborted {
+                reason: Some("superseded by explicit input".into()),
+                cancel_reason: None,
+            });
+        }
         log.append(run_started);
         if let Some(content) = rs.input {
             log.append(SessionEventKind::UserMessage { content });
@@ -763,6 +777,16 @@ async fn persist_durable(
     binding: &SessionBinding,
     log: &mut SessionLog,
 ) -> Result<(), SessionError> {
+    let mut dirty = binding.gate.dirty.lock().await;
+    binding.sync_inputs(log, &mut dirty).await?;
+    write_locked(binding, log).await
+}
+async fn write_locked(binding: &SessionBinding, log: &mut SessionLog) -> Result<(), SessionError> {
+    if log.projection().inputs.invalid {
+        return Err(SessionError::Storage(
+            "invalid reliable input transition".into(),
+        ));
+    }
     let pending = log.unpersisted();
     if !pending.is_empty() {
         binding.store.append(&binding.session_id, pending).await?;

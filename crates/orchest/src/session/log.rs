@@ -474,6 +474,41 @@ impl SessionLog {
         self.append(kind);
     }
 
+    /// Merge only message-free host facts ahead of a worker's local suffix.
+    /// Keep the ledger cursor relative to that suffix so delivery is not repeated.
+    pub(crate) fn merge_inputs(&mut self, events: Vec<SessionEvent>) -> Result<(), SessionError> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        check_sequence(self.persisted as u64 + 1, &events)?;
+        use super::input::Fact;
+        if events.iter().any(|e| {
+            !matches!(
+                e.kind,
+                SessionEventKind::InputV1 {
+                    fact: Fact::Accepted { .. } | Fact::Withdrawn { .. }
+                }
+            )
+        }) {
+            return Err(SessionError::StaleObservation);
+        }
+        let tail = self.events.split_off(self.persisted);
+        let observed = self.observed;
+        let n = events.len();
+        self.events.extend(events);
+        self.persisted += n;
+        if observed >= self.persisted - n {
+            self.observed += n;
+        }
+        self.projection = SessionProjection::from_events(&self.events);
+        for mut e in tail {
+            e.seq += n as u64;
+            self.projection.apply(&e);
+            self.events.push(e)
+        }
+        Ok(())
+    }
+
     pub fn events(&self) -> &[SessionEvent] {
         &self.events
     }

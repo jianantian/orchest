@@ -9,6 +9,7 @@ mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;
 pub(crate) mod helpers;
+pub(crate) mod input;
 pub mod llm_watcher;
 pub mod process;
 pub mod request;

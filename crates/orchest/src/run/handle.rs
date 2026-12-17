@@ -284,6 +284,7 @@ impl ChildRunHandle {
 /// attach watchers, answer blocking requests, and steer the run mid-flight.
 #[non_exhaustive]
 pub struct RunHandle {
+    pub(crate) endpoint: Option<super::input::Endpoint>,
     pub run_id: RunId,
     pub(crate) cancel: CancelToken,
     pub(crate) capabilities: crate::capabilities::Capabilities,
