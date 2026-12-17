@@ -36,15 +36,14 @@ data: {}
 "#;
 
 async fn serve_once(listener: TcpListener, path: &str, sse: &str, route: &str) -> Value {
-    exchange(&listener, path, sse, route, "200 OK", &[]).await
+    exchange(&listener, path, ("200 OK", sse), route, &[]).await
 }
 
 async fn exchange(
     listener: &TcpListener,
     path: &str,
-    sse: &str,
+    (status, sse): (&str, &str),
     route: &str,
-    status: &str,
     expected: &[String],
 ) -> Value {
     let (socket, _) = listener.accept().await.unwrap();
@@ -283,7 +282,7 @@ async fn conversation(
         }
         let (tx, _rx) = mpsc::channel(32);
         let (body, response) = tokio::join!(
-            exchange(&listener, path, sse, route, status, &headers),
+            exchange(&listener, path, (status, sse), route, &headers),
             adapter.complete(&history, &tools, &options, Some(tx))
         );
         assert_eq!(body["stream"], true);

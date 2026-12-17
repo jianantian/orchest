@@ -122,7 +122,7 @@ use `None` for catalog evidence only.
 
 ```rust
 use orchest_protocol::ThinkingLevel;
-let mut agent = orchest::run::AgentConfig::default();
+let mut agent = orchest::run::AgentConfig::new("example", Default::default());
 agent.model.options.thinking = ThinkingLevel::High;
 let plan = orchest_provider::reasoning::preflight(&config, page.as_ref(), &agent.model.options)?;
 if !plan.exact() {

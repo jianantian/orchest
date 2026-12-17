@@ -374,8 +374,10 @@ async fn go_discovery_retains_gateway_facts() {
         api_key_env: None,
         max_tokens: None,
     };
-    let mut opts = orchest_protocol::RequestOptions::default();
-    opts.thinking = orchest_protocol::ThinkingLevel::Low;
+    let mut opts = orchest_protocol::RequestOptions {
+        thinking: orchest_protocol::ThinkingLevel::Low,
+        ..Default::default()
+    };
     let check = || orchest_provider::reasoning::preflight(&config, Some(&result), &opts).unwrap();
     assert!(check().exact());
     opts.thinking = orchest_protocol::ThinkingLevel::High;
