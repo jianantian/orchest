@@ -1,6 +1,6 @@
 # 第三阶段 · 可靠输入与执行边界
 
-2026-12-17 · 规划中 · 前置为[会话检查](../session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs#L98-L140)
+2026-12-17 · 规划中 · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs#L98-L140)
 
 ## 背景与目标
 
@@ -44,7 +44,7 @@
 ## 实施顺序
 
 1. 定义状态转换、提交等价规则和事件版本，先验证从日志重建及旧日志行为。
-2. 实现写者串行化、可靠回执和只读查询，接入工具后与工作结束边界。按[检查契约](../session-inspection/prd.md)验证所有权。
+2. 实现写者串行化、可靠回执和只读查询，接入工具后与工作结束边界。按[检查契约](../../archive/iteration/session-inspection/prd.md)验证所有权。
 3. Rust 负责状态机和冲突语义。Python、Node 透传提交、查询和撤回结果，补齐类型、能力发现和断线重试示例。
 
 ## 退出标准

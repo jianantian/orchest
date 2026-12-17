@@ -67,7 +67,7 @@
 | SDK Session 证据 | 功能 | 2026-11-28 合入主线。Python 和 Node 支持按运行启用本地证据采集，并按会话分页查询模型尝试元数据。Rust CI 与三平台 SDK 安装验收通过。[PR #370](https://github.com/jianantian/orchest/pull/370) · [归档 PRD](../archive/iteration/sdk-session-evidence/prd.md) |
 | 语音能力 | 功能 | ASR / TTS 能力目录与用量计量、三个方言的 Rust TTS 双工，以及 Python / Node 合成接口。Rust CI 与三平台 SDK 安装验收通过。厂商实测覆盖见归档。[PR #375](https://github.com/jianantian/orchest/pull/375) · [归档 PRD](../archive/iteration/voice-capabilities/prd.md) |
 | 上下文压缩 | 功能 | 会话恢复第一阶段。持续指令可撤销和重放，普通请求和摘要分别预检，按完整工具组压缩，每步至多一次摘要。三平台 SDK 安装验证通过。[PR #398](https://github.com/jianantian/orchest/pull/398) · [PRD](../archive/iteration/context-compaction/prd.md) · [验收报告](../archive/iteration/context-compaction/verification.md) |
-| 会话检查 | 功能 | 会话恢复第二阶段。Rust、Python 和 Node 可只读查看执行终态、未结算调用、用量与配置差异。接管前重新核对实例与日志位置。[PR #405](https://github.com/jianantian/orchest/pull/405) · [PRD](./session-inspection/prd.md) · [验收报告](./session-inspection/verification.md) |
+| 会话检查 | 功能 | 会话恢复第二阶段。Rust、Python 和 Node 可只读查看执行终态、未结算调用、用量与配置差异。接管前重新核对实例与日志位置。[PR #405](https://github.com/jianantian/orchest/pull/405) · [PRD](../archive/iteration/session-inspection/prd.md) · [验收报告](../archive/iteration/session-inspection/verification.md) |
 
 ## 迭代编号约定
 
@@ -83,7 +83,7 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 
 ### 会话恢复后续阶段
 
-[第一阶段](../archive/iteration/context-compaction/prd.md)和[第二阶段](./session-inspection/prd.md)已合入主线。其余阶段按[会话恢复设计](../todo/session-compaction-and-recovery.md)依次推进，未绑定公开版本。各阶段分别验收，后续能力不由普通 resume 支持情况推断。
+[第一阶段](../archive/iteration/context-compaction/prd.md)和[第二阶段](../archive/iteration/session-inspection/prd.md)已合入主线。其余阶段按[会话恢复设计](../todo/session-compaction-and-recovery.md)依次推进，未绑定公开版本。各阶段分别验收，后续能力不由普通 resume 支持情况推断。
 
 | 阶段 | PRD | 交付目标 |
 |---|---|---|
@@ -219,8 +219,8 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 | Sub-agent 语义统一（Agent-as-Tool + Handoff） | ~~双路径并行~~ → Agent-as-Tool + Handoff 统一 | ✅ v0.7 |
 | LLM Retry / 容错 | ~~失败直接 return~~ → RetryPolicy（指数退避） | ✅ v0.7 |
 | Loop Detection | ~~无~~ → LoopDetectionHook（warn + abort） | ✅ v0.7 |
-| 上下文窗口保护 | 已知窗口时校验消息、工具和输出预留。可选压缩保护持续指令、待处理更正和工具配对。 | ✅ [第一阶段](../archive/iteration/context-compaction/prd.md)和[第二阶段](./session-inspection/prd.md)已合入主线 |
-| 会话恢复前检查 | 无需启动 worker 即可检查日志。支持条件接管的后端在写锁内核验观察位置 | ✅ [会话检查](./session-inspection/prd.md) |
+| 上下文窗口保护 | 已知窗口时校验消息、工具和输出预留。可选压缩保护持续指令、待处理更正和工具配对。 | ✅ [第一阶段](../archive/iteration/context-compaction/prd.md)和[第二阶段](../archive/iteration/session-inspection/prd.md)已合入主线 |
+| 会话恢复前检查 | 无需启动 worker 即可检查日志。支持条件接管的后端在写锁内核验观察位置 | ✅ [会话检查](../archive/iteration/session-inspection/prd.md) |
 | Session 持久化 | ~~无~~ → SessionStore trait + InMemory + SQLite | ✅ v0.8 |
 | 模型调用证据 | Rust 宿主可启用本地采集、查询和重建已授权的 adapter 输入。Python / Node 已接入按运行启用与分页查询尝试元数据。 | ✅ Rust 0.2.0 已发布。[SDK Session 证据](../archive/iteration/sdk-session-evidence/prd.md)已合入主线。 |
 | Guardrails | ~~无~~ → 四层 Guardrail 框架（Input/Output/ToolInput/ToolOutput） | ✅ v0.8 |

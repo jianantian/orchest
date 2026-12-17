@@ -1,6 +1,6 @@
 # 第四阶段 · 工具首次派发前的持久审批
 
-2026-12-17 · 规划中 · 前置为[可靠输入](../reliable-input/prd.md)与[会话检查](../session-inspection/prd.md) · [设计 §5](../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../adr/0005-host-integration-contract.md)
+2026-12-17 · 规划中 · 前置为[可靠输入](../reliable-input/prd.md)与[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §5](../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../adr/0005-host-integration-contract.md)
 
 ## 背景与目标
 
