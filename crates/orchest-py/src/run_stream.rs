@@ -65,6 +65,8 @@ pub fn session_options(session: &Bound<'_, PyDict>) -> PyResult<BindingSessionOp
     };
     options
         .with_evidence(evidence)
+        .with_approval(parse("durable_approval")?)
+        .map_err(run_error)?
         .with_inspection(parse("description")?, parse("observation")?)
         .map_err(run_error)
 }
@@ -196,6 +198,21 @@ pub fn reliable_input<'py>(
     let value = input_json(py, request)?;
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let result = options.reliable_input(value).await;
+        Python::attach(|py| wire_event_to_dict(py, &result))
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature=(session,reply=None))]
+pub fn approval_session<'py>(
+    py: Python<'py>,
+    session: &Bound<'_, PyDict>,
+    reply: Option<&Bound<'_, PyDict>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let options = session_options(session)?;
+    let value = reply.map(|v| input_json(py, v)).transpose()?;
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let result = options.approval_session(value).await;
         Python::attach(|py| wire_event_to_dict(py, &result))
     })
 }

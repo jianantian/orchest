@@ -1,3 +1,4 @@
+export { approvalSession };
 export { reliableInput };
 export { inspectSession };
 export { Agent };
@@ -239,3 +240,7 @@ declare function inspectSession(session: import("./types").LocalSession): Promis
  * @param {import("./types").InputRequest} request
  */
 declare function reliableInput(session: import("./types").LocalSession, request: import("./types").InputRequest): Promise<import("./types").InputResult>;
+/** @param {import("./types").LocalSession} session
+ * @param {import("./types").ApprovalReply} [reply]
+ */
+declare function approvalSession(session: import("./types").LocalSession, reply?: import("./types").ApprovalReply): Promise<import("./types").ApprovalResult>;

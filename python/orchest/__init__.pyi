@@ -809,6 +809,7 @@ class EnforcementFacts(TypedDict):
 class Capabilities(TypedDict):
     session_inspection: bool
     conditional_resume: bool
+    durable_approval: bool
     reliable_input: bool
     resume: bool
     preemptive_cancel: bool
@@ -879,6 +880,7 @@ class Observation(TypedDict):
 
 
 class SessionInspection(TypedDict):
+    approvals: NotRequired[list[ApprovalView]]
     schema: str
     session_id: str
     observation: Observation | None
@@ -933,7 +935,49 @@ class InputRequest(TypedDict):
     command: Literal["inspect"] | dict[str, Any]
 
 
+class ApprovalKey(TypedDict):
+    address: InputAddress
+    request: str
+    revision: int
+
+ApprovalAction = Literal["approve", "deny", "cancel"]
+
+class ApprovalReply(TypedDict):
+    key: ApprovalKey
+    action: ApprovalAction
+    audit: str
+
+class ApprovalView(TypedDict):
+    key: ApprovalKey
+    work: int
+    launch: int
+    step: int
+    call: str
+    expires_ms: int
+    decision: ApprovalAction | None
+    decided_ms: int | None
+    cancelled_ms: int | None
+    dispatch: int | None
+    result: int | None
+    stage: Literal["unconfirmed", "waiting", "revalidate", "denied", "expired", "cancelled", "unknown", "settled"]
+
+class ApprovalReport(TypedDict):
+    observation: Observation
+    durable_seq: int | None
+    approvals: list[ApprovalView]
+
+class ApprovalResult(TypedDict, total=False):
+    report: ApprovalReport
+    decision: ApprovalView
+    error: Literal["unsupported", "busy", "stale", "conflict", "expired", "closed", "pending", "invalid", "storage", "arguments"]
+
+class DurableApproval(TypedDict):
+    directory: str
+    ttl_ms: int
+    key: NotRequired[ApprovalKey]
+
 class SessionOptions(TypedDict):
+    durable_approval: NotRequired[DurableApproval]
     description: NotRequired[ExecutionDescription]
     observation: NotRequired[Observation]
     evidence: NotRequired[EvidenceStore]
@@ -942,6 +986,7 @@ class SessionOptions(TypedDict):
 
 
 async def reliable_input(session: SessionOptions, request: InputRequest) -> InputResult: ...
+async def approval_session(session: SessionOptions, reply: ApprovalReply | None = None) -> ApprovalResult: ...
 async def inspect_session(session: SessionOptions) -> SessionInspection: ...
 
 class Run:

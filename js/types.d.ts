@@ -333,6 +333,7 @@ export interface RequestResponse {
 export interface Capabilities {
   session_inspection: boolean;
   conditional_resume: boolean;
+  durable_approval: boolean;
   reliable_input: boolean;
   resume: boolean;
   preemptive_cancel: boolean;
@@ -472,6 +473,7 @@ export interface SessionUsage {
   tool_calls_used: number;
 }
 export interface SessionInspection {
+  approvals?: ApprovalView[];
   schema: string;
   session_id: string;
   observation: Observation | null;
@@ -505,7 +507,29 @@ export interface SessionInspection {
     tool_versions: Record<string, Comparison>;
   };
 }
+export interface ApprovalKey { address: InputAddress; request: string; revision: SessionInteger }
+export type ApprovalAction = "approve" | "deny" | "cancel";
+export interface ApprovalReply { key: ApprovalKey; action: ApprovalAction; audit: string }
+export interface ApprovalView {
+  key: ApprovalKey;
+  work: SessionInteger;
+  launch: SessionInteger;
+  step: number;
+  call: string;
+  expires_ms: SessionInteger;
+  decision: ApprovalAction | null;
+  decided_ms: SessionInteger | null;
+  cancelled_ms: SessionInteger | null;
+  dispatch: SessionInteger | null;
+  result: SessionInteger | null;
+  stage: "unconfirmed" | "waiting" | "revalidate" | "denied" | "expired" | "cancelled" | "unknown" | "settled";
+}
+export type ApprovalResult =
+  | { report: { observation: Observation; durable_seq: SessionInteger | null; approvals: ApprovalView[] } }
+  | { decision: ApprovalView }
+  | { error: "unsupported" | "busy" | "stale" | "conflict" | "expired" | "closed" | "pending" | "invalid" | "storage" | "arguments" };
 export interface LocalSession {
+  durableApproval?: { directory: string; ttl_ms: number; key?: ApprovalKey };
   description?: ExecutionDescription;
   observation?: Observation;
   sqlitePath: string;

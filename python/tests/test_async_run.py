@@ -214,6 +214,37 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
                     pass
                 assert (await run.wait())["type"] == "run_completed"
 
+        from orchest import approval_session
+
+        worker = agent()
+        sends = []
+
+        def probe() -> str:
+            """Track actual dispatch."""
+            sends.append(1)
+            return "ok"
+
+        worker.register_tool(probe, approval="always")
+        durable = {**session, "session_id": "durable",
+                   "description": {"authorization_domain": "A", "policy_revision": "p", "tools": {"probe": "v1"}},
+                   "durable_approval": {"directory": str(tmp_path), "ttl_ms": 600000}}
+        async with await worker.start_run("park", session=durable) as paused:
+            assert paused.capabilities()["durable_approval"]
+            async for _ in paused:
+                pass
+            assert (await paused.wait())["request"]["kind"] == "durable_tool_approval"
+        key = (await approval_session(durable))["report"]["approvals"][0]["key"]
+        reply = {"key": key, "action": "approve", "audit": "test"}
+        decision = await approval_session(durable, reply)
+        assert decision["decision"]["stage"] == "revalidate"
+        assert await approval_session(durable, reply) == decision
+        assert not sends
+        observation = (await approval_session(durable))["report"]["observation"]
+        await drain(await worker.resume_session({**durable, "observation": observation,
+            "durable_approval": {**durable["durable_approval"], "key": key}}))
+        assert sends == [1]
+        assert (await approval_session(durable))["report"]["approvals"][0]["stage"] == "settled"
+
         corrupt = tmp_path / "unreadable.sqlite"
         corrupt.write_bytes(b"invalid sqlite")
         corrupt_session = {**session, "sqlite_path": str(corrupt)}

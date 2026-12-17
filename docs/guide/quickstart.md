@@ -289,3 +289,21 @@ let result = handle.reliable_input(Some(&info.address), cmd.clone()).await?;
 发送前保存地址和完整命令。断线后用 `session::input::request(store, id, Some(&address), Command::Query("edit-17".into()))` 查询。仅在确认缺失时用原地址和命令重试。离线新提交只允许 `Mode::FollowUp`，宿主通过 `AgentRun::resume` 显式继续。运行失败或取消后，队首仍保留。使用 `Command::Withdraw` 撤回尚未纳入的提交。内联附件按完整内容判重，URL 不足以证明附件身份。
 
 `pending` 或 `InputError::Pending` 表示耐久性待核实。不要换 ID 重投。忙时等原写者释放或改走其句柄；冲突时核对载荷；实例变化时停止重试。已纳入只表示已进入上下文，不证明模型已返回，也不保证外部操作恰好一次。去重覆盖会话保留期。普通即时控制仍不提供持久回执。
+
+### 工具首次调用前暂停
+
+为文件 SQLite 会话设置 `config.durable_approval = Some(orchest::session::approval::Options::new(private_dir, 600_000))`。先创建仅受信 worker 可读写的持久目录，配置 `execution_description` 的授权域、策略版本及各工具版本。用 `Capabilities::of(&config).durable_approval` 检查配置，实际访问仍可能失败。运行时需要审批时，等到 `RequestOpened` 的 kind 为 `durable_tool_approval`，读完流并释放写权。即使丢失通知也能用原数据库找回等待。
+
+```rust
+use orchest::session::approval::{inspect, decide, system_clock, Action, Reply};
+let report = inspect(&store, "release", system_clock).await?;
+// 宿主已鉴权并确认用户选中的 key 与报告中等待的调用完全一致。
+let reply = Reply { key: key.clone(), action: Action::Approve, audit: audit_id };
+let view = decide(&store, &reply, system_clock).await?;
+let fresh = inspect(&store, "release", system_clock).await?;
+let (handle, events) = AgentRun::continue_approval(
+    config, key, fresh.observation, model, registry,
+).await?;
+```
+
+宿主保存完整 key 和不含凭据的审计编号。答复本身不会执行工具。同一决定可重试，冲突时重新检查。取消已批准但尚未派发的调用用 Action::Cancel。继续时再提供当前受信配置、注册表和原目录。参数文件包含 Hook 生效后的明文，需限制权限、保护备份，确认结算后由宿主清理。请勿把原始日志当作公开报告。未知结果须核对外部系统，禁止自动重发。该能力限首次派发前，工具内提问、重试及旧等待沿用原语义。

@@ -255,13 +255,16 @@ impl Actor for WorkerActor {
         let parked = resume
             .as_ref()
             .is_some_and(|r| !r.explicit && r.log.projection().approvals.current().is_some());
-        let unsupported = config.durable_approval.is_some()
-            && !config.session_store.as_ref().is_some_and(|s| {
-                s.writable()
-                    && s.reliable_inputs()
-                    && s.guarded_reader().is_some()
-                    && config.session_id.is_some()
-            });
+        let unsupported = !resume.as_ref().is_some_and(|r| r.explicit)
+            && config.durable_approval.is_some()
+            && (!crate::capabilities::Capabilities::approval_ready(&config)
+                || if let Some(o) = &config.durable_approval {
+                    !tokio::fs::metadata(&o.directory)
+                        .await
+                        .is_ok_and(|m| m.is_dir())
+                } else {
+                    false
+                });
         if parked || unsupported {
             let reason = if parked {
                 "approval_required"

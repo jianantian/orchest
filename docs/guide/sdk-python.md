@@ -396,3 +396,33 @@ if state.get("error") == "missing":
 ```
 
 更正使用 `{"correction": {"work": info["active"]}}`，只适用于活动工作。撤回用 `{"withdraw": "next-17"}` 替换 command。离线追加不会启动模型，前项失败或取消后通过 `await agent.resume_session(session)` 继续。遇到 busy 等待原写者，conflict 或 stale 停止自动重试，unsupported 表示后端不支持。error 为 pending 或 receipt.pending 为真时保留原请求并稍后查询。
+
+### 首次派发前持久审批
+
+给需要审批的 probe 工具注册 `approval="always"`，按[目录和权限要求](quickstart.md#工具首次调用前暂停)预备 private_dir。下例假定单个等待且宿主已核实用户授权。
+
+```python
+from orchest import approval_session
+
+session = {"sqlite_path": db, "session_id": "release"}
+options = {"directory": private_dir, "ttl_ms": 600000}
+cfg = {**session, "durable_approval": options, "description": {
+    "tools": {"probe": "v1"}, "authorization_domain": "org", "policy_revision": "p1"}}
+async with await agent.start_run("publish", session=cfg) as run:
+    async for event in run:
+        pass
+    assert (await run.wait())["request"]["kind"] == "durable_tool_approval"
+
+view, = (await approval_session(session))["report"]["approvals"]
+assert view["stage"] == "waiting"
+key = view["key"]
+reply = {"key": key, "action": "approve", "audit": audit_id}
+answer = await approval_session(session, reply)
+if "error" in answer:
+    raise RuntimeError(answer["error"])
+fresh = (await approval_session(session))["report"]
+continued = await agent.resume_session({**cfg, "observation": fresh["observation"],
+    "durable_approval": {**options, "key": key}})
+```
+
+保存完整 key，可离线重试同一决定或提交 deny、cancel。答复后重新检查，用受信 agent 接管并照常消费和关闭 continued。busy 时等待写权释放，pending 或 unconfirmed 时先核实存储，unknown 需查询外部结果，切勿重派。暂停不能用 run.respond 放行。

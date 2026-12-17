@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Expose opt-in durable approval, offline decisions and guarded continuation in Rust, Python and Node.
+
 - Recover interrupted tool groups by call ID and preserve work corrections during a durable wait.
 
 - Continue a confirmed approval with fresh permissions and an exclusive, durable dispatch barrier.

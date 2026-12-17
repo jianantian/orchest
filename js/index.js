@@ -565,6 +565,17 @@ async function reliableInput(session, request) {
     throw normalizeRunError(error);
   }
 }
+/** @param {import("./types").LocalSession} session
+ * @param {import("./types").ApprovalReply} [reply]
+ */
+async function approvalSession(session, reply) {
+  try {
+    return await native.approvalSession(session, reply);
+  } catch (error) {
+    throw normalizeRunError(error);
+  }
+}
+exports.approvalSession = approvalSession;
 exports.reliableInput = reliableInput;
 exports.inspectSession = inspectSession;
 exports.Agent = Agent;

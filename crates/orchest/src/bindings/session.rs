@@ -16,7 +16,27 @@ use super::run::{BindingAgent, BindingRunError, BindingRunReservation, BindingRu
 use crate::session::inspection::{inspect_session_with, ExecutionDescription, Observation};
 use serde_json::Value;
 
+use crate::session::approval::{self, system_clock, ApprovalError, Key, Reply};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DurableOptions {
+    directory: PathBuf,
+    ttl_ms: u64,
+    key: Option<Key>,
+}
+
+fn parse_key<T: serde::de::DeserializeOwned>(mut v: Value) -> Result<T, ApprovalError> {
+    if let Some(n) = v.pointer_mut("/key/revision") {
+        if let Some(s) = n.as_str() {
+            *n = Value::from(s.parse::<u64>().map_err(|_| ApprovalError::Invalid)?);
+        }
+    }
+    serde_json::from_value(v).map_err(|_| ApprovalError::Invalid)
+}
+
 pub struct BindingSessionOptions {
+    approval: Option<DurableOptions>,
     description: Option<ExecutionDescription>,
     condition: Option<Observation>,
     path: PathBuf,
@@ -34,6 +54,7 @@ impl BindingSessionOptions {
             return Err(SessionError::NotConfigured.into());
         };
         Ok(Self {
+            approval: None,
             description: None,
             condition: None,
             path: path.into(),
@@ -61,6 +82,38 @@ impl BindingSessionOptions {
             .bind(Arc::new(store), self.session_id)
             .authorize_attempts()
             .await?)
+    }
+
+    pub fn with_approval(mut self, options: Option<Value>) -> Result<Self, BindingRunError> {
+        self.approval = options
+            .map(parse_key)
+            .transpose()
+            .map_err(SessionError::Approval)?;
+        Ok(self)
+    }
+
+    pub async fn approval_session(self, reply: Option<Value>) -> Value {
+        let result: Result<Value, ApprovalError> = async {
+            let id = self.session_id;
+            if let Some(value) = reply {
+                let reply: Reply = parse_key(value)?;
+                if reply.key.address.session_id != id {
+                    return Err(ApprovalError::Stale);
+                }
+                let (store, _lease) =
+                    SqliteSessionStore::open_existing_writer(self.path, id).await?;
+                let decision = approval::under_lease(&store, &reply, system_clock).await?;
+                Ok(serde_json::json!({"decision":decision}))
+            } else {
+                let reader = SqliteSessionStore::open_reader(self.path)
+                    .await
+                    .map_err(|_| ApprovalError::Storage)?;
+                let report = approval::inspect(&reader, &id, system_clock).await?;
+                Ok(serde_json::json!({"report":report}))
+            }
+        }
+        .await;
+        result.unwrap_or_else(|error| serde_json::json!({"error":error}))
     }
 
     pub fn with_inspection(
@@ -111,6 +164,9 @@ impl BindingSessionOptions {
         };
         let writer = Arc::new(writer);
         let mut config = config;
+        config.durable_approval = self
+            .approval
+            .map(|o| approval::Options::new(o.directory, o.ttl_ms));
         config.resume_condition = self.condition;
         config.execution_description = self.description.unwrap_or_default();
         config.session_writer = Arc::new(std::sync::OnceLock::from(
@@ -134,7 +190,9 @@ impl BindingRunReservation {
             registry,
         } = agent;
         let (config, writer) = if let Some(session) = session {
-            if session.condition.is_some() {
+            if session.condition.is_some()
+                || session.approval.as_ref().is_some_and(|o| o.key.is_some())
+            {
                 return Err(BindingRunError::InvalidInspection);
             }
             let (config, writer) = session.bind(config).await?;
@@ -164,10 +222,22 @@ impl BindingRunReservation {
             model,
             registry,
         } = agent;
+        let key = session.approval.as_ref().and_then(|o| o.key.clone());
+        if key.is_some() && (session.condition.is_none() || input.is_some()) {
+            return Err(BindingRunError::InvalidInspection);
+        }
         let (config, writer) = session.bind(config).await?;
-        let (handle, events) = match input {
-            Some(input) => AgentRun::resume_with_input(config, input, model, registry).await?,
-            None => AgentRun::resume(config, model, registry).await?,
+        let (handle, events) = if let Some(key) = key {
+            let condition = config
+                .resume_condition
+                .clone()
+                .ok_or(BindingRunError::InvalidInspection)?;
+            AgentRun::continue_approval(config, key, condition, model, registry).await?
+        } else {
+            match input {
+                Some(input) => AgentRun::resume_with_input(config, input, model, registry).await?,
+                None => AgentRun::resume(config, model, registry).await?,
+            }
         };
         Ok(BindingRunStream::new(
             self.attach_with_writer(handle, writer),
