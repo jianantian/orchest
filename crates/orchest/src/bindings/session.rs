@@ -13,7 +13,12 @@ use crate::session::evidence::{AttemptReader, EvidenceError, EvidenceStore};
 
 use super::run::{BindingAgent, BindingRunError, BindingRunReservation, BindingRunStream};
 
+use crate::session::inspection::{inspect_session_with, ExecutionDescription, Observation};
+use serde_json::Value;
+
 pub struct BindingSessionOptions {
+    description: Option<ExecutionDescription>,
+    condition: Option<Observation>,
     path: PathBuf,
     session_id: String,
     #[cfg(feature = "session-evidence")]
@@ -29,6 +34,8 @@ impl BindingSessionOptions {
             return Err(SessionError::NotConfigured.into());
         };
         Ok(Self {
+            description: None,
+            condition: None,
             path: path.into(),
             session_id,
             #[cfg(feature = "session-evidence")]
@@ -56,12 +63,45 @@ impl BindingSessionOptions {
             .await?)
     }
 
+    pub fn with_inspection(
+        mut self,
+        description: Option<Value>,
+        condition: Option<Value>,
+    ) -> Result<Self, BindingRunError> {
+        self.description = description
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| BindingRunError::InvalidInspection)?;
+        self.condition = condition
+            .map(|mut c| {
+                if let Some(n) = c.get("seq").and_then(Value::as_str) {
+                    c["seq"] = Value::from(
+                        n.parse::<u64>()
+                            .map_err(|_| BindingRunError::InvalidInspection)?,
+                    );
+                }
+                serde_json::from_value(c).map_err(|_| BindingRunError::InvalidInspection)
+            })
+            .transpose()?;
+        Ok(self)
+    }
+
+    pub async fn inspect(self) -> Result<Value, BindingRunError> {
+        let reader = SqliteSessionStore::open_reader(self.path).await?;
+        let report =
+            inspect_session_with(&reader, &self.session_id, self.description.as_ref()).await?;
+        serde_json::to_value(report).map_err(|_| BindingRunError::InvalidInspection)
+    }
+
     async fn bind(
         self,
         config: AgentConfig,
     ) -> Result<(AgentConfig, Arc<SqliteSessionWriter>), SessionError> {
-        let (store, writer) =
-            SqliteSessionStore::open_for_sdk(self.path, self.session_id.clone()).await?;
+        let (store, writer) = if self.condition.is_some() {
+            SqliteSessionStore::open_existing_writer(self.path, self.session_id.clone()).await?
+        } else {
+            SqliteSessionStore::open_for_sdk(self.path, self.session_id.clone()).await?
+        };
         let store: Arc<dyn crate::session::SessionStore> = Arc::new(store);
         let config = config.with_session_store(Arc::clone(&store), &self.session_id);
         #[cfg(feature = "session-evidence")]
@@ -71,7 +111,11 @@ impl BindingSessionOptions {
         };
         let writer = Arc::new(writer);
         let mut config = config;
-        config.session_writer = Some(writer.clone());
+        config.resume_condition = self.condition;
+        config.execution_description = self.description.unwrap_or_default();
+        config.session_writer = Arc::new(std::sync::OnceLock::from(
+            writer.clone() as Arc<dyn Send + Sync>
+        ));
         Ok((config, writer))
     }
 }
@@ -90,6 +134,9 @@ impl BindingRunReservation {
             registry,
         } = agent;
         let (config, writer) = if let Some(session) = session {
+            if session.condition.is_some() {
+                return Err(BindingRunError::InvalidInspection);
+            }
             let (config, writer) = session.bind(config).await?;
             let binding =
                 SessionBinding::from_config(&config).ok_or(SessionError::NotConfigured)?;

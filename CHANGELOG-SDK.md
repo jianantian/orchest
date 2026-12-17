@@ -15,6 +15,10 @@ from.
 
 ### Added
 
+- Inspect an existing SQLite session with Python `inspect_session` or Node
+  `inspectSession`. Pass its observation to resume only the inspected prefix.
+  Node returns integers above the safe range as decimal strings.
+
 - **Breaking:** On resume, session approvals now require matching domain, policy and tool revisions. A stale observation rejects continuation before dispatch.
 
 - New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.

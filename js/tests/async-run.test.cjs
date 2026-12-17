@@ -9,7 +9,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const test = require("node:test");
 
-const { Agent, EvidenceStore, RunError } = require("../index.js");
+const { Agent, EvidenceStore, RunError, inspectSession } = require("../index.js");
 
 
 const copiedFixture = join(__dirname, "sdk-runtime-events.json");
@@ -189,10 +189,14 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
       await assert.rejects(first.resumeSession(session), { code: "session_not_found" });
       const activeAgent = makeAgent();
       activeAgent.registerToolWithHandler("probe", "fixture", { type: "object" }, () => "ok", { approval: "always" });
-      const stored = await activeAgent.startRun("stored", undefined, session);
+      const stored = await activeAgent.startRun("stored", undefined, { ...session, description: { authorization_domain: "A" } });
       try {
         const id = await requestFor(stored);
         assert.equal(stored.capabilities().resume, true);
+        assert.equal(stored.capabilities().session_inspection, true);
+        assert.equal(stored.capabilities().conditional_resume, true);
+        // The live approval can precede the next checkpoint.
+        assert.equal((await inspectSession(session)).open_step, 0);
         await assert.rejects(first.resumeSession(session), { code: "session_writer_conflict" });
         await assert.rejects(first.startRun("duplicate", undefined, session), { code: "session_writer_conflict" });
         await drain(await first.startRun("parallel", undefined, { ...session, sessionId: "parallel" }));
@@ -202,7 +206,15 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
         await stored.close();
       }
       await assert.rejects(first.startRun("existing", undefined, session), { code: "session_already_exists" });
-      await drain(await makeAgent().resumeSession(session));
+      const report = await inspectSession(session);
+      assert.deepEqual(report, await inspectSession(session));
+      assert.ok(report.requests.at(-1).resolved_seq > report.requests.at(-1).opened_seq);
+      const changed = await inspectSession({ ...session, description: { authorization_domain: "B" } });
+      assert.equal(changed.configuration.authorization_domain, "changed");
+      assert.equal(report.terminal.kind, "completed");
+      const guard = { ...session, observation: report.observation };
+      await drain(await makeAgent().resumeSession(guard));
+      await assert.rejects(makeAgent().resumeSession(guard, "stale"), { code: "session_stale_observation" });
       await drain(await makeAgent().resumeSession(session, "follow-up"));
 
       const path = join(directory, "evidence.sqlite");
@@ -427,4 +439,29 @@ test("idle registered tool callbacks let a Node host exit", () => {
   `, require.resolve("../index.js")], { timeout: 3_000, encoding: "utf8" });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("inspect a legacy SQLite prefix without a model or writer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "inspection-"));
+  const sqlitePath = join(dir, "inspect.db");
+  const session = { sqlitePath, sessionId: "legacy" };
+  try {
+    await assert.rejects(inspectSession(session), { code: "storage_missing" });
+    assert.equal(existsSync(sqlitePath), false);
+    const seed = spawnSync("python3", ["-c", "import sqlite3,sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())", sqlitePath],
+      { input: fixture.inspection_sql.join("\n") });
+    assert.equal(seed.status, 0, seed.stderr.toString());
+    const before = readFileSync(sqlitePath);
+    const report = await inspectSession(session);
+    assert.equal(report.observation, null);
+    assert.deepEqual(report.terminal, { kind: "failed", seq: 4 });
+    assert.equal(report.usage.settled.tokens_used, "9007199254740993");
+    assert.ok(!JSON.stringify(report).includes("SECRET_MARKER"));
+    for (const [sessionId, code] of Object.entries({
+      empty: "empty_log", broken: "corrupt_log", future: "unsupported_schema", absent: "session_missing",
+    })) await assert.rejects(inspectSession({ sqlitePath, sessionId }), { code });
+    assert.deepEqual(readFileSync(sqlitePath), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

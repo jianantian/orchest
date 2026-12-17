@@ -969,6 +969,7 @@ fn orchest_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NativeRun>()?;
     m.add_class::<evidence::PyEvidenceStore>()?;
     m.add_class::<evidence::PyAttemptReader>()?;
+    m.add_function(wrap_pyfunction!(run_stream::inspect_session, m)?)?;
     m.add_function(wrap_pyfunction!(atomic::complete, m)?)?;
     m.add_function(wrap_pyfunction!(decision::decide, m)?)?;
     m.add_function(wrap_pyfunction!(gen::_generate, m)?)?;

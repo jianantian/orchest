@@ -106,6 +106,10 @@ impl SessionMeta {
 /// (for example durable on every append), but callers rely on `flush` only.
 #[async_trait]
 pub trait SessionStore: Send + Sync {
+    /// Whether this handle can be used by a run.
+    fn writable(&self) -> bool {
+        true
+    }
     /// Lease held through worker cleanup. Backends without leases support
     /// ordinary host-coordinated runs only.
     async fn acquire_writer(

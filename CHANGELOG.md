@@ -16,6 +16,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Check SessionInspection and ConditionalResume capabilities independently.
+  SQLite read-only handles do not advertise resume.
+
 - **Breaking:** On resume, session approvals now require matching domain, policy and tool revisions. A stale observation rejects continuation before dispatch.
 
 - New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.

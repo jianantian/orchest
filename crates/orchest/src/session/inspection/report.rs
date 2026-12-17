@@ -223,3 +223,18 @@ impl SessionInspection {
         Ok(report)
     }
 }
+
+impl InspectionError {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::StorageMissing => "storage_missing",
+            Self::SessionMissing => "session_missing",
+            Self::EmptyLog => "empty_log",
+            Self::CorruptLog => "corrupt_log",
+            Self::UnsupportedSchema => "unsupported_schema",
+            Self::PermissionDenied => "permission_denied",
+            Self::ReadConflict => "read_conflict",
+            Self::StorageError => "storage_error",
+        }
+    }
+}

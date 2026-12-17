@@ -1,6 +1,6 @@
 # 第二阶段 · 会话只读检查与恢复判断
 
-2026-12-17 · 规划中 · 前置为[上下文压缩](../../archive/iteration/context-compaction/prd.md) · [设计 §3](../../todo/session-compaction-and-recovery.md) · [恢复契约](../v2_0/issues/002-checkpoint-and-resume/spec.md)
+2026-12-17 · 待合并 · [验收报告](verification.md) · 前置为[上下文压缩](../../archive/iteration/context-compaction/prd.md) · [设计 §3](../../todo/session-compaction-and-recovery.md) · [恢复契约](../v2_0/issues/002-checkpoint-and-resume/spec.md)
 
 ## 背景与目标
 
@@ -46,12 +46,12 @@
 
 | 编号 | 验收规格 | 交付 | 计划 |
 |---|---|---|---|
-| 001 | [只读报告与执行事实](issues/001-report/spec.md) | 从同一事件前缀还原最近启动、工具和请求 | [plan](issues/001-report/plan.md) |
-| 002 | [已结算用量与未确认消费](issues/002-usage/spec.md) | 区分累计预算、可证明的尝试和未知余额 | [plan](issues/002-usage/plan.md) |
-| 003 | [只读快照与会话实例](issues/003-snapshot/spec.md) | 证明读取范围、实例身份和观察位置 | [plan](issues/003-snapshot/plan.md) |
-| 004 | [执行描述与配置差异](issues/004-execution-description/spec.md) | 在生效位置记录可比较字段并逐项判定 | [plan](issues/004-execution-description/plan.md) |
-| 005 | [条件恢复与许可复核](issues/005-guarded-resume/spec.md) | 取得单写权后核对观察位置，按授权依据复核许可 | [plan](issues/005-guarded-resume/plan.md) |
-| 006 | [三语言接口与端到端验收](issues/006-sdk-verification/spec.md) | 公开独立能力声明并验证安装包和恢复边界 | [plan](issues/006-sdk-verification/plan.md) |
+| [001](https://github.com/jianantian/orchest/issues/399) | [只读报告与执行事实](issues/001-report/spec.md) | 从同一事件前缀还原最近启动、工具和请求 | [plan](issues/001-report/plan.md) |
+| [002](https://github.com/jianantian/orchest/issues/400) | [已结算用量与未确认消费](issues/002-usage/spec.md) | 区分累计预算、可证明的尝试和未知余额 | [plan](issues/002-usage/plan.md) |
+| [003](https://github.com/jianantian/orchest/issues/401) | [只读快照与会话实例](issues/003-snapshot/spec.md) | 证明读取范围、实例身份和观察位置 | [plan](issues/003-snapshot/plan.md) |
+| [004](https://github.com/jianantian/orchest/issues/402) | [执行描述与配置差异](issues/004-execution-description/spec.md) | 在生效位置记录可比较字段并逐项判定 | [plan](issues/004-execution-description/plan.md) |
+| [005](https://github.com/jianantian/orchest/issues/403) | [条件恢复与许可复核](issues/005-guarded-resume/spec.md) | 取得单写权后核对观察位置，按授权依据复核许可 | [plan](issues/005-guarded-resume/plan.md) |
+| [006](https://github.com/jianantian/orchest/issues/404) | [三语言接口与端到端验收](issues/006-sdk-verification/spec.md) | 公开独立能力声明并验证安装包和恢复边界 | [plan](issues/006-sdk-verification/plan.md) |
 
 每个 issue 的公开变化随该项提交更新 `CHANGELOG.md`，涉及 Python 或 Node 时同步 `CHANGELOG-SDK.md` 和绑定测试。按 [WORKFLOW](../../../WORKFLOW.md) 在编码前依次建立 GitHub issues，使用实际编号关联提交。下列验收由 006 汇总，前置项各自保留回归测试。
 

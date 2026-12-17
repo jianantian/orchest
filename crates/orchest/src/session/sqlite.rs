@@ -18,6 +18,8 @@ use super::log::{check_sequence, SessionEvent};
 use super::store::{SessionError, SessionMeta, SessionStore};
 
 pub struct SqliteSessionStore {
+    read_only: bool,
+    file_backed: bool,
     conn: Arc<Mutex<Connection>>,
     #[cfg(unix)]
     reader_file: Option<Arc<ReaderFile>>,
@@ -77,6 +79,43 @@ impl SqliteSessionStore {
         .map_err(storage)?
     }
 
+    /// Conditional resume must never initialize a missing or unrelated store.
+    pub(crate) async fn open_existing_writer(
+        path: std::path::PathBuf,
+        session_id: String,
+    ) -> Result<(Self, SqliteSessionWriter), SessionError> {
+        tokio::task::spawn_blocking(move || {
+            let path = path
+                .canonicalize()
+                .map_err(|_| SessionError::StaleObservation)?;
+            let writer = lock_session_writer(&path, &session_id)?;
+            #[cfg(unix)]
+            let file = {
+                let m = path.metadata().map_err(storage)?;
+                ReaderFile {
+                    path: path.clone(),
+                    device: m.dev(),
+                    inode: m.ino(),
+                }
+            };
+            let conn =
+                Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                    .map_err(|_| SessionError::StaleObservation)?;
+            Ok((
+                Self {
+                    read_only: false,
+                    file_backed: true,
+                    conn: Arc::new(Mutex::new(conn)),
+                    #[cfg(unix)]
+                    reader_file: Some(Arc::new(file)),
+                },
+                writer,
+            ))
+        })
+        .await
+        .map_err(storage)?
+    }
+
     fn init(conn: Connection) -> Result<Self, SessionError> {
         // Evidence and Session databases must stay independent, even when two
         // hosts try to initialize the same empty file at the same time.
@@ -109,6 +148,14 @@ impl SqliteSessionStore {
                 meta_json      TEXT NOT NULL,
                 created_at     INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS session_instances (
+                session_id TEXT PRIMARY KEY,
+                instance TEXT NOT NULL UNIQUE
+            );
+            CREATE TRIGGER IF NOT EXISTS retire_session_instance
+              AFTER DELETE ON session_meta BEGIN
+                DELETE FROM session_instances WHERE session_id=OLD.session_id;
+              END;
             CREATE TABLE IF NOT EXISTS session_events (
                 session_id TEXT NOT NULL,
                 seq        INTEGER NOT NULL,
@@ -120,6 +167,8 @@ impl SqliteSessionStore {
         #[cfg(feature = "session-evidence")]
         tx.commit().map_err(storage)?;
         Ok(Self {
+            read_only: false,
+            file_backed: conn.path().is_some_and(|p| !p.is_empty()),
             conn: Arc::new(Mutex::new(conn)),
             #[cfg(unix)]
             reader_file: None,
@@ -190,11 +239,17 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
 
 #[async_trait]
 impl SessionStore for SqliteSessionStore {
+    fn writable(&self) -> bool {
+        !self.read_only
+    }
     fn guarded_reader(&self) -> Option<&dyn super::inspection::SessionReader> {
-        Some(self)
+        (self.file_backed && !self.read_only).then_some(self)
     }
     async fn acquire_writer(&self, id: &str) -> Result<Option<Arc<dyn Send + Sync>>, SessionError> {
         let id = id.to_string();
+        if self.read_only {
+            return Err(SessionError::UnsupportedCondition);
+        }
         let lease = self
             .with_conn(move |c| {
                 let Some(path) = c.path().filter(|v| !v.is_empty()) else {
@@ -213,35 +268,19 @@ impl SessionStore for SqliteSessionStore {
             let c = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(storage)?;
-            let old: Option<String> = c
-                .query_row(
-                    "SELECT meta_json FROM session_meta WHERE session_id=?1",
-                    [&meta.session_id],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(storage)?;
-            let mut value = serde_json::to_value(&meta)?;
-            if let Some(old) = old {
-                if let Some(instance) =
-                    serde_json::from_str::<serde_json::Value>(&old)?.get("instance")
-                {
-                    value["instance"] = instance.clone();
-                }
-            } else if !c
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM session_events WHERE session_id=?1)",
-                    [&meta.session_id],
-                    |r| r.get::<_, bool>(0),
-                )
-                .map_err(storage)?
-            {
-                value["instance"] = serde_json::json!(uuid::Uuid::new_v4());
-            }
-            let json = serde_json::to_string(&value)?;
+            // Allocate only for fresh sessions. Neither reads nor metadata
+            // updates manufacture a generation for a pre-existing legacy log.
             c.execute(
-                "INSERT OR REPLACE INTO session_meta \
-                 (session_id, schema_version, meta_json, created_at) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT OR REPLACE INTO session_instances (session_id,instance)
+                 SELECT ?1,?2 WHERE NOT EXISTS(SELECT 1 FROM session_meta WHERE session_id=?1)
+                 AND NOT EXISTS(SELECT 1 FROM session_events WHERE session_id=?1)",
+                params![meta.session_id,uuid::Uuid::new_v4().to_string()],
+            ).map_err(storage)?;
+            let json = serde_json::to_string(&meta)?;
+            c.execute(
+                "INSERT INTO session_meta (session_id, schema_version, meta_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT(session_id) DO UPDATE SET
+                 schema_version=excluded.schema_version,meta_json=excluded.meta_json,created_at=excluded.created_at",
                 params![
                     meta.session_id,
                     meta.schema_version,

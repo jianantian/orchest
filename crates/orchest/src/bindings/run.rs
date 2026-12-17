@@ -24,6 +24,10 @@ pub struct BindingAgent {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BindingRunError {
+    #[error(transparent)]
+    Inspection(#[from] crate::session::inspection::InspectionError),
+    #[error("invalid inspection options")]
+    InvalidInspection,
     #[error("the agent already has an active run")]
     Active,
     #[error("consume the event stream to completion before waiting for the result")]
@@ -47,6 +51,8 @@ pub enum BindingRunError {
 impl BindingRunError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::InvalidInspection => "invalid_inspection",
+            Self::Inspection(e) => e.code(),
             Self::Active => "run_active",
             Self::EventsPending => "run_events_pending",
             Self::StreamClosed => "run_stream_closed",

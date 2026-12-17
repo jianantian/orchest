@@ -331,6 +331,8 @@ export interface RequestResponse {
 
 /** What a run supports. */
 export interface Capabilities {
+  session_inspection: boolean;
+  conditional_resume: boolean;
   resume: boolean;
   preemptive_cancel: boolean;
   approval_scopes: Array<"once" | "session">;
@@ -447,7 +449,64 @@ export interface AttemptPage {
 }
 
 /** File-backed Session v2 storage selected by the host. */
+/** Integers above Number.MAX_SAFE_INTEGER are returned as decimal strings. */
+export type SessionInteger = number | string;
+export interface ExecutionDescription {
+  model?: string;
+  window?: number;
+  tools?: Record<string, string | null>;
+  authorization_domain?: string;
+  policy_revision?: string;
+}
+export interface Observation {
+  scope: string;
+  session_id: string;
+  instance: string;
+  seq: SessionInteger;
+}
+export type Comparison = "not_compared" | "unknown" | "same" | "changed";
+export interface SessionUsage {
+  tokens_used: SessionInteger;
+  cost_usd: number;
+  tool_calls_used: number;
+}
+export interface SessionInspection {
+  schema: string;
+  session_id: string;
+  observation: Observation | null;
+  observed_seq: SessionInteger;
+  durable_seq: SessionInteger | null;
+  start_seq: SessionInteger;
+  run_id: string;
+  agent: string;
+  terminal: { seq: SessionInteger; kind: "completed" | "failed" | "aborted" } | null;
+  last_completed_step: number | null;
+  open_step: number | null;
+  open_step_seq: SessionInteger | null;
+  calls: Array<{ id: string; start_seq: SessionInteger; step_seq: SessionInteger;
+    state: "recorded" | "dispatched" | "settled"; dispatch_seq: SessionInteger | null; result_seq: SessionInteger | null }>;
+  requests: Array<{ id: string; start_seq: SessionInteger; opened_seq: SessionInteger; resolved_seq: SessionInteger | null }>;
+  usage: {
+    settled: SessionUsage | null;
+    settled_seq: SessionInteger | null;
+    unconfirmed_steps: SessionInteger[];
+    needs_reconciliation: boolean;
+    attempts: Array<{ instance: string; start_seq: SessionInteger; step_seq: SessionInteger;
+      attempt_id: string; summary: boolean; usage: SessionUsage }>;
+  };
+  configuration: {
+    source_seq: SessionInteger | null;
+    model: Comparison;
+    window: Comparison;
+    authorization_domain: Comparison;
+    policy_revision: Comparison;
+    tools: Comparison;
+    tool_versions: Record<string, Comparison>;
+  };
+}
 export interface LocalSession {
+  description?: ExecutionDescription;
+  observation?: Observation;
   sqlitePath: string;
   sessionId: string;
 }

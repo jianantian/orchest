@@ -249,6 +249,28 @@ for asset in result["assets"]:
 
 `generate` 只提交一次，默认最多等待 300 秒。视频末帧的角色是 `preview`。超时或取消协程只停止本地等待，上游任务可能继续运行。该入口无法恢复未取回的任务，再次调用会提交新任务。
 
+
+### 先检查，再显式继续
+
+从 0.3.0 起，读取已有 SQLite 文件无需创建 Agent、注册工具或提供密钥。示例在异步函数内运行。只有宿主核实未结算调用、确认需要继续后，才使用已配置的 agent。
+
+```python
+from orchest import inspect_session
+
+session = {"sqlite_path": "sessions.sqlite", "session_id": "example",
+           "description": {"authorization_domain": "project-b",
+                           "policy_revision": "v2", "tools": {"read": "v1"}}}
+report = await inspect_session(session)
+print(report["terminal"], report["configuration"])
+observed = report["observation"]
+if continue_requested and observed and not report["usage"]["needs_reconciliation"]:
+    async with await agent.resume_session({**session, "observation": observed}, "继续") as run:
+        async for event in run:
+            print(event["type"])
+```
+
+报告仅包含元数据。旧日志的 observation 可能为空，请勿将空值作为继续授权。观察过期返回 `session_stale_observation`，应重新检查。写者占用返回 `session_writer_conflict`。首次启动和恢复都可用 description 提供工具版本、授权域和策略修订，缺失时历史许可不会跨启动复用。配置比较逐项返回 `not_compared`、`unknown`、`same` 或 `changed`。详见 [读取与权限边界](quickstart.md)。
+
 ## 5. 消费事件
 
 从 0.3.0 起，`run_failed` 的 `kind` 为 `ContextWindowExceeded` 时，本次运行因上下文超窗终止。运行时不会自动重试同一输入或执行该响应中的工具。请缩短输入或选择更大窗口的模型后再发起运行。

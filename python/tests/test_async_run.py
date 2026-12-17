@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orchest import Agent, AgentError, EvidenceStore
+from orchest import Agent, AgentError, EvidenceStore, inspect_session
 
 
 def load_fixture() -> dict:
@@ -223,11 +223,16 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
         await drain(await agent().start_run("reinitialized", session=corrupt_session))
 
         release_model.clear()
-        async with await agent().start_run("original", session=session) as first:
+        async with await agent().start_run("original", session={
+            **session, "description": {"authorization_domain": "A"}
+        }) as first:
             async for event in first:
                 if event["type"] == "model_call_started":
                     break
             assert first.capabilities()["resume"] is True
+            assert first.capabilities()["session_inspection"]
+            assert first.capabilities()["conditional_resume"]
+            assert (await inspect_session(session))["open_step"] == 0
             alias = tmp_path / "alias.sqlite"
             alias.symlink_to(path)
             await expect_error("session_writer_conflict", lambda: agent().start_run(
@@ -280,7 +285,15 @@ with sqlite3.connect(sys.argv[1]) as conn:
                 "SELECT event_json FROM session_events WHERE session_id = ? ORDER BY seq",
                 (session["session_id"],),
             ).fetchall() == before
-        await drain(await agent().resume_session(session))
+        report = await inspect_session(session)
+        assert report == await inspect_session(session)
+        changed = await inspect_session({**session, "description": {"authorization_domain": "B"}})
+        assert changed["configuration"]["authorization_domain"] == "changed"
+        assert report["terminal"]["kind"] == "completed"
+        assert "original" not in json.dumps(report)
+        guard = {**session, "observation": report["observation"]}
+        await drain(await agent().resume_session(guard))
+        await expect_error("session_stale_observation", lambda: agent().resume_session(guard, "stale"))
         assert [message["role"] for message in requests[-1]["messages"]].count("user") == 1
         await drain(await agent().resume_session(session, "follow-up"))
         user_turns = [message for message in requests[-1]["messages"] if message["role"] == "user"]
@@ -456,3 +469,30 @@ asyncio.run(main())
         server.shutdown()
         thread.join()
         server.server_close()
+
+
+def test_read_only_inspection(tmp_path):
+    async def check():
+        path = tmp_path / "inspect.db"
+        session = {"sqlite_path": str(path), "session_id": "legacy"}
+        with pytest.raises(AgentError) as missing:
+            await inspect_session(session)
+        assert missing.value.code == "storage_missing"
+        assert not path.exists()
+        with sqlite3.connect(path) as db:
+            db.executescript("\n".join(load_fixture()["inspection_sql"]))
+        db.close()
+        before = path.read_bytes()
+        report = await inspect_session(session)
+        assert report["observation"] is None
+        assert report["terminal"] == {"kind": "failed", "seq": 4}
+        assert report["usage"]["settled"]["tokens_used"] == 9007199254740993
+        assert "SECRET_MARKER" not in json.dumps(report)
+        for name, code in [("empty", "empty_log"), ("future", "unsupported_schema"),
+                           ("broken", "corrupt_log"), ("absent", "session_missing")]:
+            with pytest.raises(AgentError) as error:
+                await inspect_session({**session, "session_id": name})
+            assert error.value.code == code
+        assert path.read_bytes() == before
+
+    asyncio.run(check())

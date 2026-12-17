@@ -540,6 +540,17 @@ class Agent extends native.Agent {
 
 // Explicit `exports.X = ...` assignments: cjs-module-lexer only detects these
 // for ESM consumers, so `import { decide } from "orchest-sdk"` works.
+/** Read a SQLite session without starting a run.
+ * @param {import("./types").LocalSession} session
+ */
+async function inspectSession(session) {
+  try {
+    return await native.inspectSession(session);
+  } catch (error) {
+    throw normalizeRunError(error);
+  }
+}
+exports.inspectSession = inspectSession;
 exports.Agent = Agent;
 exports.EvidenceStore = EvidenceStore;
 exports.Run = Run;

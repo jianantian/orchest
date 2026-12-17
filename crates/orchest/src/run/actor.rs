@@ -361,9 +361,10 @@ impl Actor for WorkerActor {
                 ),
             });
             let opened = async {
-                if config.session_writer.is_none() {
-                    config.session_writer =
-                        binding.store.acquire_writer(&binding.session_id).await?;
+                if config.session_writer.get().is_none() {
+                    if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                        let _ = config.session_writer.set(writer);
+                    }
                 }
                 open_session_log(binding, resuming, &config.name, &mut log).await
             }

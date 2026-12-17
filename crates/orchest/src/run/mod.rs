@@ -269,11 +269,13 @@ impl AgentRun {
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
         let binding = SessionBinding::from_config(&config).ok_or(SessionError::NotConfigured)?;
-        if config.session_writer.is_none() {
-            config.session_writer = binding.store.acquire_writer(&binding.session_id).await?;
+        if config.session_writer.get().is_none() {
+            if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                config.session_writer = Arc::new(std::sync::OnceLock::from(writer));
+            }
         }
         let log = if let Some(condition) = config.resume_condition.take() {
-            if config.session_writer.is_none() {
+            if config.session_writer.get().is_none() {
                 return Err(SessionError::UnsupportedCondition);
             }
             let reader = binding

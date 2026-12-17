@@ -1,3 +1,4 @@
+export { inspectSession };
 export { Agent };
 export { EvidenceStore };
 export { Run };
@@ -227,3 +228,7 @@ declare class Agent extends native.Agent {
      */
     resumeSession(session: SessionOptions, input?: string): Promise<Run>;
 }
+/** Read a SQLite session without starting a run.
+ * @param {import("./types").LocalSession} session
+ */
+declare function inspectSession(session: import("./types").LocalSession): Promise<import("./types").SessionInspection>;

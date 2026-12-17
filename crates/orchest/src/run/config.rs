@@ -128,7 +128,7 @@ impl From<&str> for RunInput {
 #[non_exhaustive]
 pub struct AgentConfig {
     #[serde(skip)]
-    pub(crate) session_writer: Option<Arc<dyn Send + Sync>>,
+    pub(crate) session_writer: Arc<std::sync::OnceLock<Arc<dyn Send + Sync>>>,
     /// Optional compare-and-resume condition. Never grants write permission.
     #[serde(skip)]
     pub resume_condition: Option<crate::session::inspection::Observation>,
@@ -584,7 +584,7 @@ impl AgentConfig {
     /// [`AgentConfig::builder`] is the validated path.
     pub fn new(name: impl Into<String>, model: ModelConfig) -> Self {
         Self {
-            session_writer: None,
+            session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
             name: name.into(),
@@ -937,7 +937,7 @@ impl AgentConfigBuilder {
             ));
         }
         Ok(AgentConfig {
-            session_writer: None,
+            session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
             name: self.name,

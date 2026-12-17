@@ -22,6 +22,12 @@ async fn sqlite_identity_and_read_only_errors() {
     assert!(!path.exists());
     let db = Db::open(&path).unwrap();
     let r = reader().await.unwrap();
+    let caps = orchest::run::AgentConfig::builder("a", "m")
+        .build()
+        .unwrap()
+        .with_session_store(std::sync::Arc::new(reader().await.unwrap()), "s")
+        .capabilities();
+    assert!(caps.session_inspection && !caps.resume && !caps.conditional_resume);
     assert_eq!(inspect_session(&r, "s").await, Err(E::SessionMissing));
     db.put_meta(&SessionMeta::new("s", "agent")).await.unwrap();
     assert_eq!(inspect_session(&r, "s").await, Err(E::EmptyLog));
@@ -139,4 +145,61 @@ async fn inspection_coexists_with_exclusive_writer() {
     drop(child.stdin.take());
     assert!(child.wait().unwrap().success());
     assert!(db.acquire_writer("s").await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn sdk_legacy_prefix() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("legacy");
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/sdk-runtime-events.json")).unwrap();
+    let c = rusqlite::Connection::open(&path).unwrap();
+    for line in fixture["inspection_sql"].as_array().unwrap() {
+        c.execute_batch(line.as_str().unwrap()).unwrap();
+    }
+    drop(c);
+    let reader = Db::open_reader(path).await.unwrap();
+    let r = inspect_session(&reader, "legacy").await.unwrap();
+    assert!(!format!("{r:?}").contains("SECRET_MARKER"));
+    assert!(r.observation.is_none());
+    assert_eq!(r.terminal.unwrap().seq, 4);
+    assert_eq!(r.usage.settled.unwrap().tokens_used, 9007199254740993);
+    for (id, err) in [
+        ("empty", E::EmptyLog),
+        ("broken", E::CorruptLog),
+        ("future", E::UnsupportedSchema),
+        ("absent", E::SessionMissing),
+    ] {
+        assert_eq!(inspect_session(&reader, id).await, Err(err));
+    }
+}
+
+#[tokio::test]
+async fn same_name_and_length_cannot_reuse_a_sqlite_observation() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("db");
+    let db = Db::open(&path).unwrap();
+    seed(&db).await;
+    let a = inspect_session(&db, "s").await.unwrap();
+    let other_path = d.path().join("copy");
+    std::fs::copy(&path, &other_path).unwrap();
+    let other = Db::open_reader(other_path).await.unwrap();
+    let b = inspect_session(&other, "s").await.unwrap();
+    assert_ne!(
+        a.observation.as_ref().unwrap().scope,
+        b.observation.unwrap().scope
+    );
+    db.put_meta(&SessionMeta::new("s", "agent")).await.unwrap();
+    assert_eq!(
+        inspect_session(&db, "s").await.unwrap().observation,
+        a.observation
+    );
+    db.delete("s").await.unwrap();
+    seed(&db).await;
+    let c = inspect_session(&db, "s").await.unwrap();
+    assert_eq!(a.observed_seq, c.observed_seq);
+    assert_ne!(
+        a.observation.unwrap().instance,
+        c.observation.unwrap().instance
+    );
 }

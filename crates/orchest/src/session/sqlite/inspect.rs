@@ -45,6 +45,8 @@ impl SqliteSessionStore {
             #[cfg(unix)]
             file.verify().map_err(|_| E::ReadConflict)?;
             Ok(Self {
+                read_only: true,
+                file_backed: true,
                 conn: Arc::new(Mutex::new(conn)),
                 #[cfg(unix)]
                 reader_file: Some(Arc::new(file)),
@@ -106,11 +108,20 @@ fn read(conn: &mut Connection, id: &str) -> Result<Snapshot, E> {
     if meta.session_id != id || meta.schema_version != schema {
         return Err(E::CorruptLog);
     }
-    #[derive(serde::Deserialize)]
-    struct Generation {
-        instance: Option<uuid::Uuid>,
-    }
-    let generation: Generation = serde_json::from_str(&json).map_err(|_| E::CorruptLog)?;
+    let has_generations:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_instances')",[],|r|r.get(0)).map_err(db)?;
+    let instance = if has_generations {
+        tx.query_row(
+            "SELECT instance FROM session_instances WHERE session_id=?1",
+            [id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db)?
+        .map(|v| uuid::Uuid::parse_str(&v).map_err(|_| E::CorruptLog))
+        .transpose()?
+    } else {
+        None
+    };
     let mut events = Vec::new();
     {
         let mut stmt = tx
@@ -132,7 +143,7 @@ fn read(conn: &mut Connection, id: &str) -> Result<Snapshot, E> {
     Ok(Snapshot {
         meta,
         events,
-        identity: scope.zip(generation.instance),
+        identity: scope.zip(instance),
         durable_seq: None,
         attempts: vec![],
     })

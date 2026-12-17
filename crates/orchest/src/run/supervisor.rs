@@ -374,6 +374,12 @@ pub(crate) fn spawn_supervised(
     );
     args.watcher_wave_bus = Some(Arc::clone(&arbitrator) as Arc<dyn FanoutWaveBus>);
 
+    // Fresh starts may share a cloned host configuration. Give each run
+    // its own lease slot before the worker and supervisor clone it. A
+    // pre-acquired SDK or resume lease already belongs to this run.
+    if args.config.session_writer.get().is_none() {
+        args.config.session_writer = Default::default();
+    }
     let sup_args = SupervisorArgs {
         run_id,
         config: args.config.clone(),
