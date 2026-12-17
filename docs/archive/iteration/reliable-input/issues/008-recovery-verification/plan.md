@@ -1,16 +1,16 @@
 # 008 崩溃恢复与跨端验收实施计划
 
-[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §4](../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../CONVENTIONS.md)
+[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §4](../../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../../CONVENTIONS.md)
 
 ## 先读文件
 
 以下路径相对仓库根目录。
 
-读取 [工作流](../../../../../WORKFLOW.md)、[验证指南](../../../../../.agents/skills/verify-orchest/SKILL.md)、[第二阶段报告](../../../../archive/iteration/session-inspection/verification.md) 和 `.github/workflows/sdk.yml`。
+读取 [工作流](../../../../../../WORKFLOW.md)、[验证指南](../../../../../../.agents/skills/verify-orchest/SKILL.md)、[第二阶段报告](../../../session-inspection/verification.md) 和 `.github/workflows/sdk.yml`。
 
 ## 变更文件
 
-新增 `crates/orchest/tests/reliable_recovery.rs` 和 `docs/iteration/reliable-input/verification.md`，复用 reliable_store.rs、reliable_input.rs 和共享 SDK 夹具。同步 `docs/iteration/reliable-input/prd.md` 的验收证据。
+新增 `crates/orchest/tests/reliable_recovery.rs` 和 `docs/archive/iteration/reliable-input/verification.md`，复用 reliable_store.rs、reliable_input.rs 和共享 SDK 夹具。同步 `docs/archive/iteration/reliable-input/prd.md` 的验收证据。
 
 ## 实施步骤
 

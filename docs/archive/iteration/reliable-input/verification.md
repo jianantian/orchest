@@ -1,6 +1,6 @@
 # 可靠输入验收记录
 
-[阶段 PRD](prd.md) · [Rust](../../guide/quickstart.md) · [Python](../../guide/sdk-python.md) · [Node](../../guide/sdk-typescript.md)
+[阶段 PRD](prd.md) · [Rust](../../../guide/quickstart.md) · [Python](../../../guide/sdk-python.md) · [Node](../../../guide/sdk-typescript.md)
 
 ## 保证边界
 
@@ -16,7 +16,7 @@
 | 2. 强制退出 | #408、#413。hard_exit 等待子进程命中指定位置，另一个进程写入得到 Busy，强制终止后重开同一数据库。先查询再按原 ID 重发，观察位置不变。四个位置详见下表。 |
 | 3. 实际请求与竞争 | #410、#411。blocked_tool_group 在第二个工具尚未返回时交错提交 next-z、z、next-a、a。第二个请求的尾部为同一组两个工具结果、User z、User a。第三和第四个请求分别以 next-z、next-a 结尾。原工作终态早于 next-z 的起点，后者终态又早于 next-a 的起点。correction_wins_then_terminal_wins 验证先接收则继续，先结束则拒绝新的更正。 |
 | 4. 结算与恢复 | #407、#410、#411、#413。every_prefix_rebuilds 逐前缀序列化重建，压缩删除原消息仍保留身份。retry_does_not_duplicate_turn 的后两次模型请求相同，日志只有一个更正。cancellation_retains_queue_until_resume 分别强制失败和取消，显式 resume 才处理队首。撤回先行与纳入先行分别验证，纳入后保留历史。 |
-| 5. 三语言 | #412、#413。sdk_submission、Python test_async_run.py 和 Node async-run.test.cjs 读取[同一夹具](../../../crates/orchest/tests/fixtures/sdk-runtime-events.json)。安装包在活动运行中测试离线写者忙、同义重发、异义冲突、撤回和离线查询。内存拒绝、延迟刷盘及未确认终态用 Rust 后端验证。 |
+| 5. 三语言 | #412、#413。sdk_submission、Python test_async_run.py 和 Node async-run.test.cjs 读取[同一夹具](../../../../crates/orchest/tests/fixtures/sdk-runtime-events.json)。安装包在活动运行中测试离线写者忙、同义重发、异义冲突、撤回和离线查询。内存拒绝、延迟刷盘及未确认终态用 Rust 后端验证。 |
 
 ## 故障矩阵
 
@@ -27,7 +27,7 @@
 | 纳入已确认，模型尚未返回 | included | 继续时可再次读到用户消息，原始纳入事实仍只有一条 |
 | 成功终态已提交，尚未推进队首 | completed | 只重查原终态，不重新调用模型 |
 
-[恢复测试](../../../crates/orchest/tests/reliable_recovery.rs)中的 uncertain_prefix_and_conflict 单独注入序号冲突、接收刷盘失败和终态刷盘失败。查询和重发不增加刷盘次数。终态未确认时没有第二项纳入，模型调用次数为一。discarded_unconfirmed_tail 丢弃未经确认的尾部后查询返回 missing，原 ID 可重新接收。已确认的提交不能按此方式丢弃。
+[恢复测试](../../../../crates/orchest/tests/reliable_recovery.rs)中的 uncertain_prefix_and_conflict 单独注入序号冲突、接收刷盘失败和终态刷盘失败。查询和重发不增加刷盘次数。终态未确认时没有第二项纳入，模型调用次数为一。discarded_unconfirmed_tail 丢弃未经确认的尾部后查询返回 missing，原 ID 可重新接收。已确认的提交不能按此方式丢弃。
 
 ## 本地复现
 
@@ -45,4 +45,4 @@ npm run build:types
 
 专项测试 17 项通过。工作区测试 1,474 项通过，7 项忽略。两组测试有重叠，不能相加。Clippy、格式、仓库 lint、类型检查、声明生成、事件名称和 46 个事件变体检查通过。另以 session-evidence 特性运行 Clippy 和测试，以拒绝警告模式构建工作区 API 文档。
 
-按 [verify-orchest](../../../.agents/skills/verify-orchest/SKILL.md) 在空目录启动 extended 验证，执行 doctor、restart、session、approval、discovery、python 和 model-routing，最后 cleanup。隔离安装的 wheel 通过 52 项，跳过 1 项。安装后的 npm 包通过 41 项，跳过 1 项。六个所选验证场景通过。
+按 [verify-orchest](../../../../.agents/skills/verify-orchest/SKILL.md) 在空目录启动 extended 验证，执行 doctor、restart、session、approval、discovery、python 和 model-routing，最后 cleanup。隔离安装的 wheel 通过 52 项，跳过 1 项。安装后的 npm 包通过 41 项，跳过 1 项。六个所选验证场景通过。

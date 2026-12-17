@@ -1,10 +1,10 @@
 # 第三阶段 · 可靠输入与执行边界
 
-2026-12-17 · 待合并 · [验收报告](verification.md) · 前置为[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §4](../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../crates/orchest/src/session/store.rs)
+2026-12-17 · 已完成 · [PR #414](https://github.com/jianantian/orchest/pull/414) · [验收报告](verification.md) · 前置为[会话检查](../session-inspection/prd.md) · [设计 §4](../../../todo/session-compaction-and-recovery.md) · [SessionStore](../../../../crates/orchest/src/session/store.rs)
 
 ## 背景与目标
 
-用户在工具执行期间更正范围，又安排一项后续工作。网络断开时，宿主需要知道更正是否已保存、后续工作何时进入上下文，以及重发会不会重复执行。[现有即时控制](../../../crates/orchest/src/run/handle.rs)没有持久回执。运行 ID 也无法标识同一会话中的多次提交。
+用户在工具执行期间更正范围，又安排一项后续工作。网络断开时，宿主需要知道更正是否已保存、后续工作何时进入上下文，以及重发会不会重复执行。[现有即时控制](../../../../crates/orchest/src/run/handle.rs)没有持久回执。运行 ID 也无法标识同一会话中的多次提交。
 
 让宿主按稳定 ID 提交、查询和取消尚未纳入的输入。保证同一提交最多产生一次有效上下文纳入，已确认的输入可以跨进程找回。模型重试和外部副作用遵循各自契约。
 
@@ -38,12 +38,12 @@
 
 1. 以追加日志为权威，去重索引可重建。接收事实与去重身份、纳入事实与消息、终态与提交归属各自必须一致可重建。禁止依赖两个无原子保证的独立写入。
 2. append 序号冲突先重读判重。flush 失败或应答丢失时，调用方可用原 ID 重试。若只能证明可读，返回耐久性待确认，不能据此发成功回执。只读查询不负责补刷盘。
-3. [当前终态落盘失败](../../../crates/orchest/src/run/actor.rs)只发警告。可靠路径不能以 RunCompleted、单次 worker 失败或调用方看到的文本证明提交已结算。终态归属和耐久性均确认后才报告持久终态。确认前不得推进下一项独立输入，恢复时从已证实的位置判断，禁止猜测成功或重派副作用。
+3. [当前终态落盘失败](../../../../crates/orchest/src/run/actor.rs)只发警告。可靠路径不能以 RunCompleted、单次 worker 失败或调用方看到的文本证明提交已结算。终态归属和耐久性均确认后才报告持久终态。确认前不得推进下一项独立输入，恢复时从已证实的位置判断，禁止猜测成功或重派副作用。
 4. 按提交 ID 查询返回观察位置、耐久证明、状态及关联步骤或终态引用，默认不返回正文。取消和纳入竞争只允许一个先行结果，纳入后撤回返回已纳入。丢失受控引用时保留身份并明确报错，不用空消息替代。
 
 ## 实施顺序
 
-按表中顺序实施，每项依赖上一项。首项沿用[第二阶段的实例与观察位置契约](../../archive/iteration/session-inspection/prd.md)。编码前按 [WORKFLOW.md](../../../WORKFLOW.md) 一次建齐 GitHub issues，每项单独提交，提交消息包含对应的 `closes #N`。涉及公开行为时，在同一提交中更新 CHANGELOG.md 的 Unreleased 条目。
+按表中顺序实施，每项依赖上一项。首项沿用[第二阶段的实例与观察位置契约](../session-inspection/prd.md)。编码前按 [WORKFLOW.md](../../../../WORKFLOW.md) 一次建齐 GitHub issues，每项单独提交，提交消息包含对应的 `closes #N`。涉及公开行为时，在同一提交中更新 CHANGELOG.md 的 Unreleased 条目。
 
 | 编号 | 规格 | 计划 | 验收重点 |
 |---|---|---|---|
@@ -76,4 +76,4 @@
 
 ## 范围外
 
-不建设产品任务队列、跨设备投递、后台调度、自动路由或外部操作恰好一次保证。[持久审批](../durable-approval/prd.md)复用持久接收与条件写入的规则，审批决定不进入普通用户输入队列。
+不建设产品任务队列、跨设备投递、后台调度、自动路由或外部操作恰好一次保证。[持久审批](../../../iteration/durable-approval/prd.md)复用持久接收与条件写入的规则，审批决定不进入普通用户输入队列。

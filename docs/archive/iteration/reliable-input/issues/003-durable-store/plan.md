@@ -1,6 +1,6 @@
 # 003 单写约束与耐久证明实施计划
 
-[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §4](../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../CONVENTIONS.md)
+[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §4](../../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../../CONVENTIONS.md)
 
 ## 先读文件
 
