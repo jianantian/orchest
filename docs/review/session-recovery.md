@@ -36,4 +36,4 @@ cargo test -p orchest --features sqlite-session,session-evidence --lib -- \
 - 只启用 session-evidence 时，多项依赖 sqlite-session 的测试会显示 0 项。复现时保留两个特性。常规工作区测试和以上专项测试有重叠。
 - 本轮验证了受控模型输入和文件 SQLite 的进程恢复。真实模型摘要质量、断电、网络文件系统和第三方服务的恰好一次语义均未验证。外部用量与未知副作用仍由宿主核对。
 - 宿主按[能力声明](../../crates/orchest/src/capabilities.rs)分别判断检查、条件接管、可靠输入和持久审批。启用审批前升级所有日志读取端，配置授权域、策略及工具版本、可靠时钟和受保护的参数目录。实际参数以明文文件保存，宿主负责访问控制、保留与清理。
-- 原复查基线仅有相邻阶段组合验证。后续 [#424](https://github.com/jianantian/orchest/issues/424) 增加了[同会话端到端测试](../iteration/session-recovery-e2e/prd.md)，从首次压缩、重开和离线更正，经跨语言审批继续到再次压缩。恢复范围仍限工具首次派发前的审批。
+- 原复查基线仅有相邻阶段组合验证。后续 [#424](https://github.com/jianantian/orchest/issues/424) 增加了[同会话端到端测试](../archive/iteration/session-recovery-e2e/prd.md)，从首次压缩、重开和离线更正，经跨语言审批继续到再次压缩。恢复范围仍限工具首次派发前的审批。
