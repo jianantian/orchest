@@ -3,5 +3,7 @@ mod facts;
 mod projection;
 pub use facts::{Action, Decision, Fact, Key, Wait};
 pub use projection::{Approvals, Record};
+mod report;
 #[cfg(test)]
 mod tests;
+pub use report::{inspect, Clock, Report, Stage, View};

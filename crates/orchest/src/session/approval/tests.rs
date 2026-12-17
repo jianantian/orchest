@@ -93,3 +93,45 @@ fn prefixes() {
         assert!(SessionLog::from_events(bad.events().to_vec()).is_err());
     }
 }
+#[test]
+fn inspection_is_conservative() {
+    let (mut l, w) = sample();
+    let r = l.projection().approvals.current().unwrap();
+    assert_eq!(r.view(false, Some(1)).stage, Stage::Unconfirmed);
+    assert_eq!(r.view(true, None).stage, Stage::Unconfirmed);
+    assert_eq!(r.view(true, Some(99)).stage, Stage::Waiting);
+    assert_eq!(r.view(true, Some(100)).stage, Stage::Expired);
+    let view = json!(r.view(true, Some(1))).to_string();
+    assert!(!view.contains("secret") && !view.contains(&w.reference.to_string()));
+    l.append(K::ApprovalV1 {
+        fact: Fact::Decision(Decision {
+            key: w.key.clone(),
+            at_ms: 1,
+            action: Action::Approve,
+            audit: "audit".into(),
+        }),
+    });
+    assert_eq!(
+        l.projection()
+            .approvals
+            .current()
+            .unwrap()
+            .view(true, Some(2))
+            .stage,
+        Stage::Revalidate
+    );
+    l.append(K::ToolDispatched {
+        tool_use_id: "b".into(),
+        tool_name: "send".into(),
+        args_summary: w.marker(),
+    });
+    assert_eq!(
+        l.projection()
+            .approvals
+            .current()
+            .unwrap()
+            .view(true, Some(2))
+            .stage,
+        Stage::Unknown
+    );
+}

@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Include redacted first-dispatch approval status in session inspection.
+
 - Add versioned ApprovalV1 session facts for first-dispatch approval. Upgrade readers before using durable waits.
 
 - Expose reliable_input / reliableInput and independent reliable_input capability discovery in Rust, Python and Node.
