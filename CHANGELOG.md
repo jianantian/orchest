@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Recover interrupted tool groups by call ID and preserve work corrections during a durable wait.
+
 - Continue a confirmed approval with fresh permissions and an exclusive, durable dispatch barrier.
 
 - Opt in to durable first approvals. A durable_tool_approval request pauses the run after flush and protects pending work from ordinary resume.

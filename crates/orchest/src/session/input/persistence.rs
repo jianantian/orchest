@@ -138,7 +138,14 @@ pub(crate) async fn execute(
         r.status = known.map(|v| v.1.clone());
         let fact = match cmd {
             Command::Submit(input) => {
-                if !input.is_new(known.map(|v| &v.0), if online { r.active } else { None })? {
+                if !input.is_new(
+                    known.map(|v| &v.0),
+                    if online || log.projection().approvals.current().is_some() {
+                        r.active
+                    } else {
+                        None
+                    },
+                )? {
                     return Ok(r);
                 }
                 Fact::Accepted {

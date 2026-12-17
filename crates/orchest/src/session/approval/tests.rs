@@ -135,3 +135,78 @@ fn inspection_is_conservative() {
         Stage::Unknown
     );
 }
+#[test]
+fn mixed_prefix_is_idempotent() {
+    let (base, mut wait) = sample();
+    let mut l = SessionLog::from_events(base.events()[..3].to_vec()).unwrap();
+    let calls = ["a", "b", "c", "d"].map(|id| ContentBlock::ToolUse {
+        id: id.into(),
+        name: "send".into(),
+        input: json!({}),
+    });
+    l.append(K::AssistantMessage {
+        content: calls.into(),
+    });
+    for id in ["a", "c"] {
+        l.append(K::ToolDispatched {
+            tool_use_id: id.into(),
+            tool_name: "send".into(),
+            args_summary: json!({}),
+        });
+    }
+    l.append(K::ToolResult {
+        tool_use_id: "a".into(),
+        content: json!("original"),
+    });
+    wait.key.revision = l.next_seq();
+    l.append(K::ApprovalV1 {
+        fact: Fact::AwaitFirst(Box::new(wait.clone())),
+    });
+    for answered in [false, true] {
+        if answered {
+            l.append(K::ApprovalV1 {
+                fact: Fact::Decision(Decision {
+                    key: wait.key.clone(),
+                    at_ms: 10,
+                    action: Action::Approve,
+                    audit: "a".into(),
+                }),
+            });
+        }
+        for _ in 0..2 {
+            l = SessionLog::from_events(l.events().to_vec()).unwrap();
+            assert!(!l.close_interrupted_step());
+            l.close_approval_peers();
+            assert_eq!(l.projection().unanswered.len(), 1);
+            assert_eq!(l.projection().unanswered[0].id, "b");
+        }
+    }
+    l.append(K::ToolDispatched {
+        tool_use_id: "b".into(),
+        tool_name: "send".into(),
+        args_summary: wait.marker(),
+    });
+    l.append(K::ToolResult {
+        tool_use_id: "b".into(),
+        content: json!("sent"),
+    });
+    let restored = SessionLog::from_events(l.events().to_vec()).unwrap();
+    let results = &restored.messages().last().unwrap().content;
+    assert_eq!(results.len(), 4);
+    for (block, id) in results.iter().zip(["a", "b", "c", "d"]) {
+        let ContentBlock::ToolResult {
+            tool_use_id,
+            content,
+        } = block
+        else {
+            panic!()
+        };
+        assert_eq!(tool_use_id, id);
+        match id {
+            "a" => assert_eq!(content, "original"),
+            "b" => assert_eq!(content, "sent"),
+            "c" => assert_eq!(content["error"]["code"], "TOOL_OUTCOME_UNKNOWN"),
+            _ => assert_eq!(content["error"]["code"], "TOOL_NOT_STARTED"),
+        }
+    }
+}

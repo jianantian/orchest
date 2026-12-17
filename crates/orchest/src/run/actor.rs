@@ -931,7 +931,9 @@ async fn checkpoint(state: &mut AgentRunState, subs: &[EventSink], point: Checkp
     let Some(binding) = state.session.clone() else {
         return true;
     };
-    if !point.due(binding.policy) {
+    let approval_result = matches!(point, Checkpoint::AfterToolResult)
+        && state.log.projection().approvals.current().is_some();
+    if !approval_result && !point.due(binding.policy) {
         return true;
     }
     let result = if matches!(point, Checkpoint::StepStart) && binding.store.reliable_inputs() {
@@ -1917,7 +1919,12 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
                     return false;
                 }
             }
-            Ok(None) => end_step(state),
+            Ok(None) => {
+                if !checkpoint(state, &subs, Checkpoint::AfterToolResult).await {
+                    return false;
+                }
+                end_step(state)
+            }
         }
         return checkpoint(state, &subs, Checkpoint::StepEnd).await;
     }

@@ -116,9 +116,6 @@ pub(super) async fn takeover(
         Stage::Unconfirmed => return Err(E::Pending.into()),
         _ => (),
     }
-    if log.projection().unanswered.len() > 1 {
-        return Err(E::Unsupported.into());
-    }
     Ok(log)
 }
 
@@ -128,6 +125,7 @@ pub(super) async fn prepare(state: &mut AgentRunState) -> Result<Option<ToolCall
         .durable_approval
         .as_ref()
         .ok_or(E::Unsupported)?;
+    state.log.close_approval_peers();
     let p = state.log.projection();
     let r = p.approvals.current().ok_or(E::Closed)?;
     let w = &r.wait;

@@ -39,3 +39,74 @@ async fn park_and_protect() {
     assert_eq!(r.stage, Stage::Revalidate);
     assert!(host.calls.lock().unwrap().is_empty());
 }
+#[tokio::test]
+async fn group_before_correction() {
+    use orchest::{
+        model::{ContentBlock, Role},
+        session::input::{self, Command, Mode, Submission},
+    };
+    let d = tempfile::tempdir().unwrap();
+    let db = Arc::new(Db::open(d.path().join("db")).unwrap());
+    let host = Arc::new(FakeHost {
+        multiple: true,
+        ..Default::default()
+    });
+    let key = host.start(db.clone(), d.path()).await;
+    let view = inspect(&*db, "s", clock).await.unwrap().approvals.remove(0);
+    for (id, mode) in [
+        ("next", Mode::FollowUp),
+        ("edit", Mode::Correction { work: view.work }),
+    ] {
+        input::request(
+            &*db,
+            "s",
+            Some(&key.address),
+            Command::Submit(Submission {
+                id: id.into(),
+                role: Role::User,
+                mode,
+                content: vec![ContentBlock::Text(id.into())],
+            }),
+        )
+        .await
+        .unwrap();
+    }
+    decide(
+        &*db,
+        &Reply {
+            key: key.clone(),
+            action: Action::Approve,
+            audit: "op".into(),
+        },
+        clock,
+    )
+    .await
+    .unwrap();
+    let observation = inspect(&*db, "s", clock).await.unwrap().observation;
+    let (h, _events) = AgentRun::continue_approval(
+        host.config(db, d.path()),
+        key,
+        observation,
+        host.clone(),
+        host.registry(),
+    )
+    .await
+    .unwrap();
+    h.wait().await;
+    assert_eq!(host.calls.lock().unwrap().len(), 1);
+    let m = host.messages.lock().unwrap();
+    assert_eq!(m.len(), 3);
+    let group = &m[1][m[1].len() - 2].content;
+    assert_eq!(group.len(), 2);
+    for (b, id) in group.iter().zip(["b", "d"]) {
+        assert!(matches!(b,ContentBlock::ToolResult{tool_use_id,..} if tool_use_id==id))
+    }
+    assert_eq!(
+        m[1].last().unwrap().content,
+        [ContentBlock::Text("edit".into())]
+    );
+    assert_eq!(
+        m[2].last().unwrap().content,
+        [ContentBlock::Text("next".into())]
+    );
+}

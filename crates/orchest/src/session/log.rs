@@ -229,6 +229,31 @@ pub struct SessionProjection {
 }
 
 impl SessionProjection {
+    // Result facts may arrive in a different order after a crash.
+    // Reorder the projected group only, never rewrite earlier events.
+    fn order_approval_results(&mut self) {
+        let Some((results, history)) = self.messages.split_last_mut() else {
+            return;
+        };
+        let Some(assistant) = history.last() else {
+            return;
+        };
+        let order: std::collections::HashMap<_, _> = assistant
+            .content
+            .iter()
+            .enumerate()
+            .filter_map(|(n, b)| match b {
+                ContentBlock::ToolUse { id, .. } => Some((id, n)),
+                _ => None,
+            })
+            .collect();
+        results.content.sort_by_key(|b| match b {
+            ContentBlock::ToolResult { tool_use_id, .. } => {
+                order.get(tool_use_id).copied().unwrap_or(usize::MAX)
+            }
+            _ => usize::MAX,
+        });
+    }
     /// Assemble the model input before per-attempt hooks. Keyed instructions
     /// never enter summary input or the history passed to another agent.
     pub fn model_messages(&self) -> Vec<Message> {
@@ -356,6 +381,9 @@ impl SessionProjection {
                     }),
                 }
                 self.tool_results_open = true;
+                if self.approvals.current().is_some() {
+                    self.order_approval_results()
+                }
             }
             SessionEventKind::Compacted { messages } => {
                 self.messages = messages.clone();
@@ -560,6 +588,34 @@ impl SessionLog {
         self.close_open_step(StepClosure::Aborted)
     }
 
+    /// Only one serial Ask can be parked. All other outstanding calls
+    /// retain the ordinary crash semantics, including prior dispatches.
+    pub(crate) fn close_approval_peers(&mut self) {
+        let Some(r) = self.projection.approvals.current() else {
+            return;
+        };
+        let waiting = r.wait.call.clone();
+        for call in self.projection.unanswered.clone() {
+            if call.id == waiting {
+                continue;
+            }
+            let dispatched = self
+                .projection
+                .unsettled
+                .iter()
+                .any(|d| d.tool_use_id == call.id);
+            self.append(SessionEventKind::ToolResult {
+                tool_use_id: call.id.clone(),
+                content: closure_result(&call, dispatched, StepClosure::Crashed),
+            });
+        }
+        for request in self.projection.pending.clone() {
+            self.append(SessionEventKind::RequestResolved {
+                request_id: request.id,
+                resolution: RequestResolution::Cancelled,
+            });
+        }
+    }
     fn close_open_step(&mut self, closure: StepClosure) -> bool {
         if matches!(closure, StepClosure::Crashed) && self.projection.approvals.current().is_some()
         {

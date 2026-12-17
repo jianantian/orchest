@@ -123,6 +123,9 @@ impl SessionProjection {
                 content,
             } if a.in_group => {
                 let r = a.records.last_mut().ok_or(())?;
+                if !self.unanswered.iter().any(|c| c.id == *tool_use_id) {
+                    return Err(());
+                }
                 if r.wait.call == *tool_use_id {
                     if r.result.replace(event.seq).is_some() {
                         return Err(());
