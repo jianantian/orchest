@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- File-backed SQLite supports guarded reliable input snapshots and exclusive deletion.
+
 - Session logs support InputV1 facts. Upgrade readers before consuming these records.
 
 - Inspect an existing SQLite session with Python `inspect_session` or Node
