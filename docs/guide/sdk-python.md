@@ -374,3 +374,25 @@ values are `None`.
 For private WSS endpoints, `provider_options.ca_cert_pem` accepts an
 additional CA certificate in PEM format. The connection still verifies TLS
 and the endpoint hostname.
+
+## 可靠输入与断线重试
+
+对已启动的文件 SQLite 运行检查 `run.capabilities()["reliable_input"]`。在宿主侧保存完整请求和实例地址，再发送。
+
+```python
+from orchest import reliable_input
+
+info = (await run.reliable_input({"command": "inspect"}))["receipt"]
+address = info["address"]
+req = {"address": address, "command": {"submit": {
+    "id": "next-17", "role": "user", "mode": "follow_up",
+    "content": [{"Text": "检查下一章"}],
+}}}
+result = await run.reliable_input(req)
+# 断线后用已保存的地址查询
+state = await reliable_input(session, {"address": address, "command": {"query": "next-17"}})
+if state.get("error") == "missing":
+    result = await reliable_input(session, req)
+```
+
+更正使用 `{"correction": {"work": info["active"]}}`，只适用于活动工作。撤回用 `{"withdraw": "next-17"}` 替换 command。离线追加不会启动模型，前项失败或取消后通过 `await agent.resume_session(session)` 继续。遇到 busy 等待原写者，conflict 或 stale 停止自动重试，unsupported 表示后端不支持。error 为 pending 或 receipt.pending 为真时保留原请求并稍后查询。

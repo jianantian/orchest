@@ -175,3 +175,60 @@ impl BindingRunReservation {
         ))
     }
 }
+
+use crate::session::input::{Address, Command, InputError, Receipt};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InputRequest {
+    address: Option<Address>,
+    command: Command,
+}
+
+impl BindingSessionOptions {
+    pub async fn reliable_input(self, value: Value) -> Value {
+        input_wire(None, Some(self), value).await
+    }
+}
+pub(super) async fn input_wire(
+    handle: Option<&crate::run::RunHandle>,
+    options: Option<BindingSessionOptions>,
+    mut value: Value,
+) -> Value {
+    let result: Result<Receipt, InputError> = async {
+        if let Some(work) = value.pointer_mut("/command/submit/mode/correction/work") {
+            if let Some(s) = work.as_str() {
+                *work = Value::from(s.parse::<u64>().map_err(|_| InputError::Invalid)?);
+            }
+        }
+        let InputRequest { address, command } =
+            serde_json::from_value(value).map_err(|_| InputError::Invalid)?;
+        if let Some(h) = handle {
+            return h.reliable_input(address.as_ref(), command).await;
+        }
+        let options = options.ok_or(InputError::Unsupported)?;
+        let id = options.session_id;
+        if matches!(command, Command::Inspect | Command::Query(_)) {
+            let reader = SqliteSessionStore::open_reader(options.path)
+                .await
+                .map_err(|_| InputError::Storage)?;
+            crate::session::input::request(&reader, &id, address.as_ref(), command).await
+        } else {
+            let (store, _lease) =
+                SqliteSessionStore::open_existing_writer(options.path, id.clone()).await?;
+            crate::session::input::persistence::execute(
+                &store,
+                &id,
+                address.as_ref(),
+                &command,
+                false,
+            )
+            .await
+        }
+    }
+    .await;
+    match result {
+        Ok(r) => serde_json::json!({"receipt":r}),
+        Err(e) => serde_json::json!({"error":e}),
+    }
+}

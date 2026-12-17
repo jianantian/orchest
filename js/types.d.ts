@@ -333,6 +333,7 @@ export interface RequestResponse {
 export interface Capabilities {
   session_inspection: boolean;
   conditional_resume: boolean;
+  reliable_input: boolean;
   resume: boolean;
   preemptive_cancel: boolean;
   approval_scopes: Array<"once" | "session">;
@@ -579,3 +580,34 @@ export type TtsStreamEvent =
   | { kind: "cancelled" | "context_ended"; context_id: number }
   | { kind: "done" | "session_closed" }
   | { kind: "error"; code: string; message: string; status: number | null; fatal: false };
+
+export interface InputAddress { scope: string; instance: string; session_id: string }
+export interface InputMedia { source: { type: "base64"; media_type: string; data: string } }
+export interface InputRequest {
+  address?: InputAddress;
+  command: "inspect" | { query: string } | { withdraw: string } | { submit: {
+    id: string; role: "user"; mode: "follow_up" | { correction: { work: SessionInteger } };
+    content: Array<{ Text: string } | { Image: InputMedia & {detail?: string} } |
+      { Audio: InputMedia } | { Video: InputMedia & {detail?: string; fps?: number; max_long_side_pixel?: number} }>;
+  } };
+}
+export interface InputReceipt {
+  address: InputAddress;
+  observed: SessionInteger;
+  durable: SessionInteger | null;
+  pending: boolean;
+  active: SessionInteger | null;
+  status: null | {
+    state: "accepted" | "included" | "withdrawn" | "completed" | "failed" | "cancelled";
+    accepted: SessionInteger;
+    work: SessionInteger | null;
+    launch: SessionInteger | null;
+    step: number | null;
+    included: SessionInteger | null;
+    terminal: SessionInteger | null;
+  };
+}
+export type InputResult = { receipt: InputReceipt } | {
+  error: "unsupported" | "busy" | "stale" | "conflict" | "missing" | "invalid" |
+    "closed" | "included" | "corrupt" | "storage" | "pending";
+};

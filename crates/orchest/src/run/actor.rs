@@ -126,6 +126,7 @@ pub(crate) struct AgentRunState {
 /// The store and id a run's session log is written to.
 #[derive(Clone)]
 pub(crate) struct SessionBinding {
+    pub gate: Arc<super::input::Gate>,
     pub store: Arc<dyn SessionStore>,
     pub session_id: String,
     pub policy: CheckpointPolicy,
@@ -138,6 +139,7 @@ impl SessionBinding {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: config.checkpoint_policy,
+                gate: config.input_gate.clone(),
             }),
             _ => None,
         }
@@ -169,6 +171,7 @@ impl AgentRunState {
 /// user turn to record before the first step.
 #[derive(Clone)]
 pub(crate) struct ResumeState {
+    pub explicit: bool,
     pub log: SessionLog,
     pub input: Option<Vec<ContentBlock>>,
 }
@@ -341,10 +344,14 @@ impl Actor for WorkerActor {
 
         let session = SessionBinding::from_config(&config);
         let resuming = resume.is_some();
+        let new_work = resume.as_ref().is_none_or(|r| r.input.is_some());
         let run_started = SessionEventKind::RunStarted {
             run_id,
             agent_name: config.name.clone(),
         };
+        let take_next = resume
+            .as_ref()
+            .is_some_and(|r| r.explicit && r.input.is_none());
         let mut log = build_startup_log(
             resume,
             run_started,
@@ -353,6 +360,14 @@ impl Actor for WorkerActor {
             input,
         );
         if let Some(binding) = &session {
+            if take_next && binding.store.reliable_inputs() {
+                super::input::follow_up(&mut log, true);
+            }
+            if new_work && binding.store.reliable_inputs() {
+                log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Start,
+                });
+            }
             log.append(SessionEventKind::ExecutionDescribed {
                 fingerprint: crate::session::inspection::ExecutionDescription::effective(
                     &config,
@@ -694,6 +709,12 @@ fn build_startup_log(
     if let Some(rs) = resume {
         let mut log = rs.log;
         log.close_interrupted_step();
+        if rs.input.is_some() && log.projection().inputs.work().is_some() {
+            log.append(SessionEventKind::RunAborted {
+                reason: Some("superseded by explicit input".into()),
+                cancel_reason: None,
+            });
+        }
         log.append(run_started);
         if let Some(content) = rs.input {
             log.append(SessionEventKind::UserMessage { content });
@@ -763,6 +784,16 @@ async fn persist_durable(
     binding: &SessionBinding,
     log: &mut SessionLog,
 ) -> Result<(), SessionError> {
+    let mut dirty = binding.gate.dirty.lock().await;
+    binding.sync_inputs(log, &mut dirty).await?;
+    write_locked(binding, log).await
+}
+async fn write_locked(binding: &SessionBinding, log: &mut SessionLog) -> Result<(), SessionError> {
+    if log.projection().inputs.invalid {
+        return Err(SessionError::Storage(
+            "invalid reliable input transition".into(),
+        ));
+    }
     let pending = log.unpersisted();
     if !pending.is_empty() {
         binding.store.append(&binding.session_id, pending).await?;
@@ -864,7 +895,23 @@ async fn checkpoint(state: &mut AgentRunState, subs: &[EventSink], point: Checkp
     if !point.due(binding.policy) {
         return true;
     }
-    match persist_durable(&binding, &mut state.log).await {
+    let result = if matches!(point, Checkpoint::StepStart) && binding.store.reliable_inputs() {
+        let mut dirty = binding.gate.dirty.lock().await;
+        async {
+            binding.sync_inputs(&mut state.log, &mut dirty).await?;
+            let step = state.log.step();
+            for id in super::input::corrections(&state.log) {
+                state.log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Included { id, step },
+                });
+            }
+            write_locked(&binding, &mut state.log).await
+        }
+        .await
+    } else {
+        persist_durable(&binding, &mut state.log).await
+    };
+    match result {
         Ok(()) => {
             #[cfg(feature = "session-evidence")]
             record_durable_through(state);
@@ -1262,6 +1309,19 @@ async fn call_model_phase(
     let mut pre_step_messages = state.log.projection().model_messages();
     let mut retry_attempt: u32 = 0;
     loop {
+        // A correction received during a failed attempt belongs in the
+        // next request. Keep the per-step summary allowance across retries.
+        if retry_attempt > 0
+            && state
+                .session
+                .as_ref()
+                .is_some_and(|b| b.store.reliable_inputs())
+        {
+            if !checkpoint(state, subs, Checkpoint::StepStart).await {
+                return None;
+            }
+            pre_step_messages = state.log.projection().model_messages();
+        }
         // Build per-attempt call context from the clean pre-step snapshot.
         // Hook mutations stay inside call_messages; the session log is untouched.
         let mut request = {
@@ -1865,6 +1925,55 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             let stop_reason = response.stop_reason.clone();
             append_assistant_message(state, &response.content);
             end_step(state);
+            let terminal = || SessionEventKind::RunEnded {
+                output: output.clone(),
+                stop_reason: stop_reason.clone(),
+            };
+            let reliable = state.session.clone().filter(|b| b.store.reliable_inputs());
+            if let Some(b) = &reliable {
+                report_ledger(state, &subs).await;
+                let result = async {
+                    let mut dirty = b.gate.dirty.lock().await;
+                    b.sync_inputs(&mut state.log, &mut dirty).await?;
+                    let done = super::input::corrections(&state.log).is_empty();
+                    if done {
+                        state.log.append(terminal());
+                    }
+                    write_locked(b, &mut state.log).await?;
+                    // Only choose the head after the predecessor has crossed flush.
+                    if done
+                        && !state.cancel.is_cancelled()
+                        && super::input::follow_up(&mut state.log, false)
+                    {
+                        write_locked(b, &mut state.log).await?;
+                        return Ok(false);
+                    }
+                    Ok::<_, SessionError>(done)
+                }
+                .await;
+                match result {
+                    Ok(done) => {
+                        #[cfg(feature = "session-evidence")]
+                        record_durable_through(state);
+                        if !done {
+                            return true;
+                        }
+                    }
+                    Err(_) => {
+                        // The commit may already be visible. Never append a second outcome.
+                        state.finished = true;
+                        emit(
+                            &subs,
+                            RuntimeEvent::RunFailed {
+                                error: "session completion unconfirmed".into(),
+                                kind: RunFailureKind::Other,
+                            },
+                        )
+                        .await;
+                        return false;
+                    }
+                }
+            }
             state.refresh_terminal_hook_ctx(step);
             crate::hook::runner::run_on_run_end(
                 &state.config.hooks,
@@ -1872,12 +1981,11 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
                 primary(&subs),
             )
             .await;
+            if reliable.is_none() {
+                state.log.append(terminal());
+                persist_terminal(state).await;
+            }
             state.finished = true;
-            state.log.append(SessionEventKind::RunEnded {
-                output: output.clone(),
-                stop_reason: stop_reason.clone(),
-            });
-            persist_terminal(state).await;
             emit(
                 &subs,
                 RuntimeEvent::RunCompleted {
@@ -2897,10 +3005,17 @@ async fn emit_run_failed(
     state.finished = true;
     let error = error.into();
     state.last_failure = Some(kind);
-    state.log.append(SessionEventKind::RunFailed {
-        error: error.clone(),
-        kind,
-    });
+    // A retryable worker exit does not settle its work.
+    let restarting=state.session.as_ref().is_some_and(|b|b.store.reliable_inputs() &&
+        super::supervisor::is_restartable_run_failure(kind) && !state.cancel.is_cancelled() &&
+        matches!(state.config.supervision_strategy,super::config::SupervisionStrategy::Restart{max_retries}
+            if b.gate.restarts.load(std::sync::atomic::Ordering::Relaxed) < max_retries));
+    if !restarting {
+        state.log.append(SessionEventKind::RunFailed {
+            error: error.clone(),
+            kind,
+        });
+    }
     persist_terminal(state).await;
     emit(subs, RuntimeEvent::RunFailed { error, kind }).await;
 }

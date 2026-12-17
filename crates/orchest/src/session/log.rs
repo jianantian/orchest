@@ -40,29 +40,51 @@ pub struct SessionEvent {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SessionEventKind {
+    InputV1 {
+        fact: super::input::Fact,
+    },
     /// A run began writing to this session.
-    RunStarted { run_id: RunId, agent_name: String },
+    RunStarted {
+        run_id: RunId,
+        agent_name: String,
+    },
     /// Effective execution identity at a start or handoff boundary.
     ExecutionDescribed {
         fingerprint: super::inspection::ExecutionFingerprint,
     },
     /// A step began; the model request for `step` follows.
-    StepStarted { step: u32 },
+    StepStarted {
+        step: u32,
+    },
     /// A step finished. `budget_used` is the run's budget usage at the step
     /// boundary.
-    StepEnded { step: u32, budget_used: BudgetUsage },
+    StepEnded {
+        step: u32,
+        budget_used: BudgetUsage,
+    },
     /// A step that started but never ended was closed on resume. The step is
     /// not counted as completed: the projection's step and budget stay at the
     /// last `StepEnded`, and the step runs again under the same number.
-    StepInterrupted { step: u32 },
+    StepInterrupted {
+        step: u32,
+    },
     /// A system message (the system prompt or a steer instruction).
-    SystemMessage { content: Vec<ContentBlock> },
+    SystemMessage {
+        content: Vec<ContentBlock>,
+    },
     /// Set or revoke an agent-local instruction. None removes the key.
-    InstructionChanged { key: String, text: Option<String> },
+    InstructionChanged {
+        key: String,
+        text: Option<String>,
+    },
     /// A user turn.
-    UserMessage { content: Vec<ContentBlock> },
+    UserMessage {
+        content: Vec<ContentBlock>,
+    },
     /// A model response, including any `ToolUse` blocks it requested.
-    AssistantMessage { content: Vec<ContentBlock> },
+    AssistantMessage {
+        content: Vec<ContentBlock>,
+    },
     /// Ledger: a tool call is about to be dispatched to its tool. Recorded
     /// before the tool runs; `args_summary` keeps the shape of the input, not
     /// its values, so credentials never reach the log.
@@ -79,7 +101,9 @@ pub enum SessionEventKind {
         content: serde_json::Value,
     },
     /// Context compaction replaced the conversation with `messages`.
-    Compacted { messages: Vec<Message> },
+    Compacted {
+        messages: Vec<Message>,
+    },
     /// A handoff moved the run to `to_agent`, whose conversation is
     /// `messages`.
     Handoff {
@@ -89,7 +113,9 @@ pub enum SessionEventKind {
         budget_used: BudgetUsage,
     },
     /// The run opened a blocking request and waits for the host.
-    RequestOpened { request: PendingRequest },
+    RequestOpened {
+        request: PendingRequest,
+    },
     /// A blocking request ended.
     RequestResolved {
         request_id: RequestId,
@@ -98,14 +124,20 @@ pub enum SessionEventKind {
     /// The host approved a call for the rest of the session; later calls
     /// with the same [`grant_key`](crate::tool::grant_key) are allowed
     /// without asking.
-    PermissionGranted { tool_name: String, key: String },
+    PermissionGranted {
+        tool_name: String,
+        key: String,
+    },
     /// The run produced its final answer.
     RunEnded {
         output: serde_json::Value,
         stop_reason: StopReason,
     },
     /// The run failed.
-    RunFailed { error: String, kind: RunFailureKind },
+    RunFailed {
+        error: String,
+        kind: RunFailureKind,
+    },
     /// The run was aborted.
     RunAborted {
         reason: Option<String>,
@@ -156,6 +188,7 @@ enum StepClosure {
 /// State derived from a session log.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProjection {
+    pub inputs: super::input::Inputs,
     // Kept outside the history replaced by Compacted. Order is last update order.
     instructions: Vec<(String, String)>,
     /// Conversation history before agent-local instructions and attempt hooks.
@@ -231,6 +264,11 @@ impl SessionProjection {
 
     /// Folds one event into the projection.
     pub fn apply(&mut self, event: &SessionEvent) {
+        match self.inputs.apply(event) {
+            Ok(Some(content)) => self.push_message(Role::User, content),
+            Ok(None) => (),
+            Err(_) => self.inputs.invalid = true,
+        }
         if matches!(
             event.kind,
             SessionEventKind::RunStarted { .. } | SessionEventKind::Handoff { .. }
@@ -239,6 +277,7 @@ impl SessionProjection {
             self.eligible_grants.clear();
         }
         match &event.kind {
+            SessionEventKind::InputV1 { .. } => (),
             SessionEventKind::RunStarted { run_id, agent_name } => {
                 self.run_id = Some(*run_id);
                 self.agent_name = Some(agent_name.clone());
@@ -400,6 +439,9 @@ impl SessionLog {
     pub fn from_events(events: Vec<SessionEvent>) -> Result<Self, SessionError> {
         check_sequence(1, &events)?;
         let projection = SessionProjection::from_events(&events);
+        if projection.inputs.invalid {
+            return Err(SessionError::Storage("invalid input history".into()));
+        }
         let persisted = events.len();
         Ok(Self {
             events,
@@ -430,6 +472,41 @@ impl SessionLog {
             _ => SessionEventKind::UserMessage { content },
         };
         self.append(kind);
+    }
+
+    /// Merge only message-free host facts ahead of a worker's local suffix.
+    /// Keep the ledger cursor relative to that suffix so delivery is not repeated.
+    pub(crate) fn merge_inputs(&mut self, events: Vec<SessionEvent>) -> Result<(), SessionError> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        check_sequence(self.persisted as u64 + 1, &events)?;
+        use super::input::Fact;
+        if events.iter().any(|e| {
+            !matches!(
+                e.kind,
+                SessionEventKind::InputV1 {
+                    fact: Fact::Accepted { .. } | Fact::Withdrawn { .. }
+                }
+            )
+        }) {
+            return Err(SessionError::StaleObservation);
+        }
+        let tail = self.events.split_off(self.persisted);
+        let observed = self.observed;
+        let n = events.len();
+        self.events.extend(events);
+        self.persisted += n;
+        if observed >= self.persisted - n {
+            self.observed += n;
+        }
+        self.projection = SessionProjection::from_events(&self.events);
+        for mut e in tail {
+            e.seq += n as u64;
+            self.projection.apply(&e);
+            self.events.push(e)
+        }
+        Ok(())
     }
 
     pub fn events(&self) -> &[SessionEvent] {

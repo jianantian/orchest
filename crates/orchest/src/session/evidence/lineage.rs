@@ -68,6 +68,9 @@ pub fn projection_origin(
         let seq = event.seq;
         match &event.kind {
             SessionEventKind::UserMessage { .. }
+            | SessionEventKind::InputV1 {
+                fact: crate::session::input::Fact::Included { .. },
+            }
             | SessionEventKind::SystemMessage { .. }
             | SessionEventKind::AssistantMessage { .. } => {
                 if len == position {

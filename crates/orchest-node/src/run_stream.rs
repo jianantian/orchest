@@ -39,6 +39,13 @@ impl Drop for NativeRun {
 #[napi]
 impl NativeRun {
     #[napi]
+    pub async fn reliable_input(&self, request: Value) -> napi::Result<Value> {
+        let mut result = self.stream.reliable_input(request).await;
+        preserve_integers(&mut result);
+        Ok(result)
+    }
+
+    #[napi]
     pub async fn next_event(&self) -> napi::Result<Option<Value>> {
         let Some(event) = self.stream.next().await else {
             return Ok(None);
@@ -107,4 +114,15 @@ pub async fn inspect_session(session: SessionOptions) -> napi::Result<Value> {
         .map_err(run_error)?;
     preserve_integers(&mut v);
     Ok(v)
+}
+
+#[napi]
+pub async fn reliable_input(session: SessionOptions, request: Value) -> napi::Result<Value> {
+    let mut result = session
+        .into_binding()
+        .map_err(run_error)?
+        .reliable_input(request)
+        .await;
+    preserve_integers(&mut result);
+    Ok(result)
 }

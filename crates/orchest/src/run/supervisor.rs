@@ -256,6 +256,11 @@ async fn maybe_restart_worker(
                 })
                 .await;
 
+            state
+                .config
+                .input_gate
+                .restarts
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let new_args = build_restart_args(state).await;
 
             let (worker_ref, worker_handle) =
@@ -380,6 +385,13 @@ pub(crate) fn spawn_supervised(
     if args.config.session_writer.get().is_none() {
         args.config.session_writer = Default::default();
     }
+    args.config.input_gate = Default::default();
+    let endpoint = super::actor::SessionBinding::from_config(&args.config).map(|binding| {
+        super::input::Endpoint {
+            binding,
+            writer: Arc::downgrade(&args.config.session_writer),
+        }
+    });
     let sup_args = SupervisorArgs {
         run_id,
         config: args.config.clone(),
@@ -410,6 +422,7 @@ pub(crate) fn spawn_supervised(
 
     let cancel = args_cancel;
     let handle = super::handle::RunHandle {
+        endpoint,
         run_id,
         cancel,
         capabilities,
@@ -432,6 +445,7 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: state.config.checkpoint_policy,
+                gate: state.config.input_gate.clone(),
             };
             super::load_session_log(&binding).await.ok()
         }
@@ -440,7 +454,11 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
     // A stored log already holds the original input (and any resume input),
     // so the restarted worker continues it without adding a turn.
     let resume = match stored {
-        Some(log) => Some(ResumeState { log, input: None }),
+        Some(log) => Some(ResumeState {
+            log,
+            input: None,
+            explicit: false,
+        }),
         None => state.original_resume.clone(),
     };
 

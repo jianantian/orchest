@@ -809,6 +809,7 @@ class EnforcementFacts(TypedDict):
 class Capabilities(TypedDict):
     session_inspection: bool
     conditional_resume: bool
+    reliable_input: bool
     resume: bool
     preemptive_cancel: bool
     approval_scopes: list[ApprovalScope]
@@ -896,6 +897,42 @@ class SessionInspection(TypedDict):
     configuration: dict[str, Any]
 
 
+class InputAddress(TypedDict):
+    scope: str
+    instance: str
+    session_id: str
+
+
+class InputStatus(TypedDict):
+    state: Literal["accepted", "included", "withdrawn", "completed", "failed", "cancelled"]
+    accepted: int
+    work: int | None
+    launch: int | None
+    step: int | None
+    included: int | None
+    terminal: int | None
+
+
+class InputReceipt(TypedDict):
+    address: InputAddress
+    observed: int
+    durable: int | None
+    active: int | None
+    status: InputStatus | None
+    pending: bool
+
+
+class InputResult(TypedDict):
+    receipt: NotRequired[InputReceipt]
+    error: NotRequired[Literal["unsupported", "busy", "stale", "conflict", "missing",
+                              "invalid", "closed", "included", "corrupt", "storage", "pending"]]
+
+
+class InputRequest(TypedDict):
+    address: NotRequired[InputAddress]
+    command: Literal["inspect"] | dict[str, Any]
+
+
 class SessionOptions(TypedDict):
     description: NotRequired[ExecutionDescription]
     observation: NotRequired[Observation]
@@ -904,6 +941,7 @@ class SessionOptions(TypedDict):
     session_id: str
 
 
+async def reliable_input(session: SessionOptions, request: InputRequest) -> InputResult: ...
 async def inspect_session(session: SessionOptions) -> SessionInspection: ...
 
 class Run:
@@ -913,6 +951,8 @@ class Run:
     async def __aexit__(self, *exc_info: object) -> None: ...
     def cancel(self, reason: CancelReason | None = None, message: str | None = None) -> bool: ...
     async def respond(self, request_id: str, payload: RequestResponse) -> None: ...
+    async def reliable_input(self, request: InputRequest) -> InputResult: ...
+
     def capabilities(self) -> Capabilities: ...
     async def wait(self) -> RunCompletedEvent | RunFailedEvent | RunAbortedEvent: ...
     async def aclose(self) -> None: ...

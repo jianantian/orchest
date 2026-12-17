@@ -267,3 +267,25 @@ let recognizer = asr::build(&cfg, Some("streaming"))?;
   - Agent-as-Tool：`agent_as_tool.rs`
 - **模式指南**：[Agent Team Patterns](./agent-team-patterns.md)、[Tool Surface Patterns](./tool-surface.md)
 - **其他语言**：[SDK · Python](./sdk-python.md)、[SDK · TypeScript](./sdk-typescript.md)
+
+## 可靠用户输入
+
+文件 SQLite 支持可靠写入。宿主负责授权，实例地址只用于防止同名会话删除重建后误投。运行就绪后，按以下方式提交更正。
+
+```rust
+use orchest::session::input::{Command, Mode, Submission, InputError};
+use orchest::model::{Role, ContentBlock};
+
+let info = handle.reliable_input(None, Command::Inspect).await?;
+let work = info.active.ok_or(InputError::Closed)?;
+let cmd = Command::Submit(Submission {
+    id: "edit-17".into(), role: Role::User,
+    mode: Mode::Correction { work },
+    content: vec![ContentBlock::Text("只检查第一章".into())],
+});
+let result = handle.reliable_input(Some(&info.address), cmd.clone()).await?;
+```
+
+发送前保存地址和完整命令。断线后用 `session::input::request(store, id, Some(&address), Command::Query("edit-17".into()))` 查询。仅在确认缺失时用原地址和命令重试。离线新提交只允许 `Mode::FollowUp`，宿主通过 `AgentRun::resume` 显式继续。运行失败或取消后，队首仍保留。使用 `Command::Withdraw` 撤回尚未纳入的提交。内联附件按完整内容判重，URL 不足以证明附件身份。
+
+`pending` 或 `InputError::Pending` 表示耐久性待核实。不要换 ID 重投。忙时等原写者释放或改走其句柄；冲突时核对载荷；实例变化时停止重试。已纳入只表示已进入上下文，不证明模型已返回，也不保证外部操作恰好一次。去重覆盖会话保留期。普通即时控制仍不提供持久回执。

@@ -239,6 +239,21 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
 
 #[async_trait]
 impl SessionStore for SqliteSessionStore {
+    fn reliable_inputs(&self) -> bool {
+        self.file_backed
+    }
+    async fn input_snapshot(
+        &self,
+        id: &str,
+    ) -> Result<super::inspection::Snapshot, super::inspection::InspectionError> {
+        // Each append commits an entire transaction. Separate readers never
+        // see uncommitted rows; this is the process-crash guarantee of flush.
+        let mut s = super::inspection::SessionReader::snapshot(self, id).await?;
+        if self.file_backed {
+            s.durable_seq = Some(s.events.len() as u64);
+        }
+        Ok(s)
+    }
     fn writable(&self) -> bool {
         !self.read_only
     }
@@ -417,6 +432,7 @@ impl SessionStore for SqliteSessionStore {
     }
 
     async fn delete(&self, session_id: &str) -> Result<(), SessionError> {
+        let _lease = self.acquire_writer(session_id).await?;
         let id = session_id.to_string();
         self.with_conn(move |c| {
             let tx = c.transaction().map_err(storage)?;

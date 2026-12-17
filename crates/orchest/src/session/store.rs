@@ -106,6 +106,17 @@ impl SessionMeta {
 /// (for example durable on every append), but callers rely on `flush` only.
 #[async_trait]
 pub trait SessionStore: Send + Sync {
+    /// Opt in only with an exclusive lease (including deletion), a stable
+    /// instance and a snapshot reporting a proven durable prefix.
+    fn reliable_inputs(&self) -> bool {
+        false
+    }
+    async fn input_snapshot(&self, id: &str) -> Result<Snapshot, InspectionError> {
+        self.guarded_reader()
+            .ok_or(InspectionError::ReadConflict)?
+            .snapshot(id)
+            .await
+    }
     /// Whether this handle can be used by a run.
     fn writable(&self) -> bool {
         true

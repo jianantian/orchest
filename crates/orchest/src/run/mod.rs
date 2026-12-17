@@ -9,6 +9,7 @@ mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;
 pub(crate) mod helpers;
+pub(crate) mod input;
 pub mod llm_watcher;
 pub mod process;
 pub mod request;
@@ -303,7 +304,11 @@ impl AgentRun {
             event_tx,
             request_bus: request_bus.clone(),
             child_registry: child_registry.clone(),
-            resume: Some(ResumeState { log, input }),
+            resume: Some(ResumeState {
+                log,
+                input,
+                explicit: true,
+            }),
             initial_messages: vec![],
             initial_event_subs: vec![],
             watcher_wave_bus: None,

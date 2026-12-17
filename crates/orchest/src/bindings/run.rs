@@ -178,6 +178,11 @@ pub struct BindingRunStream {
 }
 
 impl BindingRunStream {
+    #[cfg(feature = "sqlite-session")]
+    pub async fn reliable_input(&self, value: serde_json::Value) -> serde_json::Value {
+        super::session::input_wire(Some(&self.run.handle), None, value).await
+    }
+
     pub fn new(run: BindingRun, events: EventReceiver) -> Self {
         Self {
             run,

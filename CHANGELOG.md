@@ -16,6 +16,20 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Expose reliable_input / reliableInput and independent reliable_input capability discovery in Rust, Python and Node.
+
+- Consume queued follow-ups one at a time after durable success or explicit session resume.
+
+- Apply confirmed corrections after complete tool groups and serialize them with normal completion.
+
+- Reliable runs expose their work origin. Rust RunHandle accepts durable user input during model and tool waits.
+
+- File-backed SQLite supports guarded reliable input snapshots and exclusive deletion.
+
+- Session logs support InputV1 facts. Upgrade readers before consuming these records.
+
+- Define versioned reliable user submissions scoped to a session instance and work origin.
+
 - Check SessionInspection and ConditionalResume capabilities independently.
   SQLite read-only handles do not advertise resume.
 

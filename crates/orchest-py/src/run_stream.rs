@@ -88,6 +88,19 @@ impl Drop for NativeRun {
 
 #[pymethods]
 impl NativeRun {
+    fn reliable_input<'py>(
+        &self,
+        py: Python<'py>,
+        request: &Bound<'_, PyDict>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let value = input_json(py, request)?;
+        let stream = Arc::clone(&self.0);
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let result = stream.reliable_input(value).await;
+            Python::attach(|py| wire_event_to_dict(py, &result))
+        })
+    }
+
     fn next_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let stream = Arc::clone(&self.0);
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
@@ -162,5 +175,27 @@ pub fn inspect_session<'py>(
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let value = options.inspect().await.map_err(run_error)?;
         Python::attach(|py| wire_event_to_dict(py, &value))
+    })
+}
+
+fn input_json(py: Python<'_>, request: &Bound<'_, PyDict>) -> PyResult<serde_json::Value> {
+    let text = py
+        .import("json")?
+        .call_method1("dumps", (request,))?
+        .extract::<String>()?;
+    serde_json::from_str(&text).map_err(|_| PyValueError::new_err("invalid input request"))
+}
+
+#[pyfunction]
+pub fn reliable_input<'py>(
+    py: Python<'py>,
+    session: &Bound<'_, PyDict>,
+    request: &Bound<'_, PyDict>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let options = session_options(session)?;
+    let value = input_json(py, request)?;
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let result = options.reliable_input(value).await;
+        Python::attach(|py| wire_event_to_dict(py, &result))
     })
 }

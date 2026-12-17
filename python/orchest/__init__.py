@@ -12,6 +12,7 @@ from .orchest_py import (
     _NativeAsrStream,
     _NativeRun,
     inspect_session,
+    reliable_input,
     _start_asr_stream,
     complete,
     decide,
@@ -95,6 +96,7 @@ class EnforcementFacts(TypedDict):
 class Capabilities(TypedDict):
     session_inspection: bool
     conditional_resume: bool
+    reliable_input: bool
     resume: bool
     preemptive_cancel: bool
     approval_scopes: list[ApprovalScope]
@@ -171,6 +173,42 @@ class SessionInspection(TypedDict):
     configuration: dict[str, Any]
 
 
+class InputAddress(TypedDict):
+    scope: str
+    instance: str
+    session_id: str
+
+
+class InputStatus(TypedDict):
+    state: Literal["accepted", "included", "withdrawn", "completed", "failed", "cancelled"]
+    accepted: int
+    work: int | None
+    launch: int | None
+    step: int | None
+    included: int | None
+    terminal: int | None
+
+
+class InputReceipt(TypedDict):
+    address: InputAddress
+    observed: int
+    durable: int | None
+    active: int | None
+    status: InputStatus | None
+    pending: bool
+
+
+class InputResult(TypedDict):
+    receipt: NotRequired[InputReceipt]
+    error: NotRequired[Literal["unsupported", "busy", "stale", "conflict", "missing",
+                              "invalid", "closed", "included", "corrupt", "storage", "pending"]]
+
+
+class InputRequest(TypedDict):
+    address: NotRequired[InputAddress]
+    command: Literal["inspect"] | dict[str, Any]
+
+
 class SessionOptions(TypedDict):
     description: NotRequired[ExecutionDescription]
     observation: NotRequired[Observation]
@@ -220,6 +258,9 @@ class Run:
     async def respond(self, request_id: str, payload: RequestResponse) -> None:
         """Answer a pending request on this run."""
         await self._native.respond(request_id, payload)
+
+    async def reliable_input(self, request: InputRequest) -> InputResult:
+        return await self._native.reliable_input(request)
 
     def capabilities(self) -> Capabilities:
         """Report the capabilities captured when this run started."""
@@ -540,6 +581,8 @@ __all__ = [
     "RequestResponse",
     "SessionOptions",
     "inspect_session",
+    "reliable_input",
+    "InputAddress", "InputRequest", "InputReceipt", "InputResult", "InputStatus",
     "Observation",
     "ExecutionDescription",
     "SessionInspection",

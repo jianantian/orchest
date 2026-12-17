@@ -395,6 +395,11 @@ class Run {
     }
   }
 
+  /** @param {import("./types").InputRequest} request */
+  reliableInput(request) {
+    return this.#native.reliableInput(request);
+  }
+
   capabilities() {
     return this.#native.capabilities();
   }
@@ -550,6 +555,17 @@ async function inspectSession(session) {
     throw normalizeRunError(error);
   }
 }
+/** @param {import("./types").LocalSession} session
+ * @param {import("./types").InputRequest} request
+ */
+async function reliableInput(session, request) {
+  try {
+    return await native.reliableInput(session, request);
+  } catch (error) {
+    throw normalizeRunError(error);
+  }
+}
+exports.reliableInput = reliableInput;
 exports.inspectSession = inspectSession;
 exports.Agent = Agent;
 exports.EvidenceStore = EvidenceStore;

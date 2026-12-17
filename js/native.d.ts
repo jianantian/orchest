@@ -57,7 +57,10 @@ export class NativeAttemptReader {
 
 export function _openEvidenceStore(path: string): Promise<NativeEvidenceStore>;
 
+export function reliableInput(session: LocalSession, request: import("./types").InputRequest): Promise<import("./types").InputResult>;
+
 export class NativeRun {
+  reliableInput(request: import("./types").InputRequest): Promise<import("./types").InputResult>;
   nextEvent(): Promise<RuntimeEvent | null | undefined>;
   wait(): Promise<Extract<RuntimeEvent, { type: "run_completed" | "run_failed" | "run_aborted" }>>;
   close(): Promise<void>;
