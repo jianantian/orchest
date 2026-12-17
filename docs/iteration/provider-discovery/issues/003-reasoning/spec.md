@@ -8,4 +8,3 @@ Rust 调用方需要在请求前知道某个 provider、模型和协议组合可
 - [ ] 用本地协议 fixture 覆盖 OpenAI、DeepSeek 和可用的兼容路由，含默认、关闭、合法值、不可精确表达值及未知能力。核实 [DeepSeek effort 映射](https://api-docs.deepseek.com/guides/thinking_mode)。若已有公开能力可满足某项，补示例和回归测试即可。
 
 不要求 SDK 维护产品偏好、跨供应商统一档位或输出模型内部推理。
-

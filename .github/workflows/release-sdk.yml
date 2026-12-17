@@ -290,3 +290,7 @@ jobs:
           cp "$GITHUB_WORKSPACE"/crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evidence.py,sdk-tts-server.py} "$sdk/js/tests/"
           cd "$sdk"
           node --test js/tests/*.test.cjs
+
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust consumer tests against crates.io
+        run: scripts/verify-published-rust.sh "$VERSION"
