@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Opt in to durable first approvals. A durable_tool_approval request pauses the run after flush and protects pending work from ordinary resume.
+
 - Accept idempotent offline decisions and cancellations under the session writer lease.
 
 - Include redacted first-dispatch approval status in session inspection.

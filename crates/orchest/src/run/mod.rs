@@ -2,6 +2,7 @@
 
 pub(crate) mod action_arbitration;
 pub(crate) mod actor;
+mod approval;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
@@ -291,6 +292,9 @@ impl AgentRun {
         } else {
             load_session_log(&binding).await?
         };
+        if log.projection().approvals.current().is_some() {
+            return Err(SessionError::ApprovalRequired);
+        }
         let run_id = log.projection().run_id.unwrap_or_default();
         let (event_tx, event_rx) = mpsc::channel(delivery::RELAY_CHANNEL_CAPACITY);
         let request_bus = RequestBus::default();

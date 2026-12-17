@@ -252,6 +252,36 @@ impl Actor for WorkerActor {
         )
         .await;
 
+        let parked = resume
+            .as_ref()
+            .is_some_and(|r| r.log.projection().approvals.current().is_some());
+        let unsupported = config.durable_approval.is_some()
+            && !config.session_store.as_ref().is_some_and(|s| {
+                s.writable()
+                    && s.reliable_inputs()
+                    && s.guarded_reader().is_some()
+                    && config.session_id.is_some()
+            });
+        if parked || unsupported {
+            let reason = if parked {
+                "approval_required"
+            } else {
+                "durable_approval_unsupported"
+            };
+            return Ok(fail_pre_start(
+                &myself,
+                &event_subs,
+                run_id,
+                config,
+                model,
+                registry,
+                request_bus,
+                child_registry.clone(),
+                run_hook_ctx,
+                reason.into(),
+            )
+            .await);
+        }
         let webhook_runtime = if config.runtime.webhook_enabled {
             match start_webhook_server().await {
                 Ok(rt) => Some(rt),
@@ -788,7 +818,13 @@ async fn persist_durable(
     binding.sync_inputs(log, &mut dirty).await?;
     write_locked(binding, log).await
 }
-async fn write_locked(binding: &SessionBinding, log: &mut SessionLog) -> Result<(), SessionError> {
+pub(super) async fn write_locked(
+    binding: &SessionBinding,
+    log: &mut SessionLog,
+) -> Result<(), SessionError> {
+    if log.projection().approvals.invalid {
+        return Err(SessionError::Storage("invalid approval transition".into()));
+    }
     if log.projection().inputs.invalid {
         return Err(SessionError::Storage(
             "invalid reliable input transition".into(),
@@ -2372,6 +2408,24 @@ async fn run_tool_and_handoff_phase(
                 continue;
             }
             PermissionDecision::Ask { basis } => {
+                if state.config.durable_approval.is_some() {
+                    let parked = super::approval::park(state, &effective_call).await;
+                    state.finished = true;
+                    match parked {
+                        Ok(request) => emit(subs, RuntimeEvent::RequestOpened { request }).await,
+                        Err(e) => {
+                            emit(
+                                subs,
+                                RuntimeEvent::RunFailed {
+                                    error: e.to_string(),
+                                    kind: RunFailureKind::Other,
+                                },
+                            )
+                            .await
+                        }
+                    }
+                    return false;
+                }
                 let approval_context = approval_context_for(tool.metadata());
                 let permission = json!({
                     "effects": tool.metadata().effects,
