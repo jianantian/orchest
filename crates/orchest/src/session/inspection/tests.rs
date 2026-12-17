@@ -91,3 +91,52 @@ fn rejects_incomplete_or_foreign_prefixes() {
     m.schema_version = "future".into();
     assert_eq!(read(&m, vec![]), UnsupportedSchema);
 }
+#[test]
+fn interrupted_cost_never_becomes_free_or_double_counted() {
+    use crate::budget::BudgetUsage;
+    let mut l = SessionLog::new();
+    l.append(start());
+    let end = |step, tokens_used| K::StepEnded {
+        step,
+        budget_used: BudgetUsage {
+            tokens_used,
+            ..Default::default()
+        },
+    };
+    for (step, n) in [(0, 10), (1, 25)] {
+        l.append(K::StepStarted { step });
+        l.append(end(step, n));
+    }
+    let step = l.append(K::StepStarted { step: 2 }).seq;
+    l.append(K::AssistantMessage { content: vec![] });
+    let mut r = inspect(&l);
+    assert_eq!(r, inspect(&l));
+    assert_eq!(r.usage.settled.as_ref().unwrap().tokens_used, 25);
+    let instance = uuid::Uuid::new_v4();
+    let a = AttemptUsage {
+        instance,
+        start_seq: 1,
+        step_seq: step,
+        attempt_id: uuid::Uuid::new_v4(),
+        summary: false,
+        usage: Default::default(),
+    };
+    let mut b = a.clone();
+    b.attempt_id = uuid::Uuid::new_v4();
+    b.summary = true;
+    r.usage
+        .attach(instance, 1, step, vec![a.clone(), a.clone(), b.clone()]);
+    assert_eq!(r.usage.attempts.len(), 2);
+    let mut conflict = a.clone();
+    conflict.usage.tokens_used = 5;
+    r.usage
+        .attach(instance, 1, step, vec![a, conflict, b.clone()]);
+    assert_eq!(r.usage.attempts, [b]);
+    l.append(K::StepInterrupted { step: 2 });
+    l.append(K::StepStarted { step: 2 });
+    l.append(end(2, 30));
+    let r = inspect(&l);
+    assert!(r.usage.needs_reconciliation);
+    assert_eq!(r.usage.unconfirmed_steps, [step]);
+    assert!(r.usage.attempts.is_empty());
+}

@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Report cumulative settlements and flag interrupted steps for reconciliation.
+
 - Fold a Session v2 prefix into a metadata-only Rust SessionInspection report.
 
 - Rust hooks can reduce optional request material in `on_context_overflow`.
