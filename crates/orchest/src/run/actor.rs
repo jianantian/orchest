@@ -252,19 +252,21 @@ impl Actor for WorkerActor {
         )
         .await;
 
-        let parked = resume
+        let waiting = resume
             .as_ref()
-            .is_some_and(|r| !r.explicit && r.log.projection().approvals.current().is_some());
-        let unsupported = !resume.as_ref().is_some_and(|r| r.explicit)
-            && config.durable_approval.is_some()
-            && (!crate::capabilities::Capabilities::approval_ready(&config)
-                || if let Some(o) = &config.durable_approval {
-                    !tokio::fs::metadata(&o.directory)
+            .filter(|r| r.log.projection().approvals.current().is_some());
+        let parked = waiting.is_some_and(|r| !r.explicit);
+        // A parked group can still settle a denial or an unknown outcome
+        // without access to arguments. Only dispatch requires those bytes.
+        let unsupported = match &config.durable_approval {
+            Some(o) if waiting.is_none() => {
+                !crate::capabilities::Capabilities::approval_ready(&config)
+                    || !tokio::fs::metadata(&o.directory)
                         .await
                         .is_ok_and(|m| m.is_dir())
-                } else {
-                    false
-                });
+            }
+            _ => false,
+        };
         if parked || unsupported {
             let reason = if parked {
                 "approval_required"
@@ -1896,7 +1898,7 @@ struct ParallelExecutionContext {
     cancel: CancelToken,
 }
 
-/// Execute one outer-loop iteration. Returns true to continue, false to stop.
+/// Stop without closing an approval whose persistence may be uncertain.
 async fn stop_approval(
     state: &mut AgentRunState,
     error: crate::session::approval::ApprovalError,
@@ -1912,6 +1914,8 @@ async fn stop_approval(
     .await;
     false
 }
+
+/// Execute one outer-loop iteration. Returns true to continue, false to stop.
 async fn run_one_step(state: &mut AgentRunState) -> bool {
     if state.log.projection().approvals.current().is_some() {
         let subs = state.event_subs.clone();

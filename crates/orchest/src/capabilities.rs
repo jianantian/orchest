@@ -93,7 +93,6 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// The capabilities of a run started with `config`.
     pub(crate) fn approval_ready(config: &AgentConfig) -> bool {
         let d = config.execution_description.fingerprint();
         config.session_id.is_some()
@@ -107,6 +106,7 @@ impl Capabilities {
             && d.authorization_domain.is_some()
             && d.tools.is_some_and(|m| m.values().any(Option::is_some))
     }
+    /// The capabilities of a run started with `config`.
     pub fn of(config: &AgentConfig) -> Self {
         Self {
             session_inspection: cfg!(feature = "sqlite-session")

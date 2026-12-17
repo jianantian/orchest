@@ -176,7 +176,13 @@ fn mixed_prefix_is_idempotent() {
         for _ in 0..2 {
             l = SessionLog::from_events(l.events().to_vec()).unwrap();
             assert!(!l.close_interrupted_step());
+            let start = l.events().len();
             l.close_approval_peers();
+            for cut in start..=l.events().len() {
+                let mut partial = SessionLog::from_events(l.events()[..cut].to_vec()).unwrap();
+                partial.close_approval_peers();
+                assert_eq!(partial.events(), l.events());
+            }
             assert_eq!(l.projection().unanswered.len(), 1);
             assert_eq!(l.projection().unanswered[0].id, "b");
         }

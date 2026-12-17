@@ -205,6 +205,9 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
       await paused.close();
       const { key } = (await approvalSession(durable)).report.approvals[0];
       const reply = { key, action: "approve", audit: "test" };
+      assert.equal((await approvalSession(durable, {
+        ...reply, key: { ...key, revision: "9007199254740993" },
+      })).error, "stale");
       const decision = await approvalSession(durable, reply);
       assert.equal(decision.decision.stage, "revalidate");
       assert.deepEqual(await approvalSession(durable, reply), decision);

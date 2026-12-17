@@ -1,6 +1,6 @@
 # 第四阶段 · 工具首次派发前的持久审批
 
-2026-12-17 · 规划中 · 前置为[可靠输入](../../archive/iteration/reliable-input/prd.md)与[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §5](../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../adr/0005-host-integration-contract.md)
+2026-12-17 · 待合并 · [本地验收记录](verification.md) · 前置为[可靠输入](../../archive/iteration/reliable-input/prd.md)与[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §5](../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../adr/0005-host-integration-contract.md)
 
 ## 背景与目标
 
@@ -56,14 +56,14 @@
 
 | 编号 | 规格 | 计划 | 验收重点 |
 |---|---|---|---|
-| 001 | [首次审批身份与事件重放](issues/001-approval-facts/spec.md) | [计划](issues/001-approval-facts/plan.md) | 从任意日志前缀还原调用归属和阶段 |
-| 002 | [只读审批检查与恢复判定](issues/002-approval-inspection/spec.md) | [计划](issues/002-approval-inspection/plan.md) | 区分历史 pending、待答复、待复核和结果未知 |
-| 003 | [条件答复与写权移交](issues/003-decision-store/spec.md) | [计划](issues/003-decision-store/plan.md) | 按实例、请求和修订持久接收唯一决定 |
-| 004 | [建立首次等待与安全暂停](issues/004-park-before-dispatch/spec.md) | [计划](issues/004-park-before-dispatch/plan.md) | 持久确认后通知，退出时保留未闭合步骤 |
-| 005 | [接管复核与首次派发屏障](issues/005-dispatch-barrier/spec.md) | [计划](issues/005-dispatch-barrier/plan.md) | 在授权仍有效且派发标记耐久后首次调用 |
-| 006 | [同一步逐调用恢复与输入衔接](issues/006-group-recovery/spec.md) | [计划](issues/006-group-recovery/plan.md) | 保留已知结果，闭合未知调用，完整配对后继续 |
-| 007 | [三语言审批接口与能力声明](issues/007-sdk-contract/spec.md) | [计划](issues/007-sdk-contract/plan.md) | 让不同语言的进程检查、答复和继续同一等待 |
-| 008 | [跨进程故障矩阵与阶段验收](issues/008-crash-verification/spec.md) | [计划](issues/008-crash-verification/plan.md) | 用独立外部记录证明各退出点的实际调用次数 |
+| [001 · #415](https://github.com/jianantian/orchest/issues/415) | [首次审批身份与事件重放](issues/001-approval-facts/spec.md) | [计划](issues/001-approval-facts/plan.md) | 从任意日志前缀还原调用归属和阶段 |
+| [002 · #416](https://github.com/jianantian/orchest/issues/416) | [只读审批检查与恢复判定](issues/002-approval-inspection/spec.md) | [计划](issues/002-approval-inspection/plan.md) | 区分历史 pending、待答复、待复核和结果未知 |
+| [003 · #417](https://github.com/jianantian/orchest/issues/417) | [条件答复与写权移交](issues/003-decision-store/spec.md) | [计划](issues/003-decision-store/plan.md) | 按实例、请求和修订持久接收唯一决定 |
+| [004 · #418](https://github.com/jianantian/orchest/issues/418) | [建立首次等待与安全暂停](issues/004-park-before-dispatch/spec.md) | [计划](issues/004-park-before-dispatch/plan.md) | 持久确认后通知，退出时保留未闭合步骤 |
+| [005 · #419](https://github.com/jianantian/orchest/issues/419) | [接管复核与首次派发屏障](issues/005-dispatch-barrier/spec.md) | [计划](issues/005-dispatch-barrier/plan.md) | 在授权仍有效且派发标记耐久后首次调用 |
+| [006 · #420](https://github.com/jianantian/orchest/issues/420) | [同一步逐调用恢复与输入衔接](issues/006-group-recovery/spec.md) | [计划](issues/006-group-recovery/plan.md) | 保留已知结果，闭合未知调用，完整配对后继续 |
+| [007 · #421](https://github.com/jianantian/orchest/issues/421) | [三语言审批接口与能力声明](issues/007-sdk-contract/spec.md) | [计划](issues/007-sdk-contract/plan.md) | 让不同语言的进程检查、答复和继续同一等待 |
+| [008 · #422](https://github.com/jianantian/orchest/issues/422) | [跨进程故障矩阵与阶段验收](issues/008-crash-verification/spec.md) | [计划](issues/008-crash-verification/plan.md) | 用独立外部记录证明各退出点的实际调用次数 |
 
 在 004 建立等待前先保护所有普通恢复入口。005 验证单调用继续，006 验证同组恢复。只有完整路径可用后，007 才对外声明持久审批能力。
 
@@ -78,12 +78,12 @@
 
 ## 退出标准
 
-- [ ] 进程 A 在等待持久化后、通知前退出。B 查询并答复，关闭后由 C 接管。保持原请求身份，答复不触发调用，继续时使用原有效参数。
-- [ ] 在批准后标记前、标记后真正调用前、外部操作成功后结果提交前、结果持久化后步尾前分别强杀。在批准未过期、权限与参数未变且后端正常的成功夹具中，恢复后外部新增调用次数依次为一次、零、零、零。中间两种均报告未知，最后一种保留实际结果。
-- [ ] 重复答复、相反决定、过期、取消、参数替换、授权域变化、预算不足、两进程竞争和 flush 失败均覆盖。无有效授权或写权时零派发。分别模拟派发标记刷盘失败后记录留存、丢失和无法判定，核对未知、重新复核和暂停三条路径。
-- [ ] 首次失败后在 RetryHint::Caution 审批时退出，旧批准不能触发重试。普通工具内请求及旧日志仍按原规则闭合。
-- [ ] 混合 A/B/C/D 日志在答复前后各恢复两次，验证每个调用恰有一项结果，顺序和配对正确。不可由现有调度产生的组合用投影夹具验证，可达路径必须执行跨进程测试。
-- [ ] Rust、Python 和 Node 对同一 SQLite 夹具返回一致状态，至少验证一种跨语言发起、答复与继续的组合。默认报告不泄露有效参数或凭据。
+- [x] 进程 A 在等待持久化后、通知前退出。B 查询并答复，关闭后由 C 接管。保持原请求身份，答复不触发调用，继续时使用原有效参数。
+- [x] 在批准后标记前、标记后真正调用前、外部操作成功后结果提交前、结果持久化后步尾前分别强杀。在批准未过期、权限与参数未变且后端正常的成功夹具中，恢复后外部新增调用次数依次为一次、零、零、零。中间两种均报告未知，最后一种保留实际结果。
+- [x] 重复答复、相反决定、过期、取消、参数替换、授权域变化、预算不足、两进程竞争和 flush 失败均覆盖。无有效授权或写权时零派发。分别模拟派发标记刷盘失败后记录留存、丢失和无法判定，核对未知、重新复核和暂停三条路径。
+- [x] 首次失败后在 RetryHint::Caution 审批时退出，旧批准不能触发重试。普通工具内请求及旧日志仍按原规则闭合。
+- [x] 混合 A/B/C/D 日志在答复前后各恢复两次，验证每个调用恰有一项结果，顺序和配对正确。不可由现有调度产生的组合用投影夹具验证，可达路径必须执行跨进程测试。
+- [x] Rust、Python 和 Node 对同一 SQLite 夹具返回一致状态，至少验证一种跨语言发起、答复与继续的组合。默认报告不泄露有效参数或凭据。
 
 ## 范围外
 

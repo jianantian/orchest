@@ -208,7 +208,8 @@ impl BindingRunStream {
         };
         match &event {
             Some(event @ RuntimeEvent::RequestOpened { request, .. })
-                if request.kind.as_str() == crate::run::RequestKind::DURABLE_APPROVAL =>
+                if request.kind.as_str() == crate::run::RequestKind::DURABLE_APPROVAL
+                    && request.payload.get("key").is_some() =>
             {
                 *self.terminal() = Some(event.clone())
             }

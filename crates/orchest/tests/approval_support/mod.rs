@@ -30,6 +30,8 @@ pub struct FakeHost {
     pub calls: Mutex<Vec<Value>>,
     pub messages: Mutex<Vec<Vec<Message>>>,
     pub multiple: bool,
+    pub real_clock: bool,
+    pub journal: Option<std::path::PathBuf>,
 }
 #[async_trait]
 impl Hook for FakeHost {
@@ -39,79 +41,9 @@ impl Hook for FakeHost {
         HookAction::Continue
     }
 }
-#[async_trait]
-impl ModelAdapter for FakeHost {
-    fn provider_name(&self) -> &str {
-        "mock"
-    }
-    fn model_name(&self) -> &str {
-        "mock"
-    }
-    fn capabilities(&self) -> ModelCapabilities {
-        Default::default()
-    }
-    async fn complete(
-        &self,
-        messages: &[Message],
-        _: &[ToolDef],
-        _: &RequestOptions,
-        _: Option<mpsc::Sender<StreamEvent>>,
-    ) -> Result<ModelResponse, ModelError> {
-        self.messages.lock().unwrap().push(messages.to_vec());
-        let done = messages
-            .iter()
-            .flat_map(|m| &m.content)
-            .any(|b| matches!(b, ContentBlock::ToolResult { .. }));
-        let ids = if self.multiple {
-            vec!["b", "d"]
-        } else {
-            vec!["b"]
-        };
-        Ok(ModelResponse {
-            usage: TokenUsage::default(),
-            option_adjustments: vec![],
-            stop_reason: if done {
-                StopReason::EndTurn
-            } else {
-                StopReason::ToolUse
-            },
-            content: if done {
-                vec![ContentBlock::Text("done".into())]
-            } else {
-                ids.into_iter()
-                    .map(|id| ContentBlock::ToolUse {
-                        id: id.into(),
-                        name: "send".into(),
-                        input: json!({"value":"original"}),
-                    })
-                    .collect()
-            },
-        })
-    }
-}
-pub struct FakeTool(pub Arc<FakeHost>, pub ToolMetadata);
-#[async_trait]
-impl Tool for FakeTool {
-    fn name(&self) -> &str {
-        "send"
-    }
-    fn description(&self) -> &str {
-        "fixture"
-    }
-    fn input_schema(&self) -> &Value {
-        &Value::Null
-    }
-    fn output_schema(&self) -> Option<&Value> {
-        None
-    }
-    fn metadata(&self) -> &ToolMetadata {
-        &self.1
-    }
-    async fn execute(&self, input: Value, _: &ToolContext) -> Result<ToolOutput, ToolError> {
-        self.0.calls.lock().unwrap().push(input);
-        Ok(ToolOutput::Immediate(json!("sent")))
-    }
-}
+mod model;
+mod tool;
+use self::tool::FakeTool;
 impl FakeHost {
     pub fn registry(self: &Arc<Self>) -> ToolRegistry {
         let mut r = ToolRegistry::new();
@@ -140,8 +72,8 @@ impl FakeHost {
         };
         cfg.durable_approval = Some(Options {
             directory: dir.into(),
-            ttl_ms: 90,
-            clock,
+            ttl_ms: if self.real_clock { 600000 } else { 90 },
+            clock: if self.real_clock { system_clock } else { clock },
         });
         cfg
     }

@@ -11,6 +11,7 @@ use std::sync::{atomic::Ordering::SeqCst, Arc};
 async fn revalidate_before_dispatch() {
     for case in [
         "ok", "deny", "cancel", "expired", "domain", "tool", "policy", "budget", "tamper",
+        "revoked", "missing",
     ] {
         let d = tempfile::tempdir().unwrap();
         let db = Arc::new(Db::open(d.path().join("db")).unwrap());
@@ -51,6 +52,14 @@ async fn revalidate_before_dispatch() {
             "domain" => cfg.execution_description.authorization_domain = Some("new".into()),
             "policy" => cfg.execution_description.policy_revision = None,
             "tool" => cfg.execution_description.tools = None,
+            "revoked" => {
+                use orchest::tool::{PermissionPolicy, PermissionRule};
+                cfg.runtime.permissions =
+                    PermissionPolicy::new().rule(PermissionRule::deny("send"));
+            }
+            "missing" => {
+                cfg.durable_approval.as_mut().unwrap().directory = d.path().join("missing")
+            }
             "budget" => cfg.budget.max_tool_calls = Some(0),
             "tamper" => {
                 let mut files = tokio::fs::read_dir(d.path()).await.unwrap();
@@ -62,16 +71,27 @@ async fn revalidate_before_dispatch() {
             }
             _ => (),
         }
-        let (h, _events) =
+        let (h, mut events) =
             AgentRun::continue_approval(cfg, key, after.observation, host.clone(), host.registry())
                 .await
                 .unwrap();
+        let mut starts = 0;
+        while let Some(e) = events.recv().await {
+            if matches!(e, orchest::events::RuntimeEvent::ToolCallStarted { .. }) {
+                starts += 1;
+            }
+        }
+        assert_eq!(starts, usize::from(case == "ok"), "{case}");
         h.wait().await;
         let end = inspect(&*db, "s", clock).await.unwrap();
         let v = &end.approvals[0];
         assert_eq!(host.hook.load(SeqCst), 1);
         assert_eq!(v.dispatch.is_some(), case == "ok", "{case}");
-        assert_eq!(v.result.is_some(), case != "tamper", "{case}");
+        assert_eq!(
+            v.result.is_some(),
+            !matches!(case, "tamper" | "missing"),
+            "{case}"
+        );
         let calls = host.calls.lock().unwrap();
         if case == "ok" {
             assert_eq!(
