@@ -66,3 +66,14 @@ impl Options {
         .map_err(|_| E::Arguments)?
     }
 }
+impl Options {
+    pub(crate) async fn read(&self, wait: &super::Wait) -> Result<Value, E> {
+        let bytes = tokio::fs::read(self.directory.join(wait.reference.to_string()))
+            .await
+            .map_err(|_| E::Arguments)?;
+        if digest(&bytes) != wait.digest {
+            return Err(E::Arguments);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| E::Arguments)
+    }
+}

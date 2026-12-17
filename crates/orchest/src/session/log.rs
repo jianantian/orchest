@@ -561,7 +561,8 @@ impl SessionLog {
     }
 
     fn close_open_step(&mut self, closure: StepClosure) -> bool {
-        if self.projection.approvals.current().is_some() {
+        if matches!(closure, StepClosure::Crashed) && self.projection.approvals.current().is_some()
+        {
             return false;
         }
         let Some(step) = self.projection.open_step else {

@@ -244,7 +244,7 @@ impl AgentRun {
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
-        Self::resume_inner(config, None, model, registry).await
+        Self::resume_inner(config, None, model, registry, None).await
     }
 
     /// Resumes the run recorded in `config`'s session log and records `input`
@@ -261,14 +261,26 @@ impl AgentRun {
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
-        Self::resume_inner(config, Some(input.into_blocks()), model, registry).await
+        Self::resume_inner(config, Some(input.into_blocks()), model, registry, None).await
     }
 
+    /// Resume exactly one durable approval after re-inspecting the decision.
+    pub async fn continue_approval(
+        mut config: AgentConfig,
+        key: crate::session::approval::Key,
+        condition: crate::session::inspection::Observation,
+        model: Arc<dyn ModelAdapter>,
+        registry: ToolRegistry,
+    ) -> Result<(RunHandle, EventReceiver), SessionError> {
+        config.resume_condition = Some(condition);
+        Self::resume_inner(config, None, model, registry, Some(key)).await
+    }
     async fn resume_inner(
         mut config: AgentConfig,
         input: Option<Vec<crate::model::ContentBlock>>,
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
+        approval_key: Option<crate::session::approval::Key>,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
         let binding = SessionBinding::from_config(&config).ok_or(SessionError::NotConfigured)?;
         if config.session_writer.get().is_none() {
@@ -276,7 +288,14 @@ impl AgentRun {
                 config.session_writer = Arc::new(std::sync::OnceLock::from(writer));
             }
         }
-        let log = if let Some(condition) = config.resume_condition.take() {
+        let continuing = approval_key.is_some();
+        let log = if let Some(key) = approval_key {
+            let condition = config
+                .resume_condition
+                .take()
+                .ok_or(SessionError::StaleObservation)?;
+            approval::takeover(&binding, &config, key, condition).await?
+        } else if let Some(condition) = config.resume_condition.take() {
             if config.session_writer.get().is_none() {
                 return Err(SessionError::UnsupportedCondition);
             }
@@ -292,7 +311,7 @@ impl AgentRun {
         } else {
             load_session_log(&binding).await?
         };
-        if log.projection().approvals.current().is_some() {
+        if !continuing && log.projection().approvals.current().is_some() {
             return Err(SessionError::ApprovalRequired);
         }
         let run_id = log.projection().run_id.unwrap_or_default();

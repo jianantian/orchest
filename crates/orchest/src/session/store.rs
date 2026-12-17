@@ -37,6 +37,8 @@ pub enum SessionError {
     StaleObservation,
     #[error("durable approval requires explicit continuation")]
     ApprovalRequired,
+    #[error(transparent)]
+    Approval(#[from] super::approval::ApprovalError),
     #[error("conditional resume is not supported")]
     UnsupportedCondition,
 }

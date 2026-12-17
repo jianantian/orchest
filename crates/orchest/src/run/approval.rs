@@ -77,3 +77,129 @@ pub(super) async fn park(state: &mut AgentRunState, call: &ToolCall) -> Result<P
         },
     })
 }
+
+use super::{actor::SessionBinding, AgentConfig};
+use crate::session::{approval::Stage, inspection::Observation, SessionError, SessionLog};
+
+pub(super) async fn takeover(
+    b: &SessionBinding,
+    config: &AgentConfig,
+    key: Key,
+    condition: Observation,
+) -> Result<SessionLog, SessionError> {
+    let opts = config.durable_approval.as_ref().ok_or(E::Unsupported)?;
+    if config.session_writer.get().is_none()
+        || b.store.guarded_reader().is_none()
+        || !b.store.writable()
+    {
+        return Err(E::Unsupported.into());
+    }
+    let (info, log) = persistence::load(&*b.store, &b.session_id, Some(&key.address))
+        .await
+        .map_err(E::from)?;
+    if info.pending {
+        return Err(E::Pending.into());
+    }
+    if condition.seq != info.observed
+        || condition.instance != info.address.instance
+        || condition.session_id != b.session_id
+        || condition.scope != info.address.scope
+    {
+        return Err(SessionError::StaleObservation);
+    }
+    let r = log.projection().approvals.current().ok_or(E::Closed)?;
+    if r.wait.key != key {
+        return Err(E::Stale.into());
+    }
+    match r.view(true, (opts.clock)()).stage {
+        Stage::Waiting => return Err(SessionError::ApprovalRequired),
+        Stage::Unconfirmed => return Err(E::Pending.into()),
+        _ => (),
+    }
+    if log.projection().unanswered.len() > 1 {
+        return Err(E::Unsupported.into());
+    }
+    Ok(log)
+}
+
+pub(super) async fn prepare(state: &mut AgentRunState) -> Result<Option<ToolCall>, E> {
+    let opts = state
+        .config
+        .durable_approval
+        .as_ref()
+        .ok_or(E::Unsupported)?;
+    let p = state.log.projection();
+    let r = p.approvals.current().ok_or(E::Closed)?;
+    let w = &r.wait;
+    if r.result.is_some() {
+        return Ok(None);
+    }
+    let code = match r.view(true, (opts.clock)()).stage {
+        Stage::Revalidate => {
+            let fingerprint = state.config.execution_description.fingerprint();
+            if !fingerprint.permits_reuse(&w.execution, &w.tool) {
+                "APPROVAL_INVALIDATED"
+            } else if state.budget.check().is_some() || p.step >= state.config.runtime.max_steps {
+                "BUDGET_EXCEEDED"
+            } else {
+                if state.registry.get(&w.tool).is_none() {
+                    return Err(E::Unsupported);
+                }
+                let input = opts.read(w).await?;
+                return Ok(Some(ToolCall {
+                    id: w.call.clone(),
+                    name: w.tool.clone(),
+                    input,
+                }));
+            }
+        }
+        Stage::Unknown => "TOOL_OUTCOME_UNKNOWN",
+        Stage::Denied => "APPROVAL_DENIED",
+        Stage::Cancelled => "APPROVAL_CANCELLED",
+        Stage::Expired => "APPROVAL_TIMEOUT",
+        _ => return Err(E::Pending),
+    };
+    let error = crate::tool::ToolError::fatal("durable approval did not authorize dispatch")
+        .with_code(code);
+    state.log.append(K::ToolResult {
+        tool_use_id: w.call.clone(),
+        content: super::tool_exec::tool_error_result(&error),
+    });
+    Ok(None)
+}
+
+/// Recheck after async preparation and permission notifications. A marker
+/// which may have committed is never retried by this worker.
+pub(super) async fn dispatch(state: &mut AgentRunState) -> Result<(), E> {
+    let b = state.session.as_ref().ok_or(E::Unsupported)?;
+    let mut dirty = b.gate.dirty.lock().await;
+    b.sync_inputs(&mut state.log, &mut dirty).await?;
+    let r = state
+        .log
+        .projection()
+        .approvals
+        .current()
+        .ok_or(E::Closed)?;
+    let opts = state
+        .config
+        .durable_approval
+        .as_ref()
+        .ok_or(E::Unsupported)?;
+    if state.cancel.is_cancelled()
+        || state.config.session_writer.get().is_none()
+        || state.budget.check().is_some()
+    {
+        return Err(E::Closed);
+    }
+    if r.view(true, (opts.clock)()).stage != Stage::Revalidate {
+        return Err(E::Expired);
+    }
+    state.log.append(K::ToolDispatched {
+        tool_use_id: r.wait.call.clone(),
+        tool_name: r.wait.tool.clone(),
+        args_summary: r.wait.marker(),
+    });
+    write_locked(b, &mut state.log)
+        .await
+        .map_err(|_| E::Pending)
+}
