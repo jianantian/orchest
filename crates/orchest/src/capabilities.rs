@@ -19,20 +19,30 @@ use crate::tool::{Enforcement, EnforcementFacts, ToolEffect};
 pub enum Capability {
     /// Continuing a run from its session log (`AgentRun::resume`).
     Resume,
+    SessionInspection,
+    ConditionalResume,
     /// Cancellation that takes effect inside a step, not only between steps.
     PreemptiveCancel,
     /// An approval scope a host can answer with.
-    ApprovalScope { scope: ApprovalScope },
+    ApprovalScope {
+        scope: ApprovalScope,
+    },
     /// Blocking requests of this kind.
-    RequestKind { kind: String },
+    RequestKind {
+        kind: String,
+    },
     /// Running same-turn tool calls concurrently.
     ParallelTools,
     /// Delegating to child runs (`AgentAsTool`).
     Delegation,
     /// Classifying tools by this effect.
-    Effect { effect: ToolEffect },
+    Effect {
+        effect: ToolEffect,
+    },
     /// Isolation of at least this level.
-    Isolation { level: Enforcement },
+    Isolation {
+        level: Enforcement,
+    },
     /// The primary event stream and the durable sink never drop an event (a
     /// slow receiver applies backpressure). Secondary subscribers stay lossy.
     LosslessEvents,
@@ -55,6 +65,10 @@ pub struct Capabilities {
     /// A session store and session id are configured, so the run can be
     /// resumed from its log.
     pub resume: bool,
+    #[serde(default)]
+    pub session_inspection: bool,
+    #[serde(default)]
+    pub conditional_resume: bool,
     pub preemptive_cancel: bool,
     pub approval_scopes: Vec<ApprovalScope>,
     /// Request kinds the runtime raises itself.
@@ -76,7 +90,18 @@ impl Capabilities {
     /// The capabilities of a run started with `config`.
     pub fn of(config: &AgentConfig) -> Self {
         Self {
-            resume: config.session_store.is_some() && config.session_id.is_some(),
+            session_inspection: cfg!(feature = "sqlite-session")
+                || config
+                    .session_store
+                    .as_ref()
+                    .is_some_and(|s| s.guarded_reader().is_some()),
+            conditional_resume: config.session_id.is_some()
+                && config
+                    .session_store
+                    .as_ref()
+                    .is_some_and(|s| s.guarded_reader().is_some()),
+            resume: config.session_store.as_ref().is_some_and(|s| s.writable())
+                && config.session_id.is_some(),
             preemptive_cancel: true,
             approval_scopes: vec![ApprovalScope::Once, ApprovalScope::Session],
             builtin_request_kinds: vec![
@@ -110,6 +135,12 @@ impl Capabilities {
 
     fn unsupported_reason(&self, capability: &Capability) -> Option<&'static str> {
         match capability {
+            Capability::SessionInspection => {
+                (!self.session_inspection).then_some("no session reader")
+            }
+            Capability::ConditionalResume => {
+                (!self.conditional_resume).then_some("no guarded session backend")
+            }
             Capability::Resume => {
                 (!self.resume).then_some("no session store and session id are configured")
             }

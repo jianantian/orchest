@@ -353,7 +353,23 @@ impl Actor for WorkerActor {
             input,
         );
         if let Some(binding) = &session {
-            if let Err(error) = open_session_log(binding, resuming, &config.name, &mut log).await {
+            log.append(SessionEventKind::ExecutionDescribed {
+                fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                    &config,
+                    model.as_ref(),
+                    &registry,
+                ),
+            });
+            let opened = async {
+                if config.session_writer.get().is_none() {
+                    if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                        let _ = config.session_writer.set(writer);
+                    }
+                }
+                open_session_log(binding, resuming, &config.name, &mut log).await
+            }
+            .await;
+            if let Err(error) = opened {
                 return Ok(fail_pre_start(
                     &myself,
                     &event_subs,
@@ -2777,6 +2793,15 @@ async fn apply_tool_phase_results(
     state.budget = transition.budget;
     state.run_hook_ctx.agent_name = new_agent;
     state.config = transition.config;
+    if state.session.is_some() {
+        state.log.append(SessionEventKind::ExecutionDescribed {
+            fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                &state.config,
+                state.model.as_ref(),
+                &state.registry,
+            ),
+        });
+    }
     end_step(state);
 }
 
@@ -2906,7 +2931,7 @@ fn decide_permission(
     state.config.runtime.decide(
         &permission_call,
         metadata,
-        &state.log.projection().session_grants,
+        &state.log.projection().eligible_grants,
     )
 }
 

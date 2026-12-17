@@ -48,7 +48,25 @@ pub fn session_options(session: &Bound<'_, PyDict>) -> PyResult<BindingSessionOp
                 .map(|store| store.0.clone())
         })
         .transpose()?;
-    Ok(options.with_evidence(evidence))
+    let parse = |name| -> PyResult<Option<serde_json::Value>> {
+        session
+            .get_item(name)?
+            .filter(|v| !v.is_none())
+            .map(|v| {
+                let raw: String = session
+                    .py()
+                    .import("json")?
+                    .call_method1("dumps", (v,))?
+                    .extract()?;
+                serde_json::from_str(&raw)
+                    .map_err(|_| run_error(BindingRunError::InvalidInspection))
+            })
+            .transpose()
+    };
+    options
+        .with_evidence(evidence)
+        .with_inspection(parse("description")?, parse("observation")?)
+        .map_err(run_error)
 }
 
 pub fn wrap_run(stream: BindingRunStream) -> PyResult<Py<PyAny>> {
@@ -133,4 +151,16 @@ impl NativeRun {
                 .map_err(PyValueError::new_err)?;
         Ok(self.0.cancel(cancellation))
     }
+}
+
+#[pyfunction]
+pub fn inspect_session<'py>(
+    py: Python<'py>,
+    session: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let options = session_options(session)?;
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let value = options.inspect().await.map_err(run_error)?;
+        Python::attach(|py| wire_event_to_dict(py, &value))
+    })
 }

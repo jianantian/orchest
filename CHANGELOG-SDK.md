@@ -15,6 +15,14 @@ from.
 
 ### Added
 
+- Inspect an existing SQLite session with Python `inspect_session` or Node
+  `inspectSession`. Pass its observation to resume only the inspected prefix.
+  Node returns integers above the safe range as decimal strings.
+
+- **Breaking:** On resume, session approvals now require matching domain, policy and tool revisions. A stale observation rejects continuation before dispatch.
+
+- New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.
+
 - Pass a provider and deployment model directly to transcription and speech
   synthesis. Omitting the model keeps the existing default selection.
   Volcengine streaming recognition requires `bigmodel`. ElevenLabs uses the

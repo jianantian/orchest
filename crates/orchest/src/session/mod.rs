@@ -3,6 +3,7 @@
 
 #[cfg(feature = "session-evidence")]
 pub mod evidence;
+pub mod inspection;
 pub mod log;
 #[cfg(feature = "sqlite-session")]
 pub mod sqlite;

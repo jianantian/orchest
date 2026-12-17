@@ -42,6 +42,10 @@ pub struct SessionEvent {
 pub enum SessionEventKind {
     /// A run began writing to this session.
     RunStarted { run_id: RunId, agent_name: String },
+    /// Effective execution identity at a start or handoff boundary.
+    ExecutionDescribed {
+        fingerprint: super::inspection::ExecutionFingerprint,
+    },
     /// A step began; the model request for `step` follows.
     StepStarted { step: u32 },
     /// A step finished. `budget_used` is the run's budget usage at the step
@@ -174,6 +178,10 @@ pub struct SessionProjection {
     pub requests_opened: u64,
     /// Session-scoped permission grants, by grant key.
     pub session_grants: BTreeSet<String>,
+    pub(crate) eligible_grants: BTreeSet<String>,
+    grant_tools: std::collections::BTreeMap<String, String>,
+    execution: Option<super::inspection::ExecutionFingerprint>,
+    previous_execution: Option<super::inspection::ExecutionFingerprint>,
     /// The agent that owns the conversation (changes on handoff).
     pub agent_name: Option<String>,
     /// The run that last wrote to the session.
@@ -223,6 +231,13 @@ impl SessionProjection {
 
     /// Folds one event into the projection.
     pub fn apply(&mut self, event: &SessionEvent) {
+        if matches!(
+            event.kind,
+            SessionEventKind::RunStarted { .. } | SessionEventKind::Handoff { .. }
+        ) {
+            self.previous_execution = self.execution.take();
+            self.eligible_grants.clear();
+        }
         match &event.kind {
             SessionEventKind::RunStarted { run_id, agent_name } => {
                 self.run_id = Some(*run_id);
@@ -321,8 +336,22 @@ impl SessionProjection {
             SessionEventKind::RequestResolved { request_id, .. } => {
                 self.pending.retain(|r| &r.id != request_id);
             }
-            SessionEventKind::PermissionGranted { key, .. } => {
+            SessionEventKind::PermissionGranted { key, tool_name } => {
+                self.grant_tools.insert(key.clone(), tool_name.clone());
+                self.eligible_grants.insert(key.clone());
                 self.session_grants.insert(key.clone());
+            }
+            SessionEventKind::ExecutionDescribed { fingerprint } => {
+                // Retire invalid grants permanently. A later return to an old
+                // domain cannot reactivate an earlier approval.
+                let previous = self.previous_execution.take();
+                self.grant_tools.retain(|_, tool| {
+                    previous
+                        .as_ref()
+                        .is_some_and(|old| fingerprint.permits_reuse(old, tool))
+                });
+                self.eligible_grants = self.grant_tools.keys().cloned().collect();
+                self.execution = Some(fingerprint.clone());
             }
             SessionEventKind::RunEnded { .. }
             | SessionEventKind::RunFailed { .. }

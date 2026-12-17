@@ -56,6 +56,42 @@ let model: Arc<dyn ModelAdapter> =
 
 目录外的模型可以直接调用。自定义部署和网关不会继承同名直连模型的窗口或价格。可用 `orchest_provider::create_adapter_with_facts(config, facts)` 为单个部署传入 `ChatModelFacts`，其中 `context_window_size` 和 `max_output_tokens` 是 token 上限，`pricing` 按指定币种每百万 token 计价。运行时单独设置的 `ModelSpec.context_window_size` 仍优先生效。窗口未知时，运行时跳过基于窗口的预检和自动压缩。
 
+#### 只读检查与条件恢复
+
+启用 `sqlite-session` 即可检查本地文件，不需要启用 `session-evidence`。以下示例假定已有配置、模型和工具注册表，检查本身只需要路径与会话 ID。
+
+```rust
+use orchest::session::{SqliteSessionStore, inspection::inspect_session};
+use orchest::run::AgentRun;
+use std::sync::Arc;
+
+let reader = SqliteSessionStore::open_reader(path.clone()).await?;
+let report = inspect_session(&reader, "case").await?;
+drop(reader);
+if let Some(end) = &report.terminal {
+    println!("terminal {:?} at {}", end.kind, end.seq);
+}
+// Continue only after the host has checked the report and requested a new turn.
+if continue_requested && !report.usage.needs_reconciliation && report.open_step.is_none() {
+    if let Some(observed) = report.observation {
+        let store = Arc::new(SqliteSessionStore::open(&path)?);
+        let mut next = config.with_session_store(store, "case");
+        next.resume_condition = Some(observed);
+        let (run, mut events) = AgentRun::resume_with_input(
+            next, "continue".into(), model, registry,
+        ).await?;
+        while events.recv().await.is_some() {}
+        run.wait().await;
+    }
+}
+```
+
+`SessionReader` 允许宿主提供一致快照。独立只读后端只需实现这一接口。要允许条件恢复，写入后端还须实现 `SessionStore::acquire_writer` 与 `guarded_reader`，并确保所有写入者遵守同一把锁。直接用 SQL 或底层 append 绕开写锁的操作不在此保证内。会话末序号、存储范围、会话键或实例变化会返回 `StaleObservation`，请重新检查。旧会话没有实例证明时 observation 为空，不能把空值传给普通恢复来代替条件检查。
+
+`observed_seq` 是可读末尾。内置后端不推断历史刷盘状态，`durable_seq` 为未知。检查不会补写、flush、关闭中断步骤或查询远端。终态仅有种类与事件位置，不能用它直接显示正文。开放步骤不证明执行者已经退出，历史请求不能凭此答复。若有未结算派发，请先核实外部副作用。普通日志不能证明全部尝试的费用。严格预算下应先核对 `usage.unconfirmed_steps`。
+
+需要比较配置时，调用 `inspect_session_with(&reader, id, Some(&description))`。模型标识按 `provider/model` 填写，窗口以 token 计，工具映射由注册名指向宿主维护的实现版本。工具差异的键为名称的 SHA-256 十六进制摘要。用 `config.execution_description` 提供非敏感的授权域、策略修订与工具版本。运行时从实际模型、窗口与注册表生成描述。任一许可依据缺失或变化时重新判断权限。摘要值可用于关联，请勿传入密钥。旧版日志读者需要升级以识别 `ExecutionDescribed`。
+
 #### 长会话与上下文压缩
 
 Rust 在构建 AgentConfig 时可调用 `.enable_compaction(orchest::run::CompactionConfig::default())`。压缩默认关闭，已知窗口时仍会预检。开启后，常规压缩在响应报告的输入与输出用量之和达到窗口的 80% 时尝试，目标保留最近 10 条消息，两次成功的常规压缩至少间隔 5 步。工具调用和结果必须完整保留或一起进入摘要。最近的用户更正受保护，实际保留条数可能变化。

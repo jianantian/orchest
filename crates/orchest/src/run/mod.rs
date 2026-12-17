@@ -263,13 +263,33 @@ impl AgentRun {
     }
 
     async fn resume_inner(
-        config: AgentConfig,
+        mut config: AgentConfig,
         input: Option<Vec<crate::model::ContentBlock>>,
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
         let binding = SessionBinding::from_config(&config).ok_or(SessionError::NotConfigured)?;
-        let log = load_session_log(&binding).await?;
+        if config.session_writer.get().is_none() {
+            if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                config.session_writer = Arc::new(std::sync::OnceLock::from(writer));
+            }
+        }
+        let log = if let Some(condition) = config.resume_condition.take() {
+            if config.session_writer.get().is_none() {
+                return Err(SessionError::UnsupportedCondition);
+            }
+            let reader = binding
+                .store
+                .guarded_reader()
+                .ok_or(SessionError::UnsupportedCondition)?;
+            let snapshot = reader
+                .snapshot(&binding.session_id)
+                .await
+                .map_err(|_| SessionError::StaleObservation)?;
+            snapshot.into_checked_log(&binding.session_id, &condition)?
+        } else {
+            load_session_log(&binding).await?
+        };
         let run_id = log.projection().run_id.unwrap_or_default();
         let (event_tx, event_rx) = mpsc::channel(delivery::RELAY_CHANNEL_CAPACITY);
         let request_bus = RequestBus::default();

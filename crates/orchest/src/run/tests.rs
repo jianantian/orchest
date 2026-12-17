@@ -131,6 +131,9 @@ fn test_config() -> AgentConfig {
         hooks: vec![],
         retry_policy: None,
         handoffs: vec![],
+        session_writer: Default::default(),
+        resume_condition: None,
+        execution_description: Default::default(),
         session_store: None,
         session_id: None,
         #[cfg(feature = "session-evidence")]
@@ -6386,12 +6389,14 @@ async fn stream_interrupt_retry_exhausted_results_in_run_failed() {
 
 /// Model that calls `transfer_to_billing` on the first turn, then completes.
 struct HandoffModel {
+    writer_probe: Option<Arc<dyn crate::session::SessionStore>>,
     call_count: AtomicU32,
 }
 
 impl HandoffModel {
     fn new() -> Self {
         Self {
+            writer_probe: None,
             call_count: AtomicU32::new(0),
         }
     }
@@ -6593,6 +6598,12 @@ impl ModelAdapter for HandoffModel {
         _options: &RequestOptions,
         _tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if let Some(store) = &self.writer_probe {
+            assert!(matches!(
+                store.acquire_writer("lease").await,
+                Err(crate::session::SessionError::WriterConflict(_))
+            ));
+        }
         let n = self.call_count.fetch_add(1, Ordering::SeqCst);
         if n == 0 {
             Ok(ModelResponse {
@@ -6633,7 +6644,13 @@ async fn static_handoff_switches_agent_and_completes() {
         nest_history: false,
     });
 
-    let model = Arc::new(HandoffModel::new());
+    let store: Arc<dyn crate::session::SessionStore> =
+        Arc::new(crate::session::InMemorySessionStore::new());
+    config = config.with_session_store(store.clone(), "lease");
+    let model = Arc::new(HandoffModel {
+        writer_probe: Some(store.clone()),
+        ..HandoffModel::new()
+    });
     let (handle, mut rx) = AgentRun::start(config, "hi".into(), model, ToolRegistry::new());
 
     let mut events = Vec::new();
@@ -6641,6 +6658,7 @@ async fn static_handoff_switches_agent_and_completes() {
         events.push(e);
     }
     handle.wait().await;
+    assert!(store.acquire_writer("lease").await.unwrap().is_some());
 
     assert!(
         events
@@ -8468,6 +8486,7 @@ async fn run_end_persists_session_log() {
             SessionEventKind::RunStarted { .. } => "run_started",
             SessionEventKind::SystemMessage { .. } => "system",
             SessionEventKind::UserMessage { .. } => "user",
+            SessionEventKind::ExecutionDescribed { .. } => "description",
             SessionEventKind::StepStarted { .. } => "step_started",
             SessionEventKind::AssistantMessage { .. } => "assistant",
             SessionEventKind::StepEnded { .. } => "step_ended",
@@ -8481,6 +8500,7 @@ async fn run_end_persists_session_log() {
             "run_started",
             "system",
             "user",
+            "description",
             "step_started",
             "assistant",
             "step_ended",

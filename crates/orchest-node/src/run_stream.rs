@@ -14,11 +14,14 @@ pub fn run_error(error: BindingRunError) -> napi::Error {
 pub struct SessionOptions {
     pub sqlite_path: Option<String>,
     pub session_id: Option<String>,
+    pub description: Option<Value>,
+    pub observation: Option<Value>,
 }
 
 impl SessionOptions {
     pub fn into_binding(self) -> Result<BindingSessionOptions, BindingRunError> {
-        BindingSessionOptions::new(self.sqlite_path, self.session_id)
+        BindingSessionOptions::new(self.sqlite_path, self.session_id)?
+            .with_inspection(self.description, self.observation)
     }
 }
 
@@ -81,4 +84,27 @@ impl NativeRun {
                 .map_err(napi::Error::from_reason)?;
         Ok(self.stream.cancel(cancellation))
     }
+}
+
+// napi's JSON conversion would round integers outside the safe JS range.
+fn preserve_integers(value: &mut Value) {
+    match value {
+        Value::Array(a) => a.iter_mut().for_each(preserve_integers),
+        Value::Object(m) => m.values_mut().for_each(preserve_integers),
+        Value::Number(n) if n.as_u64().is_some_and(|v| v > 9_007_199_254_740_991) => {
+            *value = Value::String(n.to_string())
+        }
+        _ => {}
+    }
+}
+#[napi]
+pub async fn inspect_session(session: SessionOptions) -> napi::Result<Value> {
+    let mut v = session
+        .into_binding()
+        .map_err(run_error)?
+        .inspect()
+        .await
+        .map_err(run_error)?;
+    preserve_integers(&mut v);
+    Ok(v)
 }

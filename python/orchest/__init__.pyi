@@ -807,6 +807,8 @@ class EnforcementFacts(TypedDict):
 
 
 class Capabilities(TypedDict):
+    session_inspection: bool
+    conditional_resume: bool
     resume: bool
     preemptive_cancel: bool
     approval_scopes: list[ApprovalScope]
@@ -860,11 +862,49 @@ class EvidenceStore:
     async def authorize(self, sqlite_path: str, session_id: str) -> AttemptReader: ...
 
 
+class ExecutionDescription(TypedDict, total=False):
+    model: str
+    window: int
+    tools: dict[str, str | None]
+    authorization_domain: str
+    policy_revision: str
+
+
+class Observation(TypedDict):
+    scope: str
+    session_id: str
+    instance: str
+    seq: int
+
+
+class SessionInspection(TypedDict):
+    schema: str
+    session_id: str
+    observation: Observation | None
+    observed_seq: int
+    durable_seq: int | None
+    start_seq: int
+    run_id: str
+    agent: str
+    terminal: dict[str, Any] | None
+    last_completed_step: int | None
+    open_step: int | None
+    open_step_seq: int | None
+    calls: list[dict[str, Any]]
+    requests: list[dict[str, Any]]
+    usage: dict[str, Any]
+    configuration: dict[str, Any]
+
+
 class SessionOptions(TypedDict):
+    description: NotRequired[ExecutionDescription]
+    observation: NotRequired[Observation]
     evidence: NotRequired[EvidenceStore]
     sqlite_path: str
     session_id: str
 
+
+async def inspect_session(session: SessionOptions) -> SessionInspection: ...
 
 class Run:
     def __aiter__(self) -> Run: ...

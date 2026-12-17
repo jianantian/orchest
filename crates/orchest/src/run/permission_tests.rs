@@ -286,3 +286,43 @@ fn enforcement_facts_follow_the_injected_backend() {
     assert_eq!(open.permission_gate, Enforcement::None);
     assert_eq!(open.read_only, Enforcement::None);
 }
+
+#[tokio::test]
+async fn recovery_uses_grant_only_in_its_original_scope() {
+    let store = Arc::new(crate::session::InMemorySessionStore::new());
+    let tool = CountingTool::new("write", ToolEffects::UNKNOWN, Approval::Always);
+    let mut cfg = config(PermissionPolicy::new()).with_session_store(store, "s");
+    cfg.execution_description.tools = Some([("write".into(), Some("v1".into()))].into());
+    cfg.execution_description.authorization_domain = Some("A".into());
+    cfg.execution_description.policy_revision = Some("r1".into());
+    run(cfg.clone(), &tool, vec![call("c", "write")], || {
+        RequestResponse::approve().for_session()
+    })
+    .await;
+    for (domain, ask) in [("A", false), ("B", true), ("B", true), ("A", true)] {
+        cfg.execution_description.authorization_domain = Some(domain.into());
+        let mut registry = ToolRegistry::new();
+        registry.register(tool.clone()).unwrap();
+        let (handle, mut rx) = AgentRun::resume_with_input(
+            cfg.clone(),
+            "again".into(),
+            ScriptedModel::new(vec![call("c", "write")]),
+            registry,
+        )
+        .await
+        .unwrap();
+        let mut asked = false;
+        while let Some(e) = rx.recv().await {
+            if let RuntimeEvent::ApprovalRequested { request_id, .. } = e {
+                asked = true;
+                handle
+                    .respond(&request_id, RequestResponse::deny(None))
+                    .await
+                    .unwrap();
+            }
+        }
+        handle.wait().await;
+        assert_eq!(asked, ask);
+    }
+    assert_eq!(tool.runs(), 2);
+}

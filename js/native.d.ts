@@ -23,6 +23,8 @@ import type {
   TranscribeOptions,
 } from "./types";
 
+export function inspectSession(session: LocalSession): Promise<import("./types").SessionInspection>;
+
 export class NativeGeneration {
   generate(input: string): Promise<import("./types").GenerationResult>;
   stopWaiting(): void;

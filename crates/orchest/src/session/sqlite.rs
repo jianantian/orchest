@@ -6,30 +6,33 @@
 use std::fs::{File, OpenOptions}; // allow-blocking-io: used by open_for_sdk's blocking worker.
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 use std::{os::unix::fs::MetadataExt, path::PathBuf};
 
 use async_trait::async_trait;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
+mod inspect;
 use super::log::{check_sequence, SessionEvent};
 use super::store::{SessionError, SessionMeta, SessionStore};
 
 pub struct SqliteSessionStore {
+    read_only: bool,
+    file_backed: bool,
     conn: Arc<Mutex<Connection>>,
-    #[cfg(all(feature = "session-evidence", unix))]
+    #[cfg(unix)]
     reader_file: Option<Arc<ReaderFile>>,
 }
 
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 struct ReaderFile {
     path: PathBuf,
     device: u64,
     inode: u64,
 }
 
-#[cfg(all(feature = "session-evidence", unix))]
+#[cfg(unix)]
 impl ReaderFile {
     fn verify(&self) -> Result<(), SessionError> {
         // allow-blocking-io: evidence readers verify the path on the blocking pool.
@@ -61,37 +64,6 @@ impl SqliteSessionStore {
         Self::init(conn)
     }
 
-    #[cfg(feature = "session-evidence")]
-    pub(crate) async fn open_reader(path: std::path::PathBuf) -> Result<Self, SessionError> {
-        tokio::task::spawn_blocking(move || {
-            #[cfg(unix)]
-            let reader_file = {
-                let path = std::path::absolute(&path).map_err(storage)?;
-                // allow-blocking-io: open and identify the database on the blocking pool.
-                let metadata = std::fs::metadata(&path).map_err(storage)?;
-                ReaderFile {
-                    path,
-                    device: metadata.dev(),
-                    inode: metadata.ino(),
-                }
-            };
-            #[cfg(unix)]
-            let path = &reader_file.path;
-            let conn =
-                Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-                    .map_err(storage)?;
-            #[cfg(unix)]
-            reader_file.verify()?;
-            Ok(Self {
-                conn: Arc::new(Mutex::new(conn)),
-                #[cfg(unix)]
-                reader_file: Some(Arc::new(reader_file)),
-            })
-        })
-        .await
-        .map_err(storage)?
-    }
-
     pub(crate) async fn open_for_sdk(
         path: std::path::PathBuf,
         session_id: String,
@@ -102,6 +74,43 @@ impl SqliteSessionStore {
             let writer = lock_session_writer(&canonical_path, &session_id)?;
             let store = Self::init(connection)?;
             Ok((store, writer))
+        })
+        .await
+        .map_err(storage)?
+    }
+
+    /// Conditional resume must never initialize a missing or unrelated store.
+    pub(crate) async fn open_existing_writer(
+        path: std::path::PathBuf,
+        session_id: String,
+    ) -> Result<(Self, SqliteSessionWriter), SessionError> {
+        tokio::task::spawn_blocking(move || {
+            let path = path
+                .canonicalize()
+                .map_err(|_| SessionError::StaleObservation)?;
+            let writer = lock_session_writer(&path, &session_id)?;
+            #[cfg(unix)]
+            let file = {
+                let m = path.metadata().map_err(storage)?;
+                ReaderFile {
+                    path: path.clone(),
+                    device: m.dev(),
+                    inode: m.ino(),
+                }
+            };
+            let conn =
+                Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                    .map_err(|_| SessionError::StaleObservation)?;
+            Ok((
+                Self {
+                    read_only: false,
+                    file_backed: true,
+                    conn: Arc::new(Mutex::new(conn)),
+                    #[cfg(unix)]
+                    reader_file: Some(Arc::new(file)),
+                },
+                writer,
+            ))
         })
         .await
         .map_err(storage)?
@@ -139,6 +148,14 @@ impl SqliteSessionStore {
                 meta_json      TEXT NOT NULL,
                 created_at     INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS session_instances (
+                session_id TEXT PRIMARY KEY,
+                instance TEXT NOT NULL UNIQUE
+            );
+            CREATE TRIGGER IF NOT EXISTS retire_session_instance
+              AFTER DELETE ON session_meta BEGIN
+                DELETE FROM session_instances WHERE session_id=OLD.session_id;
+              END;
             CREATE TABLE IF NOT EXISTS session_events (
                 session_id TEXT NOT NULL,
                 seq        INTEGER NOT NULL,
@@ -150,8 +167,10 @@ impl SqliteSessionStore {
         #[cfg(feature = "session-evidence")]
         tx.commit().map_err(storage)?;
         Ok(Self {
+            read_only: false,
+            file_backed: conn.path().is_some_and(|p| !p.is_empty()),
             conn: Arc::new(Mutex::new(conn)),
-            #[cfg(all(feature = "session-evidence", unix))]
+            #[cfg(unix)]
             reader_file: None,
         })
     }
@@ -162,11 +181,11 @@ impl SqliteSessionStore {
         F: FnOnce(&mut Connection) -> Result<T, SessionError> + Send + 'static,
     {
         let conn = Arc::clone(&self.conn);
-        #[cfg(all(feature = "session-evidence", unix))]
+        #[cfg(unix)]
         let reader_file = self.reader_file.clone();
         tokio::task::spawn_blocking(move || {
             let mut c = conn.lock().map_err(storage)?;
-            #[cfg(all(feature = "session-evidence", unix))]
+            #[cfg(unix)]
             if let Some(file) = &reader_file {
                 file.verify()?;
             }
@@ -220,13 +239,48 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
 
 #[async_trait]
 impl SessionStore for SqliteSessionStore {
+    fn writable(&self) -> bool {
+        !self.read_only
+    }
+    fn guarded_reader(&self) -> Option<&dyn super::inspection::SessionReader> {
+        (self.file_backed && !self.read_only).then_some(self)
+    }
+    async fn acquire_writer(&self, id: &str) -> Result<Option<Arc<dyn Send + Sync>>, SessionError> {
+        let id = id.to_string();
+        if self.read_only {
+            return Err(SessionError::UnsupportedCondition);
+        }
+        let lease = self
+            .with_conn(move |c| {
+                let Some(path) = c.path().filter(|v| !v.is_empty()) else {
+                    return Ok(None);
+                };
+                let path = Path::new(path).canonicalize().map_err(storage)?;
+                lock_session_writer(&path, &id).map(Some)
+            })
+            .await?;
+        Ok(lease.map(|l| Arc::new(l) as Arc<dyn Send + Sync>))
+    }
+
     async fn put_meta(&self, meta: &SessionMeta) -> Result<(), SessionError> {
-        let json = serde_json::to_string(meta)?;
         let meta = meta.clone();
-        self.with_conn(move |c| {
+        self.with_conn(move |conn| {
+            let c = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            // Allocate only for fresh sessions. Neither reads nor metadata
+            // updates manufacture a generation for a pre-existing legacy log.
             c.execute(
-                "INSERT OR REPLACE INTO session_meta \
-                 (session_id, schema_version, meta_json, created_at) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT OR REPLACE INTO session_instances (session_id,instance)
+                 SELECT ?1,?2 WHERE NOT EXISTS(SELECT 1 FROM session_meta WHERE session_id=?1)
+                 AND NOT EXISTS(SELECT 1 FROM session_events WHERE session_id=?1)",
+                params![meta.session_id,uuid::Uuid::new_v4().to_string()],
+            ).map_err(storage)?;
+            let json = serde_json::to_string(&meta)?;
+            c.execute(
+                "INSERT INTO session_meta (session_id, schema_version, meta_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT(session_id) DO UPDATE SET
+                 schema_version=excluded.schema_version,meta_json=excluded.meta_json,created_at=excluded.created_at",
                 params![
                     meta.session_id,
                     meta.schema_version,
@@ -235,7 +289,7 @@ impl SessionStore for SqliteSessionStore {
                 ],
             )
             .map_err(storage)?;
-            Ok(())
+            c.commit().map_err(storage)
         })
         .await
     }
