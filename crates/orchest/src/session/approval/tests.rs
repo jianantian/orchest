@@ -181,7 +181,15 @@ fn mixed_prefix_is_idempotent() {
             for cut in start..=l.events().len() {
                 let mut partial = SessionLog::from_events(l.events()[..cut].to_vec()).unwrap();
                 partial.close_approval_peers();
-                assert_eq!(partial.events(), l.events());
+                // The durable prefix must be untouched. Reconstructed events
+                // have fresh recording times but identical positions and facts.
+                assert_eq!(&partial.events()[..cut], &l.events()[..cut]);
+                assert_eq!(partial.events().len(), l.events().len());
+                for (actual, expected) in partial.events()[cut..].iter().zip(&l.events()[cut..]) {
+                    assert_eq!(actual.seq, expected.seq);
+                    assert_eq!(actual.kind, expected.kind);
+                }
+                assert_eq!(partial.projection(), l.projection());
             }
             assert_eq!(l.projection().unanswered.len(), 1);
             assert_eq!(l.projection().unanswered[0].id, "b");
