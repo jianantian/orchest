@@ -40,6 +40,9 @@ pub struct SessionEvent {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SessionEventKind {
+    ApprovalV1 {
+        fact: super::approval::Fact,
+    },
     InputV1 {
         fact: super::input::Fact,
     },
@@ -188,6 +191,7 @@ enum StepClosure {
 /// State derived from a session log.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProjection {
+    pub approvals: super::approval::Approvals,
     pub inputs: super::input::Inputs,
     // Kept outside the history replaced by Compacted. Order is last update order.
     instructions: Vec<(String, String)>,
@@ -264,6 +268,9 @@ impl SessionProjection {
 
     /// Folds one event into the projection.
     pub fn apply(&mut self, event: &SessionEvent) {
+        if self.apply_approval(event).is_err() {
+            self.approvals.invalid = true;
+        }
         match self.inputs.apply(event) {
             Ok(Some(content)) => self.push_message(Role::User, content),
             Ok(None) => (),
@@ -277,7 +284,7 @@ impl SessionProjection {
             self.eligible_grants.clear();
         }
         match &event.kind {
-            SessionEventKind::InputV1 { .. } => (),
+            SessionEventKind::ApprovalV1 { .. } | SessionEventKind::InputV1 { .. } => (),
             SessionEventKind::RunStarted { run_id, agent_name } => {
                 self.run_id = Some(*run_id);
                 self.agent_name = Some(agent_name.clone());
@@ -439,6 +446,9 @@ impl SessionLog {
     pub fn from_events(events: Vec<SessionEvent>) -> Result<Self, SessionError> {
         check_sequence(1, &events)?;
         let projection = SessionProjection::from_events(&events);
+        if projection.approvals.invalid {
+            return Err(SessionError::Storage("invalid approval history".into()));
+        }
         if projection.inputs.invalid {
             return Err(SessionError::Storage("invalid input history".into()));
         }

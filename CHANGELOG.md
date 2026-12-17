@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Add versioned ApprovalV1 session facts for first-dispatch approval. Upgrade readers before using durable waits.
+
 - Expose reliable_input / reliableInput and independent reliable_input capability discovery in Rust, Python and Node.
 
 - Consume queued follow-ups one at a time after durable success or explicit session resume.

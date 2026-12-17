@@ -1,0 +1,7 @@
+//! First-dispatch approvals. Only trusted store readers may access raw facts.
+mod facts;
+mod projection;
+pub use facts::{Action, Decision, Fact, Key, Wait};
+pub use projection::{Approvals, Record};
+#[cfg(test)]
+mod tests;
