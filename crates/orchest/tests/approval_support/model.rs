@@ -13,15 +13,22 @@ impl ModelAdapter for FakeHost {
     async fn complete(
         &self,
         messages: &[Message],
-        _: &[ToolDef],
+        tools: &[ToolDef],
         _: &RequestOptions,
-        _: Option<mpsc::Sender<StreamEvent>>,
+        tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
-        self.messages.lock().unwrap().push(messages.to_vec());
-        let done = messages
-            .iter()
-            .flat_map(|m| &m.content)
-            .any(|b| matches!(b, ContentBlock::ToolResult { .. }));
+        let summary = self.summary.filter(|_| tx.is_none());
+        if summary.is_some() {
+            self.summaries.lock().unwrap().push(messages.to_vec());
+        } else {
+            self.messages.lock().unwrap().push(messages.to_vec());
+        }
+        let done = summary.is_some()
+            || tools.is_empty()
+            || messages
+                .iter()
+                .flat_map(|m| &m.content)
+                .any(|b| matches!(b, ContentBlock::ToolResult { .. }));
         let ids = if self.multiple {
             vec!["b", "d"]
         } else {
@@ -36,7 +43,7 @@ impl ModelAdapter for FakeHost {
                 StopReason::ToolUse
             },
             content: if done {
-                vec![ContentBlock::Text("done".into())]
+                vec![ContentBlock::Text(summary.unwrap_or("done").into())]
             } else {
                 ids.into_iter()
                     .map(|id| ContentBlock::ToolUse {

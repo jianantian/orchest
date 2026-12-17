@@ -3,7 +3,7 @@ import asyncio
 import json
 import sys
 
-from orchest import approval_session
+from orchest import approval_session, reliable_input
 
 
 async def main():
@@ -13,6 +13,19 @@ async def main():
     key = report["approvals"][0]["key"]
     reply = {"key": key, "action": "approve", "audit": "private-audit"}
     if sys.argv[2] == "approve":
+        wait = report["approvals"][0]
+        assert wait["stage"] == "waiting"
+        correction = {
+            "address": key["address"],
+            "command": {"submit": {
+                "id": "edit", "role": "user",
+                "mode": {"correction": {"work": wait["work"]}},
+                "content": [{"Text": "correct-scope"}],
+            }},
+        }
+        saved = await reliable_input(session, correction)
+        assert saved["receipt"]["status"]["state"] == "accepted"
+        assert await reliable_input(session, correction) == saved
         answer = await approval_session(session, reply)
         assert answer["decision"]["stage"] == "revalidate"
     if sys.argv[2] == "done":

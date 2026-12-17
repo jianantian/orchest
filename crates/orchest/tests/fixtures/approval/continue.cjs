@@ -16,7 +16,15 @@ async function main() {
     for await (const part of req) parts.push(part);
     const body = JSON.parse(Buffer.concat(parts).toString());
     assert.equal(calls, 1);
-    assert.ok(body.messages.some(m => m.content.some(b => b.type === "tool_result" && b.tool_use_id === "b")));
+    const blocks = body.messages.flatMap(m => m.content);
+    assert.ok(blocks.some(b => b.type === "text" && b.text.includes("first-summary")));
+    const edits = blocks.filter(b => b.type === "text" && b.text.includes("correct-scope"));
+    assert.equal(edits.length, 1);
+    assert.equal(edits[0].text, "correct-scope");
+    const order = blocks.filter(b => b.type === "tool_use" || b.type === "tool_result" || b === edits[0]);
+    assert.deepEqual(order.map(b => [b.type, b.id ?? b.tool_use_id ?? b.text]), [
+      ["tool_use", "b"], ["tool_result", "b"], ["text", "correct-scope"],
+    ]);
     requests++;
     res.writeHead(200, { "content-type": "text/event-stream" });
     for (const [event, data] of require(process.argv[3]).complete) {
