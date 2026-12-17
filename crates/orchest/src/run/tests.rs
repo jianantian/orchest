@@ -131,6 +131,7 @@ fn test_config() -> AgentConfig {
         hooks: vec![],
         retry_policy: None,
         handoffs: vec![],
+        execution_description: Default::default(),
         session_store: None,
         session_id: None,
         #[cfg(feature = "session-evidence")]
@@ -8468,6 +8469,7 @@ async fn run_end_persists_session_log() {
             SessionEventKind::RunStarted { .. } => "run_started",
             SessionEventKind::SystemMessage { .. } => "system",
             SessionEventKind::UserMessage { .. } => "user",
+            SessionEventKind::ExecutionDescribed { .. } => "description",
             SessionEventKind::StepStarted { .. } => "step_started",
             SessionEventKind::AssistantMessage { .. } => "assistant",
             SessionEventKind::StepEnded { .. } => "step_ended",
@@ -8481,6 +8483,7 @@ async fn run_end_persists_session_log() {
             "run_started",
             "system",
             "user",
+            "description",
             "step_started",
             "assistant",
             "step_ended",

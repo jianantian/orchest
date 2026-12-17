@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.
+
 - Pass a provider and deployment model directly to transcription and speech
   synthesis. Omitting the model keeps the existing default selection.
   Volcengine streaming recognition requires `bigmodel`. ElevenLabs uses the

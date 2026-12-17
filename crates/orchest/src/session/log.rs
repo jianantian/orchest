@@ -42,6 +42,10 @@ pub struct SessionEvent {
 pub enum SessionEventKind {
     /// A run began writing to this session.
     RunStarted { run_id: RunId, agent_name: String },
+    /// Effective execution identity at a start or handoff boundary.
+    ExecutionDescribed {
+        fingerprint: super::inspection::ExecutionFingerprint,
+    },
     /// A step began; the model request for `step` follows.
     StepStarted { step: u32 },
     /// A step finished. `budget_used` is the run's budget usage at the step
@@ -324,7 +328,8 @@ impl SessionProjection {
             SessionEventKind::PermissionGranted { key, .. } => {
                 self.session_grants.insert(key.clone());
             }
-            SessionEventKind::RunEnded { .. }
+            SessionEventKind::ExecutionDescribed { .. }
+            | SessionEventKind::RunEnded { .. }
             | SessionEventKind::RunFailed { .. }
             | SessionEventKind::RunAborted { .. } => {}
         }

@@ -469,6 +469,7 @@ mod tests {
             hooks: vec![],
             retry_policy: None,
             handoffs: vec![],
+            execution_description: Default::default(),
             session_store: None,
             session_id: None,
             #[cfg(feature = "session-evidence")]
@@ -550,6 +551,7 @@ mod tests {
             hooks: vec![],
             retry_policy: None,
             handoffs: vec![],
+            execution_description: Default::default(),
             session_store: None,
             session_id: None,
             #[cfg(feature = "session-evidence")]

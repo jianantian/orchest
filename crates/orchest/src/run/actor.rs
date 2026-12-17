@@ -353,6 +353,13 @@ impl Actor for WorkerActor {
             input,
         );
         if let Some(binding) = &session {
+            log.append(SessionEventKind::ExecutionDescribed {
+                fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                    &config,
+                    model.as_ref(),
+                    &registry,
+                ),
+            });
             if let Err(error) = open_session_log(binding, resuming, &config.name, &mut log).await {
                 return Ok(fail_pre_start(
                     &myself,
@@ -2777,6 +2784,15 @@ async fn apply_tool_phase_results(
     state.budget = transition.budget;
     state.run_hook_ctx.agent_name = new_agent;
     state.config = transition.config;
+    if state.session.is_some() {
+        state.log.append(SessionEventKind::ExecutionDescribed {
+            fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                &state.config,
+                state.model.as_ref(),
+                &state.registry,
+            ),
+        });
+    }
     end_step(state);
 }
 

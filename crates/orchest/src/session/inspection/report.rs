@@ -61,6 +61,7 @@ pub struct Terminal {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInspection {
+    pub configuration: super::ConfigurationDiff,
     pub usage: super::UsageReport,
     pub observation: Option<super::Observation>,
     pub durable_seq: Option<u64>,
@@ -85,6 +86,14 @@ impl SessionInspection {
         meta: &SessionMeta,
         events: Vec<SessionEvent>,
     ) -> Result<Self, InspectionError> {
+        Self::compare_events(id, meta, events, None)
+    }
+    pub(super) fn compare_events(
+        id: &str,
+        meta: &SessionMeta,
+        events: Vec<SessionEvent>,
+        current: Option<&super::ExecutionDescription>,
+    ) -> Result<Self, InspectionError> {
         use InspectionError::*;
         meta.check_schema().map_err(|_| UnsupportedSchema)?;
         if meta.session_id != id {
@@ -100,6 +109,7 @@ impl SessionInspection {
         let log = SessionLog::from_events(events).map_err(|_| CorruptLog)?;
         let p = log.projection();
         let mut report = Self {
+            configuration: Default::default(),
             usage: super::UsageReport::fold(log.events()),
             observation: None,
             durable_seq: None,
@@ -192,6 +202,23 @@ impl SessionInspection {
                 }
                 _ => {}
             }
+        }
+        let latest = log
+            .events()
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e.kind, K::RunStarted { .. } | K::Handoff { .. }))
+            .find_map(|e| match &e.kind {
+                K::ExecutionDescribed { fingerprint } => Some((e.seq, fingerprint)),
+                _ => None,
+            });
+        report.configuration.source_seq = latest.map(|x| x.0);
+        if let Some(now) = current {
+            report.configuration = super::ConfigurationDiff::between(
+                latest.map(|x| x.1),
+                now,
+                report.configuration.source_seq,
+            );
         }
         Ok(report)
     }

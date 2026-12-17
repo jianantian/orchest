@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- New session starts and handoffs record ExecutionDescribed fingerprints for comparison. Upgrade log readers before reading these events.
+
 - Inspect SQLite and in-memory sessions through SessionReader. New sessions carry a generation ID.
 
 - Report cumulative settlements and flag interrupted steps for reconciliation.

@@ -6,4 +6,6 @@ mod tests;
 mod usage;
 pub use usage::{AttemptUsage, UsageReport};
 mod snapshot;
-pub use snapshot::{inspect_session, Observation, SessionReader, Snapshot};
+pub use snapshot::{inspect_session, inspect_session_with, Observation, SessionReader, Snapshot};
+mod description;
+pub use description::{Comparison, ConfigurationDiff, ExecutionDescription, ExecutionFingerprint};

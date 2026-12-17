@@ -127,6 +127,9 @@ impl From<&str> for RunInput {
 #[derive(Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AgentConfig {
+    /// Host assertions for comparing policy and tool identity across starts.
+    #[serde(skip)]
+    pub execution_description: crate::session::inspection::ExecutionDescription,
     pub name: String,
     pub system_prompt: String,
     pub model: ModelConfig,
@@ -576,6 +579,7 @@ impl AgentConfig {
     /// [`AgentConfig::builder`] is the validated path.
     pub fn new(name: impl Into<String>, model: ModelConfig) -> Self {
         Self {
+            execution_description: Default::default(),
             name: name.into(),
             system_prompt: String::new(),
             model,
@@ -926,6 +930,7 @@ impl AgentConfigBuilder {
             ));
         }
         Ok(AgentConfig {
+            execution_description: Default::default(),
             name: self.name,
             system_prompt: self.system_prompt,
             model: self.model,

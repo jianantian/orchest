@@ -140,3 +140,48 @@ fn interrupted_cost_never_becomes_free_or_double_counted() {
     assert_eq!(r.usage.unconfirmed_steps, [step]);
     assert!(r.usage.attempts.is_empty());
 }
+
+#[test]
+fn fingerprints_compare_only_known_fields_at_active_boundary() {
+    let mut l = SessionLog::new();
+    l.append(start());
+    let mut d = ExecutionDescription {
+        model: Some("private/model".into()),
+        window: Some(512),
+        tools: Some([("read".into(), Some("v1".into()))].into()),
+        authorization_domain: Some("/private/workspace".into()),
+        policy_revision: None,
+    };
+    let seq = l
+        .append(K::ExecutionDescribed {
+            fingerprint: d.fingerprint(),
+        })
+        .seq;
+    assert!(!serde_json::to_string(l.events())
+        .unwrap()
+        .contains("private"));
+    assert_eq!(inspect(&l).configuration.window, Comparison::NotCompared);
+    let compare = |l: &SessionLog, d: &ExecutionDescription| {
+        SessionInspection::compare_events(
+            "s",
+            &SessionMeta::new("s", "agent"),
+            l.events().to_vec(),
+            Some(d),
+        )
+        .unwrap()
+        .configuration
+    };
+    d.authorization_domain = Some("B".into());
+    let c = compare(&l, &d);
+    assert_eq!(c.source_seq, Some(seq));
+    assert_eq!(c.window, Comparison::Same);
+    assert_eq!(c.tools, Comparison::Same);
+    assert_eq!(c.authorization_domain, Comparison::Changed);
+    assert_eq!(c.policy_revision, Comparison::Unknown);
+    d.tools.as_mut().unwrap().insert("read".into(), None);
+    assert_eq!(compare(&l, &d).tools, Comparison::Unknown);
+    d.tools.as_mut().unwrap().clear();
+    assert_eq!(compare(&l, &d).tools, Comparison::Changed);
+    l.append(start());
+    assert_eq!(compare(&l, &d).model, Comparison::Unknown);
+}

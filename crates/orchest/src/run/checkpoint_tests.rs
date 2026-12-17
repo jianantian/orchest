@@ -303,8 +303,13 @@ async fn crash_mid_step_resumes_at_the_last_step_boundary() {
         kinds[0],
         SessionEventKind::StepInterrupted { step: 1 }
     ));
+    assert!(matches!(kinds[1], SessionEventKind::RunStarted { .. }));
     assert!(matches!(
         kinds[2],
+        SessionEventKind::ExecutionDescribed { .. }
+    ));
+    assert!(matches!(
+        kinds[3],
         SessionEventKind::StepStarted { step: 1 }
     ));
     assert!(after.projection().budget_used.tokens_used > boundary_budget.tokens_used);

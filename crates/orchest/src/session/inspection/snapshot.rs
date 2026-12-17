@@ -32,8 +32,15 @@ pub async fn inspect_session(
     reader: &dyn SessionReader,
     id: &str,
 ) -> Result<SessionInspection, InspectionError> {
+    inspect_session_with(reader, id, None).await
+}
+pub async fn inspect_session_with(
+    reader: &dyn SessionReader,
+    id: &str,
+    current: Option<&super::ExecutionDescription>,
+) -> Result<SessionInspection, InspectionError> {
     let s = reader.snapshot(id).await?;
-    let mut r = SessionInspection::from_events(id, &s.meta, s.events)?;
+    let mut r = SessionInspection::compare_events(id, &s.meta, s.events, current)?;
     if s.durable_seq.is_some_and(|n| n > r.observed_seq) {
         return Err(InspectionError::ReadConflict);
     }
