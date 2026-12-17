@@ -1,16 +1,16 @@
 # 008 跨进程故障矩阵与阶段验收实施计划
 
-[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §5](../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../CONVENTIONS.md)
+[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §5](../../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../../CONVENTIONS.md)
 
 ## 先读文件
 
 以下路径相对仓库根目录。
 
-读取 [工作流](../../../../../WORKFLOW.md)、[验证指南](../../../../../.agents/skills/verify-orchest/SKILL.md)、`crates/orchest/tests/reliable_recovery.rs`、`crates/orchest/tests/durable_approval.rs` 和 `.github/workflows/sdk.yml`。
+读取 [工作流](../../../../../../WORKFLOW.md)、[验证指南](../../../../../../.agents/skills/verify-orchest/SKILL.md)、`crates/orchest/tests/reliable_recovery.rs`、`crates/orchest/tests/durable_approval.rs` 和 `.github/workflows/sdk.yml`。
 
 ## 变更文件
 
-新增 `crates/orchest/tests/approval_recovery.rs`、`crates/orchest/tests/fixtures/approval/` 下的跨端驱动和 `docs/iteration/durable-approval/verification.md`。按需更新 SDK 工作流的夹具复制步骤和 `docs/iteration/durable-approval/prd.md` 验收链接。
+新增 `crates/orchest/tests/approval_recovery.rs`、`crates/orchest/tests/fixtures/approval/` 下的跨端驱动和 `docs/archive/iteration/durable-approval/verification.md`。按需更新 SDK 工作流的夹具复制步骤和 `docs/archive/iteration/durable-approval/prd.md` 验收链接。
 
 ## 实施步骤
 

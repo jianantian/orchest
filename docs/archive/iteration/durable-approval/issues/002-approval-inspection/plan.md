@@ -1,6 +1,6 @@
 # 002 只读审批检查与恢复判定实施计划
 
-[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §5](../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../CONVENTIONS.md)
+[本项规格](spec.md) · [阶段 PRD](../../prd.md) · [设计 §5](../../../../../todo/session-compaction-and-recovery.md) · [开发约定](../../../../../../CONVENTIONS.md)
 
 ## 先读文件
 

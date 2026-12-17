@@ -1,10 +1,10 @@
 # Orchest 的上下文压缩、会话检查与中断恢复
 
-2026-12-17 · 前三阶段已合入，后续阶段见[路线图](../iteration/roadmap.md) · [宿主集成契约](../adr/0005-host-integration-contract.md) · [现行运行时契约](../iteration/v2_0/prd.md)
+2026-12-17 · 四阶段已合入，见[路线图](../iteration/roadmap.md) · [宿主集成契约](../adr/0005-host-integration-contract.md) · [现行运行时契约](../iteration/v2_0/prd.md)
 
-第一阶段已补齐持续指令重放和大工具结果的调用前窗口检查。第二阶段支持宿主在不启动运行的情况下检查历史。第三阶段已支持可靠用户输入和断线重试。第四阶段聚焦工具首次派发前的持久审批。
+第一阶段已补齐持续指令重放和大工具结果的调用前窗口检查。第二阶段支持宿主在不启动运行的情况下检查历史。第三阶段已支持可靠用户输入和断线重试。第四阶段已支持工具首次派发前的持久审批。四阶段的实现边界与回归结果见[联合复查](../review/session-recovery.md)。
 
-本文核对 [Orchest 20b6232e](https://github.com/jianantian/orchest/tree/20b6232e551f894e6ad8821b0459d73adc06b0c7)。下文的改动、接口语义和测试是立项输入，不改变 [0.3.0 发布计划](../releases/0.3.0.md)。四阶段按[上下文压缩](../archive/iteration/context-compaction/prd.md) → [会话检查](../archive/iteration/session-inspection/prd.md) → [可靠输入](../archive/iteration/reliable-input/prd.md) → [持久审批](../iteration/durable-approval/prd.md)规划。实施前按独立迭代确定 API 和事件版本。
+本文核对 [Orchest 20b6232e](https://github.com/jianantian/orchest/tree/20b6232e551f894e6ad8821b0459d73adc06b0c7)。下文的改动、接口语义和测试是立项输入，不改变 [0.3.0 发布计划](../releases/0.3.0.md)。四阶段按[上下文压缩](../archive/iteration/context-compaction/prd.md) → [会话检查](../archive/iteration/session-inspection/prd.md) → [可靠输入](../archive/iteration/reliable-input/prd.md) → [持久审批](../archive/iteration/durable-approval/prd.md)实施，各阶段的 PRD 与验收记录列出最终接口和事件版本。
 
 ## 1. 先确定谁能回答哪个问题
 
@@ -130,6 +130,6 @@
 | 3. 可靠输入 | [handle.rs](../../crates/orchest/src/run/handle.rs)、[actor.rs](../../crates/orchest/src/run/actor.rs)、Session 事件 | 在持久接收后、回执前终止进程。重试只有一条输入。同 ID 异内容冲突。结束竞争有明确归属 |
 | 4. 持久等待 | [request.rs](../../crates/orchest/src/run/request.rs)、派发逻辑和 [checkpoint_tests.rs](../../crates/orchest/src/run/checkpoint_tests.rs) | 用独立进程和持久 store 在第 5 节四处中断，检查答复冲突、取消、过期、派发次数和未知状态。不能只用内存模拟重启 |
 
-沿用 [能力声明](../../crates/orchest/src/capabilities.rs)，将检查、可靠输入、可恢复等待分开报告。用同一批日志和错误样例核对 Rust、Python 与 Node。现有检查点测试是基线，已完成[上下文压缩验收](../archive/iteration/context-compaction/verification.md)、[会话检查验收](../archive/iteration/session-inspection/verification.md)和[可靠输入验收](../archive/iteration/reliable-input/verification.md)，第四阶段待验收。
+沿用 [能力声明](../../crates/orchest/src/capabilities.rs)，将检查、可靠输入、可恢复等待分开报告。用同一批日志和错误样例核对 Rust、Python 与 Node。现有检查点测试是基线，已完成[上下文压缩验收](../archive/iteration/context-compaction/verification.md)、[会话检查验收](../archive/iteration/session-inspection/verification.md)、[可靠输入验收](../archive/iteration/reliable-input/verification.md)和[持久审批验收](../archive/iteration/durable-approval/verification.md)。
 
 等多个独立宿主确实需要父子任务汇合、计时唤醒和跨进程接管，再评估可选的 Durable Execution 模块。通用调度器、账户、项目队列和业务记忆不进入本轮 SDK 核心。

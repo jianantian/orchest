@@ -1,16 +1,16 @@
 # 第四阶段 · 工具首次派发前的持久审批
 
-2026-12-17 · 待合并 · [本地验收记录](verification.md) · 前置为[可靠输入](../../archive/iteration/reliable-input/prd.md)与[会话检查](../../archive/iteration/session-inspection/prd.md) · [设计 §5](../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../adr/0005-host-integration-contract.md)
+2026-12-17 · 已完成 · [PR #423](https://github.com/jianantian/orchest/pull/423) · [验收记录](verification.md) · 前置为[可靠输入](../reliable-input/prd.md)与[会话检查](../session-inspection/prd.md) · [设计 §5](../../../todo/session-compaction-and-recovery.md) · [ADR-0005](../../../adr/0005-host-integration-contract.md)
 
 ## 背景与目标
 
 进程 A 发起发布审批后退出。用户次日批准，进程 B 应能找到同一请求并在权限仍有效时继续原调用。若发布已经发生但结果未保存，宿主必须先向外部服务核实。
 
-现有 [RequestBus](../../../crates/orchest/src/run/request.rs) 支持存活运行中的回复。[恢复闭合](../../../crates/orchest/src/session/log.rs)会取消历史 pending。单独保存请求 ID 不能恢复等待中的执行阶段。本轮提供显式启用的持久审批能力，默认路径继续遵守[原中断规则](../v2_0/issues/003-in-flight-effect-ledger/spec.md)。
+现有 [RequestBus](../../../../crates/orchest/src/run/request.rs) 支持存活运行中的回复。[恢复闭合](../../../../crates/orchest/src/session/log.rs)会取消历史 pending。单独保存请求 ID 不能恢复等待中的执行阶段。本轮提供显式启用的持久审批能力，默认路径继续遵守[原中断规则](../../../iteration/v2_0/issues/003-in-flight-effect-ledger/spec.md)。
 
 ## 适用条件与责任
 
-- 仅覆盖工具首次派发前由运行时发起的审批。首期只接受本次批准或拒绝，不扩大会话授权。工具内提问、任意 Hook 挂起、已有派发尝试后的[重试审批](../../../crates/orchest/src/run/actor.rs)和旧 pending 不可升级为可恢复等待。
+- 仅覆盖工具首次派发前由运行时发起的审批。首期只接受本次批准或拒绝，不扩大会话授权。工具内提问、任意 Hook 挂起、已有派发尝试后的[重试审批](../../../../crates/orchest/src/run/actor.rs)和旧 pending 不可升级为可恢复等待。
 - 宿主验证答复者身份，提供当前授权域、工具实现、受控参数引用和可靠时钟，确保接管互斥，负责唤醒和外部操作核对。Rust 验证调用身份、有效期、权限、预算与状态转换。绑定不自行判定是否可以派发。
 - 持久 store 必须能保证有序耐久写入和单写接管。无法满足时明确返回不支持，不静默退回内存等待。只读查看、提交决定、继续执行分开，持久答复本身不启动模型或工具。
 
@@ -31,7 +31,7 @@
 
 ### 参数、答复与竞争
 
-1. 保存 [before_tool 生效后的调用](../../../crates/orchest/src/run/actor.rs)或可回读且可验证的受控引用。仅持有参数形状或模型原始输入不能继续。恢复不得重复执行可能改写输入的准备 Hook。参数无法读取或校验不符时停止，禁止猜测。
+1. 保存 [before_tool 生效后的调用](../../../../crates/orchest/src/run/actor.rs)或可回读且可验证的受控引用。仅持有参数形状或模型原始输入不能继续。恢复不得重复执行可能改写输入的准备 Hook。参数无法读取或校验不符时停止，禁止猜测。
 2. 以请求 ID 和修订条件写入。相同决定重试返回原决定及当前执行状态，矛盾决定返回冲突。新审批使用新身份。旧修订、旧会话或已关闭请求不得授权新的调用。
 3. 等待期间按持久写入顺序裁决答复与取消，达到截止时间即拒绝新批准。批准后到派发前再检查取消、有效期、当前权限、工具版本、预算和单写权。授权域、策略或工具发生变化时原批准失效，需新审批或按当前策略拒绝。原决定保留可查。
 4. 取消先于派发标记则禁止派发。标记已提交后遵循现有工具取消和结果收口契约。持久化失败时不发成功回执，未确认派发屏障不得执行。若原写者仍持锁，其他进程返回忙，不能并行推进。
@@ -52,7 +52,7 @@
 
 ## 实施顺序
 
-按表中顺序实施，每项依赖上一项。首项沿用[第三阶段的实例、工作身份和持久回执](../../archive/iteration/reliable-input/verification.md)。编码前按 [WORKFLOW.md](../../../WORKFLOW.md) 建齐 GitHub issues，每项单独提交并注明对应的 `closes #N`。涉及公开行为时，在同一提交中更新相应的 Rust 和 SDK 变更日志。
+按表中顺序实施，每项依赖上一项。首项沿用[第三阶段的实例、工作身份和持久回执](../reliable-input/verification.md)。编码前按 [WORKFLOW.md](../../../../WORKFLOW.md) 建齐 GitHub issues，每项单独提交并注明对应的 `closes #N`。涉及公开行为时，在同一提交中更新相应的 Rust 和 SDK 变更日志。
 
 | 编号 | 规格 | 计划 | 验收重点 |
 |---|---|---|---|
