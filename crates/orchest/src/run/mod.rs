@@ -304,7 +304,11 @@ impl AgentRun {
             event_tx,
             request_bus: request_bus.clone(),
             child_registry: child_registry.clone(),
-            resume: Some(ResumeState { log, input }),
+            resume: Some(ResumeState {
+                log,
+                input,
+                explicit: true,
+            }),
             initial_messages: vec![],
             initial_event_subs: vec![],
             watcher_wave_bus: None,

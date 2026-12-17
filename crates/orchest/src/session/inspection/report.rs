@@ -135,6 +135,9 @@ impl SessionInspection {
                     report.last_completed_step = None;
                     report.open_step_seq = None;
                 }
+                K::InputV1 {
+                    fact: crate::session::input::Fact::Included { .. },
+                } => report.terminal = None,
                 K::StepStarted { .. } => report.open_step_seq = Some(seq),
                 K::StepEnded { step, .. } => {
                     report.last_completed_step = Some(*step);

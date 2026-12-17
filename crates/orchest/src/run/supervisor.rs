@@ -256,6 +256,11 @@ async fn maybe_restart_worker(
                 })
                 .await;
 
+            state
+                .config
+                .input_gate
+                .restarts
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let new_args = build_restart_args(state).await;
 
             let (worker_ref, worker_handle) =
@@ -449,7 +454,11 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
     // A stored log already holds the original input (and any resume input),
     // so the restarted worker continues it without adding a turn.
     let resume = match stored {
-        Some(log) => Some(ResumeState { log, input: None }),
+        Some(log) => Some(ResumeState {
+            log,
+            input: None,
+            explicit: false,
+        }),
         None => state.original_resume.clone(),
     };
 

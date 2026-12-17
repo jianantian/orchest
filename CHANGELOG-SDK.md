@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Consume queued follow-ups one at a time after durable success or explicit session resume.
+
 - Apply confirmed corrections after complete tool groups and serialize them with normal completion.
 
 - Reliable runs expose their work origin. Rust RunHandle accepts durable user input during model and tool waits.

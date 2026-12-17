@@ -237,6 +237,12 @@ async fn blocked_tool_group() {
         .unwrap();
     let r = h.reliable_input(None, Command::Inspect).await.unwrap();
     for id in ["z", "a"] {
+        h.reliable_input(
+            Some(&r.address),
+            submit(&format!("next-{id}"), Mode::FollowUp),
+        )
+        .await
+        .unwrap();
         let got = h
             .reliable_input(
                 Some(&r.address),
@@ -253,7 +259,21 @@ async fn blocked_tool_group() {
     }
     model.release.notify_one();
     h.wait().await;
+    let log = SessionLog::from_events(store.read("s", 1).await.unwrap()).unwrap();
+    let inputs = &log.projection().inputs;
+    let z = inputs.status("next-z").unwrap();
+    let a = inputs.status("next-a").unwrap();
+    assert!(inputs.status("z").unwrap().terminal.unwrap() < z.work.unwrap());
+    assert!(z.terminal.unwrap() < a.work.unwrap());
+    assert_eq!(a.state, State::Completed);
     let calls = model.calls.lock().unwrap();
+    assert_eq!(calls.len(), 4);
+    for (call, id) in calls[2..].iter().zip(["next-z", "next-a"]) {
+        assert_eq!(
+            call.last().unwrap().content,
+            vec![ContentBlock::Text(id.into())]
+        );
+    }
     let tail = &calls[1][calls[1].len() - 3..];
     assert_eq!(tail[0].content.len(), 2);
     assert!(tail[0]
@@ -262,4 +282,54 @@ async fn blocked_tool_group() {
         .all(|b| matches!(b, ContentBlock::ToolResult { .. })));
     assert_eq!(tail[1].content, vec![ContentBlock::Text("z".into())]);
     assert_eq!(tail[2].content, vec![ContentBlock::Text("a".into())]);
+}
+
+#[tokio::test]
+async fn cancellation_retains_queue_until_resume() {
+    let d = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteSessionStore::open(d.path().join("db")).unwrap());
+    let model = Arc::new(FakeModel::default());
+    let (h, _rx) = AgentRun::start(
+        config(store.clone()),
+        "hi".into(),
+        model.clone(),
+        ToolRegistry::new(),
+    );
+    model.started.notified().await;
+    let r = h.reliable_input(None, Command::Inspect).await.unwrap();
+    let a = Some(&r.address);
+    h.reliable_input(a, submit("later", Mode::FollowUp))
+        .await
+        .unwrap();
+    h.reliable_input(
+        a,
+        submit(
+            "now",
+            Mode::Correction {
+                work: r.active.unwrap(),
+            },
+        ),
+    )
+    .await
+    .unwrap();
+    h.abort();
+    h.wait().await;
+    let query = |id: &str| request(&*store, "s", a, Command::Query(id.into()));
+    assert_eq!(
+        query("now").await.unwrap().status.unwrap().state,
+        State::Cancelled
+    );
+    assert_eq!(
+        query("later").await.unwrap().status.unwrap().state,
+        State::Accepted
+    );
+    let (h, _rx) = AgentRun::resume(config(store.clone()), model.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    h.wait().await;
+    assert_eq!(
+        query("later").await.unwrap().status.unwrap().state,
+        State::Completed
+    );
+    assert_eq!(model.calls.lock().unwrap().len(), 2);
 }

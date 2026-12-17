@@ -9,12 +9,14 @@ use std::sync::{Arc, OnceLock, Weak};
 use tokio::sync::{Mutex, Semaphore};
 
 pub(crate) struct Gate {
+    pub restarts: std::sync::atomic::AtomicU32,
     pub dirty: Mutex<bool>,
     slots: Semaphore,
 }
 impl Default for Gate {
     fn default() -> Self {
         Self {
+            restarts: Default::default(),
             dirty: Mutex::new(false),
             slots: Semaphore::new(64),
         }
@@ -78,4 +80,49 @@ pub(super) fn corrections(log: &SessionLog) -> Vec<String> {
         .work()
         .map(|work| inputs.queue(Mode::Correction { work }))
         .unwrap_or_default()
+}
+
+/// Queue selection and creation of the next work are one event.
+/// An interrupted launch alone is not evidence of a completed predecessor.
+pub(super) fn follow_up(log: &mut SessionLog, resuming: bool) -> bool {
+    use crate::session::{
+        input::{Fact, Mode},
+        SessionEventKind as K,
+    };
+    let p = log.projection();
+    if p.inputs.work().is_some()
+        || !p.unsettled.is_empty()
+        || !p.unanswered.is_empty()
+        || p.open_step.is_some()
+    {
+        return false;
+    }
+    let Some(id) = p.inputs.queue(Mode::FollowUp).into_iter().next() else {
+        return false;
+    };
+    if log
+        .events()
+        .iter()
+        .rev()
+        .skip(usize::from(resuming))
+        .find(|e| {
+            matches!(
+                e.kind,
+                K::RunStarted { .. }
+                    | K::RunEnded { .. }
+                    | K::RunFailed { .. }
+                    | K::RunAborted { .. }
+            )
+        })
+        .is_none_or(|e| matches!(e.kind, K::RunStarted { .. }))
+    {
+        return false;
+    }
+    log.append(K::InputV1 {
+        fact: Fact::Included {
+            id,
+            step: log.step(),
+        },
+    });
+    true
 }

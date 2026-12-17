@@ -171,6 +171,7 @@ impl AgentRunState {
 /// user turn to record before the first step.
 #[derive(Clone)]
 pub(crate) struct ResumeState {
+    pub explicit: bool,
     pub log: SessionLog,
     pub input: Option<Vec<ContentBlock>>,
 }
@@ -348,6 +349,9 @@ impl Actor for WorkerActor {
             run_id,
             agent_name: config.name.clone(),
         };
+        let take_next = resume
+            .as_ref()
+            .is_some_and(|r| r.explicit && r.input.is_none());
         let mut log = build_startup_log(
             resume,
             run_started,
@@ -356,6 +360,9 @@ impl Actor for WorkerActor {
             input,
         );
         if let Some(binding) = &session {
+            if take_next && binding.store.reliable_inputs() {
+                super::input::follow_up(&mut log, true);
+            }
             if new_work && binding.store.reliable_inputs() {
                 log.append(SessionEventKind::InputV1 {
                     fact: crate::session::input::Fact::Start,
@@ -1919,6 +1926,14 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
                         state.log.append(terminal);
                     }
                     write_locked(&b, &mut state.log).await?;
+                    // Only choose the head after the predecessor has crossed flush.
+                    if done
+                        && !state.cancel.is_cancelled()
+                        && super::input::follow_up(&mut state.log, false)
+                    {
+                        write_locked(&b, &mut state.log).await?;
+                        return Ok(false);
+                    }
                     Ok::<_, SessionError>(done)
                 }
                 .await;
@@ -2975,10 +2990,17 @@ async fn emit_run_failed(
     state.finished = true;
     let error = error.into();
     state.last_failure = Some(kind);
-    state.log.append(SessionEventKind::RunFailed {
-        error: error.clone(),
-        kind,
-    });
+    // A retryable worker exit does not settle its work.
+    let restarting=state.session.as_ref().is_some_and(|b|b.store.reliable_inputs() &&
+        super::supervisor::is_restartable_run_failure(kind) && !state.cancel.is_cancelled() &&
+        matches!(state.config.supervision_strategy,super::config::SupervisionStrategy::Restart{max_retries}
+            if b.gate.restarts.load(std::sync::atomic::Ordering::Relaxed) < max_retries));
+    if !restarting {
+        state.log.append(SessionEventKind::RunFailed {
+            error: error.clone(),
+            kind,
+        });
+    }
     persist_terminal(state).await;
     emit(subs, RuntimeEvent::RunFailed { error, kind }).await;
 }
