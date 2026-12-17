@@ -5,6 +5,7 @@ pub(crate) mod actor;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
+mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;
 pub(crate) mod helpers;
@@ -301,7 +302,9 @@ impl AgentRun {
 
 /// Reads a session's whole log from its store.
 pub(crate) async fn load_session_log(binding: &SessionBinding) -> Result<SessionLog, SessionError> {
-    binding.store.get_meta(&binding.session_id).await?;
+    if let Some(meta) = binding.store.get_meta(&binding.session_id).await? {
+        meta.check_schema()?;
+    }
     let events = binding.store.read(&binding.session_id, 1).await?;
     if events.is_empty() {
         return Err(SessionError::NotFound(binding.session_id.clone()));
@@ -325,3 +328,6 @@ mod events_tests;
 mod permission_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod preflight_tests;

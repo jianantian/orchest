@@ -641,3 +641,131 @@ async fn evidence_writer_contention_does_not_block_session_checkpoint_or_tool() 
     let reader = capture.authorize_attempts().await.unwrap();
     assert!(reader.read(None, 64).await.unwrap().observed_drops > 0);
 }
+
+#[tokio::test]
+async fn steering_survives_compaction_and_resume() {
+    let store = Arc::new(InMemorySessionStore::new());
+    let id = "steering";
+    let mut cfg = config(&store, id);
+    cfg.model.spec.context_window_size = Some(4096);
+    cfg.runtime.compaction = Some(CompactionConfig {
+        threshold: 0.001,
+        recent_messages: 1,
+    });
+    let msg = |role, text: &str| Message {
+        role,
+        content: vec![ContentBlock::Text(text.into())],
+    };
+    let steer = msg(Role::System, "legacy steer");
+    let model = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::start_with_messages(
+        cfg,
+        vec![
+            msg(Role::User, "old"),
+            msg(Role::Assistant, "previous"),
+            steer.clone(),
+        ],
+        "new".into(),
+        model.clone(),
+        ToolRegistry::new(),
+    );
+    drain(run, rx).await;
+    assert!(model.seen()[0].contains(&steer));
+    assert_eq!(model.seen().len(), 2);
+    let log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    assert!(log.messages().contains(&steer));
+    let next = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(config(&store, id), next.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    assert_eq!(next.seen()[0], log.messages());
+}
+
+#[tokio::test]
+async fn keyed_instructions_replay_without_entering_summary_or_handoff() {
+    let store = Arc::new(InMemorySessionStore::new());
+    let id = "instructions";
+    store
+        .put_meta(&SessionMeta::new(id, "checkpoint-agent"))
+        .await
+        .unwrap();
+    let mut log = SessionLog::new();
+    let msg = |role, text: &str| Message {
+        role,
+        content: vec![ContentBlock::Text(text.into())],
+    };
+    let change = |key: &str, text: Option<&str>| SessionEventKind::InstructionChanged {
+        key: key.to_owned(),
+        text: text.map(str::to_owned),
+    };
+    let system = msg(Role::System, "system");
+    log.append_message(system.clone());
+    log.append(change("scope", Some("scope A")));
+    log.append(change("other", Some("independent")));
+    log.append(change("scope", Some("scope B")));
+    log.append_message(msg(Role::User, "old"));
+    log.append_message(msg(Role::Assistant, "done"));
+    let corrections = [msg(Role::User, "first"), msg(Role::User, "second")];
+    for message in &corrections {
+        log.append_message(message.clone());
+    }
+    store.append(id, log.events()).await.unwrap();
+    let mut cfg = config(&store, id);
+    cfg.model.spec.context_window_size = Some(4096);
+    cfg.runtime.compaction = Some(CompactionConfig {
+        threshold: 0.001,
+        recent_messages: 1,
+    });
+    let model = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    let calls = model.seen();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        &calls[0][..3],
+        &[
+            system.clone(),
+            msg(Role::System, "independent"),
+            msg(Role::System, "scope B")
+        ]
+    );
+    assert_eq!(calls[0], log.projection().model_messages());
+    let summary = json!(calls[1]).to_string();
+    for protected in ["scope A", "scope B", "independent", "first", "second"] {
+        assert!(!summary.contains(protected), "{summary}");
+    }
+    let mut log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    assert!(log.messages().windows(2).any(|w| w == corrections));
+    assert!(log
+        .projection()
+        .model_messages()
+        .contains(&msg(Role::System, "scope B")));
+    for _ in 0..2 {
+        log.append(change("scope", None));
+    }
+    store.append(id, log.unpersisted()).await.unwrap();
+    let next = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(cfg, next.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    assert_eq!(next.seen()[0], log.projection().model_messages());
+    let mut log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    let active = log.projection().model_messages();
+    assert!(active.contains(&msg(Role::System, "independent")));
+    assert!(!json!(active).to_string().contains("scope"));
+    let target = msg(Role::System, "target");
+    log.append(SessionEventKind::Handoff {
+        from_agent: "source".into(),
+        to_agent: "target".into(),
+        messages: vec![target.clone()],
+        budget_used: Default::default(),
+    });
+    let serialized = serde_json::to_vec(log.events()).unwrap();
+    let replay = SessionLog::from_events(serde_json::from_slice(&serialized).unwrap()).unwrap();
+    assert_eq!(log.projection(), replay.projection());
+    assert_eq!(replay.projection().model_messages(), [target]);
+}

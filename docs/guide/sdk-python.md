@@ -251,6 +251,8 @@ for asset in result["assets"]:
 
 ## 5. 消费事件
 
+从 0.3.0 起，`run_failed` 的 `kind` 为 `ContextWindowExceeded` 时，本次运行因上下文超窗终止。运行时不会自动重试同一输入或执行该响应中的工具。请缩短输入或选择更大窗口的模型后再发起运行。
+
 `run()` 返回的列表里每个 event 是带 `"type"` 字段的 dict：
 
 ```python

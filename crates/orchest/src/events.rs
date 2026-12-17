@@ -38,6 +38,8 @@ pub enum RunFailureKind {
     BudgetExceeded,
     /// The run hit `runtime.max_steps`; `error` is `"max_steps_reached"`.
     MaxStepsReached,
+    /// Local preflight or the adapter rejected the request's context size.
+    ContextWindowExceeded,
     /// Any other failure. Also the serde default for events serialized
     /// before `kind` existed — those carried only the opaque error string.
     #[default]

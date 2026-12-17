@@ -53,6 +53,8 @@ pub enum SessionEventKind {
     StepInterrupted { step: u32 },
     /// A system message (the system prompt or a steer instruction).
     SystemMessage { content: Vec<ContentBlock> },
+    /// Set or revoke an agent-local instruction. None removes the key.
+    InstructionChanged { key: String, text: Option<String> },
     /// A user turn.
     UserMessage { content: Vec<ContentBlock> },
     /// A model response, including any `ToolUse` blocks it requested.
@@ -150,7 +152,9 @@ enum StepClosure {
 /// State derived from a session log.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProjection {
-    /// The conversation as the model sees it.
+    // Kept outside the history replaced by Compacted. Order is last update order.
+    instructions: Vec<(String, String)>,
+    /// Conversation history before agent-local instructions and attempt hooks.
     pub messages: Vec<Message>,
     /// The next step to run.
     pub step: u32,
@@ -180,6 +184,34 @@ pub struct SessionProjection {
 }
 
 impl SessionProjection {
+    /// Assemble the model input before per-attempt hooks. Keyed instructions
+    /// never enter summary input or the history passed to another agent.
+    pub fn model_messages(&self) -> Vec<Message> {
+        self.assemble(self.messages.clone())
+    }
+
+    pub(crate) fn assemble(&self, mut messages: Vec<Message>) -> Vec<Message> {
+        if !self.instructions.is_empty() {
+            let at = messages
+                .iter()
+                .take_while(|m| m.role == Role::System)
+                .count();
+            messages.splice(
+                at..at,
+                self.instructions.iter().map(|(_, text)| Message {
+                    role: Role::System,
+                    content: vec![ContentBlock::Text(text.clone())],
+                }),
+            );
+        }
+        messages
+    }
+
+    #[cfg(feature = "session-evidence")]
+    pub(crate) fn has_instructions(&self) -> bool {
+        !self.instructions.is_empty()
+    }
+
     /// Projects a whole log.
     pub fn from_events(events: &[SessionEvent]) -> Self {
         let mut projection = Self::default();
@@ -210,6 +242,12 @@ impl SessionProjection {
             }
             SessionEventKind::SystemMessage { content } => {
                 self.push_message(Role::System, content.clone());
+            }
+            SessionEventKind::InstructionChanged { key, text } => {
+                self.instructions.retain(|(id, _)| id != key);
+                if let Some(text) = text {
+                    self.instructions.push((key.clone(), text.clone()));
+                }
             }
             SessionEventKind::UserMessage { content } => {
                 self.push_message(Role::User, content.clone());
@@ -270,6 +308,7 @@ impl SessionProjection {
                 ..
             } => {
                 self.messages = messages.clone();
+                self.instructions.clear();
                 self.agent_name = Some(to_agent.clone());
                 self.budget_used = budget_used.clone();
                 self.tool_results_open = false;
@@ -372,6 +411,8 @@ impl SessionLog {
         &self.projection
     }
 
+    /// The compactable history. Use [`SessionProjection::model_messages`]
+    /// to include active keyed instructions when inspecting a request.
     pub fn messages(&self) -> &[Message] {
         &self.projection.messages
     }

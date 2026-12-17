@@ -50,6 +50,20 @@ from.
 
 ### Fixed
 
+- Try bounded compaction before rejecting oversized requests when enabled.
+  Explicit context overflow now stops the run with `ContextWindowExceeded`
+  before tool dispatch, retry, or supervisor restart.
+
+- Keep compaction hook edits out of the session when summarization fails,
+  returns incomplete output, or cannot preserve a complete tool group.
+
+- Check estimated input and configured output allowance together, including
+  tool definitions on ordinary requests and the prompt on summary calls.
+
+- Preserve system instructions and pending user corrections during context
+  compaction, including when the recent message target is zero. Handoffs
+  exclude source-agent system messages from the transferred history.
+
 - Send `max_completion_tokens` on the OpenAI Chat Completions route, including when
   the caller configures a custom URL.
 

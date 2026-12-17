@@ -10,6 +10,12 @@
 
 在 Rust 固定持续指令的身份、替换和撤销语义，区分已有引导、用户消息及单次 Hook 材料。保留历史原文与当前生效视图的区别。此项不提供持久提交回执。
 
+## Rust 接口与持久表示
+
+- RunHandle 提供 `set_instruction(&self, key: &str, text: &str)` 与 `revoke_instruction(&self, key: &str)`。沿用 steer 的即时投递语义，在 worker 处理命令后生效。键精确匹配，空文本仍是设置，只有显式撤销才删除。
+- SessionEventKind 增加 `InstructionChanged { key: String, text: Option<String> }`，None 表示撤销。沿用可扩展的 Session v2 事件编码，旧数据无该事件时活动集合为空。旧读者无法解码新事件时必须报错。
+- SessionProjection 单独折叠有序的活动指令，同键更新移至最新位置。普通历史不复制这些指令。通过 `model_messages()` 将它们放在开头已有的 System 之后，供每步 Hook 和 adapter 使用。摘要、Handoff 历史不包含此集合，交接时清空。证据不把额外插入的指令误标成原始历史位置。
+
 ## 验收标准
 
 - [ ] 初始提示 S、持续指令 k=A、同键更新 k=B 后压缩并恢复，实际请求有 S 和唯一有效的 B，A 不再作为活动指令。撤销 k 后再压缩、重放，A、B 均不复活。

@@ -456,7 +456,7 @@ impl ModelAdapter for AbnormalStopToolCallModel {
 }
 
 #[tokio::test]
-async fn abnormal_stop_reason_with_tool_use_dispatches_tools() {
+async fn context_overflow_with_tool_use_is_terminal() {
     let model = Arc::new(AbnormalStopToolCallModel {
         call_count: AtomicU32::new(0),
     });
@@ -464,27 +464,26 @@ async fn abnormal_stop_reason_with_tool_use_dispatches_tools() {
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
 
-    let (handle, mut rx) = AgentRun::start(test_config(), "hi".into(), model_for_run, registry);
-
-    let mut events = Vec::new();
+    let mut config = test_config();
+    config.supervision_strategy = SupervisionStrategy::Restart { max_retries: 2 };
+    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model_for_run, registry);
+    let mut failed = false;
     while let Some(event) = rx.recv().await {
-        events.push(event);
+        assert!(!matches!(
+            event,
+            RuntimeEvent::ToolCallStarted { .. } | RuntimeEvent::RunCompleted { .. }
+        ));
+        failed |= matches!(
+            event,
+            RuntimeEvent::RunFailed {
+                kind: RunFailureKind::ContextWindowExceeded,
+                ..
+            }
+        );
     }
     handle.wait().await;
-
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunCompleted { .. })),
-        "tool_use with an abnormal stop_reason still dispatches tools and completes"
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunFailed { .. })),
-        "no failure when tool_use is present"
-    );
-    assert_eq!(model.call_count.load(Ordering::SeqCst), 2);
+    assert!(failed);
+    assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
 }
 
 // ── RunCompleted carries the completing turn's stop_reason (v0_13 #220) ─────
@@ -690,13 +689,13 @@ impl ModelAdapter for NamedToolCallModel {
     }
 }
 
-struct FakeTool {
+pub(super) struct FakeTool {
     name: &'static str,
     approval: Approval,
 }
 
 impl FakeTool {
-    fn echo() -> Self {
+    pub(super) fn echo() -> Self {
         Self {
             name: "echo",
             approval: Approval::Never,
@@ -2406,7 +2405,20 @@ async fn context_compaction_emits_event() {
     });
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
-    let (handle, mut rx) = AgentRun::start(config, "compact".into(), model, registry);
+    // Give the compressor a completed exchange. Even a zero recent
+    // target must leave this step's user input intact.
+    let history = vec![
+        Message {
+            role: Role::User,
+            content: vec![ContentBlock::Text("earlier".into())],
+        },
+        Message {
+            role: Role::Assistant,
+            content: vec![ContentBlock::Text("answered".into())],
+        },
+    ];
+    let (handle, mut rx) =
+        AgentRun::start_with_messages(config, history, "compact".into(), model, registry);
     let mut saw_compacted = false;
     while let Some(event) = rx.recv().await {
         if matches!(event, RuntimeEvent::ContextCompacted { .. }) {
@@ -2419,7 +2431,8 @@ async fn context_compaction_emits_event() {
     assert!(
         observed
             .iter()
-            .any(|messages| messages.iter().any(|text| text.contains("摘要"))),
+            .any(|messages| messages.iter().any(|text| text.contains("摘要"))
+                && messages.iter().any(|text| text == "compact")),
         "a later model call should receive the injected compaction summary; observed={observed:?}"
     );
 }
@@ -6479,12 +6492,15 @@ impl ModelAdapter for HandoffStateInspectingModel {
             )
         });
 
-        let output =
-            if active_prompt == Some("billing agent") && has_original_user && has_handoff_result {
-                "handoff_config_and_history_ok"
-            } else {
-                "handoff_state_missing"
-            };
+        let output = if active_prompt == Some("billing agent")
+            && has_original_user
+            && has_handoff_result
+            && messages.iter().filter(|m| m.role == Role::System).count() == 1
+        {
+            "handoff_config_and_history_ok"
+        } else {
+            "handoff_state_missing"
+        };
         Ok(ModelResponse {
             content: vec![ContentBlock::Text(output.into())],
             usage: TokenUsage::default(),
@@ -6665,7 +6681,17 @@ async fn handoff_transition_exposes_target_config_and_history() {
     });
 
     let model = Arc::new(HandoffStateInspectingModel::new());
-    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model, ToolRegistry::new());
+    let source_only = Message {
+        role: Role::System,
+        content: vec![ContentBlock::Text("private steering".into())],
+    };
+    let (handle, mut rx) = AgentRun::start_with_messages(
+        config,
+        vec![source_only],
+        "hi".into(),
+        model,
+        ToolRegistry::new(),
+    );
 
     let mut events = Vec::new();
     while let Some(e) = rx.recv().await {

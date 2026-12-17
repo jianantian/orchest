@@ -155,6 +155,8 @@ impl CompactionObservation {
         options: &RequestOptions,
         source: &[Message],
     ) -> &AttemptObservation {
+        // Selection succeeded. Cancellation now needs to close this pending attempt.
+        self.outcome = None;
         let attempt = self.summary.insert(AttemptObservation::start(
             &self.evidence,
             (self.run_id, self.step),
@@ -196,22 +198,20 @@ impl CompactionObservation {
             }
         };
         let mut mapping = Vec::new();
-        if let Some(position) = messages
-            .iter()
-            .position(|message| message.role == Role::System)
-        {
-            mapping.push(origin(position));
+        let mut summarized = Vec::new();
+        for (position, message) in messages.iter().enumerate() {
+            if message.role == Role::System || summarized.len() == split_at {
+                mapping.push(origin(position));
+            } else {
+                if summarized.is_empty() {
+                    mapping.push(MessageOrigin::SummaryAttempt(summary.id));
+                }
+                summarized.push(position);
+            }
         }
-        mapping.push(MessageOrigin::SummaryAttempt(summary.id));
-        let non_system = messages
-            .iter()
-            .enumerate()
-            .filter(|(_, message)| message.role != Role::System)
-            .map(|(position, _)| position);
         if !hook_may_rewrite {
-            self.summarized = Some(non_system.clone().take(split_at).collect());
+            self.summarized = Some(summarized);
         }
-        mapping.extend(non_system.skip(split_at).map(origin));
         self.mapping = Some(mapping);
     }
 

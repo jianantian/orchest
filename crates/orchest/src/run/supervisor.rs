@@ -23,6 +23,9 @@ pub(crate) fn format_run_failed_stop_reason(kind: crate::events::RunFailureKind)
     match kind {
         crate::events::RunFailureKind::BudgetExceeded => "run_failed:BudgetExceeded".into(),
         crate::events::RunFailureKind::MaxStepsReached => "run_failed:MaxStepsReached".into(),
+        crate::events::RunFailureKind::ContextWindowExceeded => {
+            "run_failed:ContextWindowExceeded".into()
+        }
         crate::events::RunFailureKind::Other => "run_failed:Other".into(),
     }
 }
@@ -31,6 +34,9 @@ fn parse_run_failed_stop_reason(reason: &str) -> Option<crate::events::RunFailur
     match reason {
         "run_failed:BudgetExceeded" => Some(crate::events::RunFailureKind::BudgetExceeded),
         "run_failed:MaxStepsReached" => Some(crate::events::RunFailureKind::MaxStepsReached),
+        "run_failed:ContextWindowExceeded" => {
+            Some(crate::events::RunFailureKind::ContextWindowExceeded)
+        }
         "run_failed:Other" => Some(crate::events::RunFailureKind::Other),
         _ => None,
     }

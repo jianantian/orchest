@@ -16,6 +16,13 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Rust hooks can reduce optional request material in `on_context_overflow`.
+
+- Set and revoke keyed system instructions with `RunHandle::set_instruction`
+  and `revoke_instruction`. Applied instructions survive compaction and
+  session replay until revoked or handed off to another agent. Readers of
+  sessions using these operations must understand `InstructionChanged`.
+
 - Discover ASR and TTS models with provider route and adapter capability details.
   Voice requests can require cataloged capabilities before provider I/O.
 
@@ -40,6 +47,23 @@ except for the items `orchest-provider` re-exports.
   supply the optional duplex context.
 
 ### Fixed
+
+- Record the end of an in-flight summary attempt when cancellation interrupts
+  compaction with Session evidence enabled.
+
+- Try bounded compaction before rejecting oversized requests when enabled.
+  Explicit context overflow now stops the run with `ContextWindowExceeded`
+  before tool dispatch, retry, or supervisor restart.
+
+- Keep compaction hook edits out of the session when summarization fails,
+  returns incomplete output, or cannot preserve a complete tool group.
+
+- Check estimated input and configured output allowance together, including
+  tool definitions on ordinary requests and the prompt on summary calls.
+
+- Preserve system instructions and pending user corrections during context
+  compaction, including when the recent message target is zero. Handoffs
+  exclude source-agent system messages from the transferred history.
 
 - Send `max_completion_tokens` on the OpenAI Chat Completions route, including when
   the caller configures a custom URL.

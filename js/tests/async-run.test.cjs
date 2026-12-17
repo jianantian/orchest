@@ -43,7 +43,9 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
       message => message.content.some(block => block.type === "tool_result"),
     );
     for (const [event, data] of fixture[asksForTool ? "tool" : "complete"]) {
-      response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      const chunk = event === "message_delta" && body.messages.at(-1).content[0].text === "context overflow"
+        ? { ...data, delta: { stop_reason: "model_context_window_exceeded" } } : data;
+      response.write(`event: ${event}\ndata: ${JSON.stringify(chunk)}\n\n`);
     }
     response.end();
   }).listen(0, "127.0.0.1");
@@ -93,6 +95,16 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
     }
 
     releaseModel();
+    const overflow = await first.startRun("context overflow");
+    try {
+      const events = [];
+      for await (const event of overflow) events.push(event);
+      assert.equal(events.at(-1).type, "run_failed");
+      assert.equal(events.at(-1).kind, "ContextWindowExceeded");
+      assert.deepEqual(await overflow.wait(), events.at(-1));
+    } finally {
+      await overflow.close();
+    }
     const next = await first.startRun("again");
     try {
       const events = [];

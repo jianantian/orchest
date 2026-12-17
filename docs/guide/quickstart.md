@@ -56,6 +56,16 @@ let model: Arc<dyn ModelAdapter> =
 
 目录外的模型可以直接调用。自定义部署和网关不会继承同名直连模型的窗口或价格。可用 `orchest_provider::create_adapter_with_facts(config, facts)` 为单个部署传入 `ChatModelFacts`，其中 `context_window_size` 和 `max_output_tokens` 是 token 上限，`pricing` 按指定币种每百万 token 计价。运行时单独设置的 `ModelSpec.context_window_size` 仍优先生效。窗口未知时，运行时跳过基于窗口的预检和自动压缩。
 
+#### 长会话与上下文压缩
+
+Rust 在构建 AgentConfig 时可调用 `.enable_compaction(orchest::run::CompactionConfig::default())`。压缩默认关闭，已知窗口时仍会预检。开启后，常规压缩在响应报告的输入与输出用量之和达到窗口的 80% 时尝试，目标保留最近 10 条消息，两次成功的常规压缩至少间隔 5 步。工具调用和结果必须完整保留或一起进入摘要。最近的用户更正受保护，实际保留条数可能变化。
+
+预检对 Hook 处理后的消息和实际工具定义按 JSON 估算。消息字节上界可放下时直接通过，否则用 cl100k 分词。输出预留优先取请求选项的 max_tokens，其次取 ModelSpec 的 max_tokens。两者均未知时只检查已知部分。摘要单独计算包装提示与预留。提供方封装、媒体展开和实际分词可能不同，预检无法保证服务端接受请求。
+
+开启压缩且预检超限时，运行时允许 Hook 在 `on_context_overflow` 中缩减临时材料，每步最多一轮。若仍超限，可跳过冷却尝试摘要。预检、重试和响应后压缩共享每步一次摘要的上限。请把可重建资料加在连续历史的首尾。若 Hook 改写了历史内部且缩减后仍超限，运行时会拒绝请求。必须跨轮保留的指令可用 `RunHandle::set_instruction` 按键设置，用 `revoke_instruction` 撤销。交接给其他 Agent 时不继承这些指令。
+
+摘要可能遗漏细节。响应后摘要失败会保留原历史与已取得的响应。预检无法安全缩减或提供方明确报告超窗时，查看 [run_failed](events.md) 的 kind。收到 `ContextCompacted` 只说明投影已更新，确认跨进程恢复还需检查会话持久化结果。
+
 没有美元价格时，SDK 保留 token 用量，`cost_usd` 为 `None`。显式美元零价且服务返回用量时，费用为 `Some(0.0)`。`BudgetGuard` 跳过未知费用，混合调用的金额只包含已知小计。需要严格金额上限的应用应在调用前拒绝缺少美元价格或无法完整计量的部署。
 
 ## 4. 注册一个 tool

@@ -270,6 +270,8 @@ for (const asset of result.assets) {
 
 ## 5. 消费事件
 
+从 0.3.0 起，`run_failed` 的 `kind` 为 `ContextWindowExceeded` 时，本次运行因上下文超窗终止。运行时不会自动重试同一输入或执行该响应中的工具。请缩短输入或选择更大窗口的模型后再发起运行。
+
 `runSync` 返回 Promise（napi 侧是 async fn），resolve 出的数组里每个 event 带 `type` 字段：
 
 ```typescript

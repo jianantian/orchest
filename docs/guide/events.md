@@ -51,7 +51,7 @@ observation stream; the session log stays the run's execution state.
 | `run_started` | The run began. |
 | `run_restarted` | The supervisor restarted a crashed worker (`attempt`). |
 | `run_completed` | Finished normally. Check `stop_reason`: `max_tokens` means `output` is truncated. |
-| `run_failed` | Finished with an error (`kind` classifies it). |
+| `run_failed` | Finished with an error (`kind` classifies it). A local capacity rejection or explicit provider overflow ends the run with `ContextWindowExceeded` and skips retries and tool dispatch for that response. |
 | `run_aborted` | Stopped early. `cancel_reason` is set for a cancellation (`user`, `timeout`, `upstream`, `host_disconnected`, `watcher`), unset when the supervisor gave up. |
 | `processes_terminated` | The injected `ProcessTerminator` ran on cancellation: `terminated` count or `error`. |
 | `agent_updated` | A handoff switched the active agent. |

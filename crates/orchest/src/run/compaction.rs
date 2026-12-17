@@ -10,112 +10,239 @@ use crate::model::{ContentBlock, Message, ModelAdapter, Role, TokenUsage};
 use crate::session::evidence::{
     AttemptObservation, AttemptOutcome, CompactionObservation, CompactionOutcome,
 };
-use crate::telemetry;
 
 use super::config::{AgentConfig, RunId};
-use super::helpers::emit;
 
-/// Compact the conversation context if the token usage ratio exceeds the
-/// configured threshold.  Old messages (minus `recent_messages`) are
-/// summarised by the model and replaced with a single summary message.
-#[allow(clippy::too_many_arguments)] // justified: compaction logic needs full runtime context; will refactor with CompactionState struct in v0.7
-pub(crate) async fn maybe_compact_context(
+use super::context_budget::{tokens, ContextBudget};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Rejection {
+    Disabled,
+    AttemptLimit,
+    Cancelled,
+    HookBlocked,
+    NoSafeBoundary,
+    ProtectedTooLarge,
+    SummaryTooLarge,
+    SummaryFailed,
+    InvalidSummary,
+    CandidateTooLarge,
+}
+
+pub(super) struct Candidate {
+    pub messages: Vec<Message>,
+    pub removed: usize,
+    pub summary_tokens: u32,
+}
+
+impl Candidate {
+    pub fn event(&self) -> RuntimeEvent {
+        RuntimeEvent::ContextCompacted {
+            removed_messages: self.removed,
+            summary_tokens: self.summary_tokens,
+        }
+    }
+}
+
+pub(super) fn due(
     config: &AgentConfig,
-    model: &Arc<dyn ModelAdapter>,
-    messages: &mut Vec<Message>,
-    tx: &mpsc::Sender<RuntimeEvent>,
-    last_compaction_step: &mut Option<u32>,
+    last: Option<u32>,
     step: u32,
     usage: &TokenUsage,
-    run_id: RunId,
-    #[cfg(feature = "session-evidence")] mut evidence: Option<&mut CompactionObservation>,
-) {
-    let Some(ref compaction) = config.runtime.compaction else {
-        return;
+    count: usize,
+) -> bool {
+    let Some(settings) = &config.runtime.compaction else {
+        return false;
     };
-    let threshold = compaction.threshold;
-    let Some(context_window_size) = config.model.spec.context_window_size else {
-        return;
+    let Some(window) = config.model.spec.context_window_size else {
+        return false;
     };
-    if !(0.0..=1.0).contains(&threshold) || context_window_size == 0 {
-        return;
-    }
-    if let Some(last) = *last_compaction_step {
-        if step.saturating_sub(last) < 5 {
-            return;
-        }
-    }
-    let used = usage.input_tokens.saturating_add(usage.output_tokens);
-    if (used as f32 / context_window_size as f32) < threshold {
-        return;
-    }
-    let recent_count = compaction.recent_messages;
-    if messages.len() <= recent_count + 1 {
-        return;
-    }
+    window > 0
+        && (0.0..=1.0).contains(&settings.threshold)
+        && last.is_none_or(|last| step.saturating_sub(last) >= 5)
+        && (usage.input_tokens.saturating_add(usage.output_tokens) as f32 / window as f32)
+            >= settings.threshold
+        && count > settings.recent_messages.saturating_add(1)
+}
 
-    #[cfg(feature = "session-evidence")]
-    if let Some(evidence) = &mut evidence {
-        evidence.start();
-    }
-    let mut compact_ctx = crate::hook::CompactHookContext {
-        run_id,
-        messages: messages.clone(),
-        token_count: usage.input_tokens as u32,
-    };
-    match crate::hook::runner::run_before_compact(&config.hooks, &mut compact_ctx, tx).await {
-        crate::hook::HookAction::Skip
-        | crate::hook::HookAction::Abort(_)
-        | crate::hook::HookAction::Reject(_) => {
-            #[cfg(feature = "session-evidence")]
-            if let Some(evidence) = &mut evidence {
-                evidence.outcome(CompactionOutcome::HookBlocked);
+// Tool results are user-role messages but belong to their preceding
+// assistant call. Trailing user corrections must remain outside the summary.
+fn protected_start(history: &[Message]) -> usize {
+    history
+        .iter()
+        .rposition(|m| m.role == Role::Assistant)
+        .map_or(0, |i| {
+            let results = history[i + 1..]
+                .iter()
+                .take_while(|m| {
+                    !m.content.is_empty()
+                        && m.content
+                            .iter()
+                            .all(|b| matches!(b, ContentBlock::ToolResult { .. }))
+                })
+                .count();
+            i + 1 + results
+        })
+}
+
+// A cut may never separate a tool group. Only fully settled groups are
+// eligible for summarization. Preserve trailing user corrections verbatim.
+fn split(history: &[Message], recent: usize, available: u64) -> Result<usize, Rejection> {
+    use std::collections::HashSet;
+    let mut open = HashSet::new();
+    let mut cuts = Vec::new();
+
+    for (i, m) in history.iter().enumerate() {
+        for block in &m.content {
+            match block {
+                ContentBlock::ToolUse { id, .. } if !open.insert(id) => {
+                    return Err(Rejection::NoSafeBoundary)
+                }
+                ContentBlock::ToolResult { tool_use_id, .. } if !open.remove(tool_use_id) => {
+                    return Err(Rejection::NoSafeBoundary)
+                }
+                _ => {}
             }
-            return;
         }
+        if open.is_empty() {
+            cuts.push(i + 1);
+        }
+    }
+    if !open.is_empty() {
+        return Err(Rejection::NoSafeBoundary);
+    }
+    let limit = protected_start(history);
+    cuts.retain(|&n| n <= limit);
+    if cuts.is_empty() {
+        return Err(Rejection::NoSafeBoundary);
+    }
+    let target = history.len().saturating_sub(recent);
+    // Work backwards once, stopping as soon as the preferred tail fits.
+    // There is no need to tokenize the prefix that will be summarized.
+    let mut end = history.len();
+    let mut remaining = available;
+    let mut fallback = None;
+    for n in cuts.into_iter().rev().chain(std::iter::once(0)) {
+        for m in &history[n..end] {
+            remaining = remaining.saturating_sub(tokens(m));
+            if remaining == 0 {
+                return fallback.ok_or(Rejection::ProtectedTooLarge);
+            }
+        }
+        if n == 0 {
+            return Err(Rejection::NoSafeBoundary);
+        }
+        if n <= target {
+            return Ok(n);
+        }
+        fallback = Some(n);
+        end = n;
+    }
+    Err(Rejection::NoSafeBoundary)
+}
 
-        crate::hook::HookAction::Continue => {}
-    }
-    *messages = compact_ctx.messages;
-
-    let system = messages
+fn summary_input(messages: &[Message]) -> Result<[Message; 1], Rejection> {
+    let transcript = messages
         .iter()
-        .find(|message| matches!(message.role, Role::System))
-        .cloned();
-    let non_system: Vec<Message> = messages
-        .iter()
-        .filter(|message| !matches!(message.role, Role::System))
-        .cloned()
-        .collect();
-    if non_system.len() <= recent_count {
-        #[cfg(feature = "session-evidence")]
-        if let Some(evidence) = &mut evidence {
-            evidence.outcome(CompactionOutcome::NoSafeBoundary);
-        }
-        return;
-    }
-    let split_at = align_split_to_tool_boundary(&non_system, non_system.len() - recent_count);
-    if split_at == 0 {
-        // Every candidate cut straddles a tool_use/tool_result pair — there is
-        // nothing safe to summarize this turn.
-        #[cfg(feature = "session-evidence")]
-        if let Some(evidence) = &mut evidence {
-            evidence.outcome(CompactionOutcome::NoSafeBoundary);
-        }
-        return;
-    }
-    let old_messages = &non_system[..split_at];
-    let recent_messages = non_system[split_at..].to_vec();
-    let history = old_messages
-        .iter()
-        .map(|message| serde_json::to_string(message).unwrap_or_default())
-        .collect::<Vec<_>>()
+        .map(serde_json::to_string)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| Rejection::SummaryTooLarge)?
         .join("\n");
-    let prompt = crate::prompts::COMPACTION_SUMMARY_PROMPT.replace("{history}", &history);
-    let input = [Message {
+    let prompt = crate::prompts::COMPACTION_SUMMARY_PROMPT.replace("{history}", &transcript);
+    Ok([Message {
         role: Role::User,
         content: vec![ContentBlock::Text(prompt)],
-    }];
+    }])
+}
+
+pub(super) struct Request<'a> {
+    pub config: &'a AgentConfig,
+    pub model: &'a Arc<dyn ModelAdapter>,
+    pub history: &'a [Message],
+    pub tx: &'a mpsc::Sender<RuntimeEvent>,
+    pub run_id: RunId,
+    pub budget: ContextBudget,
+    pub used: u64,
+}
+
+pub(super) async fn prepare(
+    request: Request<'_>,
+    #[cfg(feature = "session-evidence")] mut evidence: Option<&mut CompactionObservation>,
+) -> Result<Candidate, Rejection> {
+    let Request {
+        config,
+        model,
+        history,
+        tx,
+        run_id,
+        budget,
+        used,
+    } = request;
+    let settings = config
+        .runtime
+        .compaction
+        .as_ref()
+        .ok_or(Rejection::NoSafeBoundary)?;
+    #[cfg(feature = "session-evidence")]
+    if let Some(e) = &mut evidence {
+        e.start();
+    }
+    let mut ctx = crate::hook::CompactHookContext {
+        run_id,
+        messages: history.to_vec(),
+        token_count: used.min(u32::MAX as u64) as u32,
+    };
+    let action = crate::hook::runner::run_before_compact(&config.hooks, &mut ctx, tx).await;
+    let messages = ctx.messages;
+    let system = |m: &&Message| m.role == Role::System;
+    let pending = &history[protected_start(history)..];
+    if !matches!(action, crate::hook::HookAction::Continue)
+        || !history
+            .iter()
+            .filter(system)
+            .eq(messages.iter().filter(system))
+        || !messages.ends_with(pending)
+    {
+        #[cfg(feature = "session-evidence")]
+        if let Some(e) = &mut evidence {
+            e.outcome(CompactionOutcome::HookBlocked);
+        }
+        return Err(Rejection::HookBlocked);
+    }
+    #[cfg(feature = "session-evidence")]
+    if let Some(e) = &mut evidence {
+        e.outcome(CompactionOutcome::NoSafeBoundary);
+    }
+    let non_system: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role != Role::System)
+        .cloned()
+        .collect();
+    let available = messages
+        .iter()
+        .filter(system)
+        .fold(budget.available(), |n, m| n.saturating_sub(tokens(m)));
+    let mut split_at = split(&non_system, settings.recent_messages, available)?;
+    let mut input = summary_input(&non_system[..split_at])?;
+    let oversized = |input: &[Message]| {
+        ContextBudget::estimate(&config.model, input, &[]).is_some_and(|b| !b.fits())
+    };
+    if oversized(&input) {
+        // A small recent_messages target can select too much for the summary
+        // request. Try the smallest fitting prefix without calling the model.
+        let shorter = split(&non_system, non_system.len(), available)
+            .map_err(|_| Rejection::SummaryTooLarge)?;
+        if shorter >= split_at {
+            return Err(Rejection::SummaryTooLarge);
+        }
+        split_at = shorter;
+        input = summary_input(&non_system[..split_at])?;
+        if oversized(&input) {
+            return Err(Rejection::SummaryTooLarge);
+        }
+    }
+    #[cfg(feature = "session-evidence")]
+    let old_messages = &non_system[..split_at];
     #[cfg(feature = "session-evidence")]
     let attempt = evidence.as_mut().map(|evidence| {
         evidence.start_summary(model.as_ref(), &input, &config.model.options, old_messages)
@@ -137,94 +264,60 @@ pub(crate) async fn maybe_compact_context(
     if let Some(evidence) = &mut evidence {
         if summary_response.is_ok() {
             evidence.outcome(CompactionOutcome::SummaryReturned);
-            evidence.record_selection(messages, split_at, !config.hooks.is_empty());
+            evidence.record_selection(&messages, split_at, !config.hooks.is_empty());
         } else {
             evidence.outcome(CompactionOutcome::SummaryFailed);
         }
     }
 
-    let response = match summary_response {
-        Ok(response) => response,
-        Err(error) => {
-            emit(
-                tx,
-                RuntimeEvent::RuntimeWarning {
-                    message: format!("context compaction failed: {}", error.message),
-                },
-            )
-            .await;
-            return;
-        }
-    };
+    let response = summary_response.map_err(|_| Rejection::SummaryFailed)?;
+    if !matches!(
+        response.stop_reason,
+        crate::model::StopReason::EndTurn | crate::model::StopReason::StopSequence
+    ) || response.content.iter().any(|b| {
+        matches!(
+            b,
+            ContentBlock::ToolUse { .. } | ContentBlock::ToolResult { .. }
+        )
+    }) {
+        return Err(Rejection::InvalidSummary);
+    }
     let summary = response
         .content
         .iter()
-        .filter_map(|block| match block {
-            ContentBlock::Text(text) => Some(text.as_str()),
+        .filter_map(|b| match b {
+            ContentBlock::Text(t) => Some(t.as_str()),
             _ => None,
         })
-        .collect::<Vec<_>>()
-        .join("");
-    let mut compacted = Vec::new();
-    if let Some(system) = system {
-        compacted.push(system);
+        .collect::<String>();
+    if summary.trim().is_empty() {
+        return Err(Rejection::InvalidSummary);
     }
-    compacted.push(Message {
+    let mut replacement = Some(Message {
         role: Role::User,
         content: vec![ContentBlock::Text(format!(
             "{}{summary}",
             crate::prompts::COMPACTION_SUMMARY_PREFIX
         ))],
     });
-    compacted.extend(recent_messages);
-    let removed_messages = messages.len().saturating_sub(compacted.len());
-    *messages = compacted;
-    *last_compaction_step = Some(step);
-    let token_savings = used.saturating_sub(response.usage.output_tokens);
-    telemetry::record_context_compaction(removed_messages, token_savings);
-    emit(
-        tx,
-        RuntimeEvent::ContextCompacted {
-            removed_messages,
-            summary_tokens: response.usage.output_tokens as u32,
-        },
-    )
-    .await;
-}
-
-/// Pull `split_at` backwards until the recent window no longer begins with an
-/// orphaned `tool_result`: a message whose `ToolResult` blocks reference
-/// `ToolUse`s that fall outside the window. Anthropic rejects such histories
-/// with a 400 ("unexpected tool_use_id"). Walking back keeps an assistant
-/// `ToolUse` message together with its `ToolResult` message(s) — the window
-/// simply grows past `recent_messages` when a pair straddles the count-based
-/// cut.
-fn align_split_to_tool_boundary(non_system: &[Message], mut split_at: usize) -> usize {
-    while split_at > 0 && window_starts_with_orphaned_tool_result(&non_system[split_at..]) {
-        split_at -= 1;
+    let mut compacted = Vec::new();
+    let mut remaining = split_at;
+    for message in messages {
+        if message.role == Role::System || remaining == 0 {
+            compacted.push(message);
+        } else {
+            remaining -= 1;
+            compacted.extend(replacement.take());
+        }
     }
-    split_at
-}
-
-/// Does the window's first message carry a `ToolResult` whose `ToolUse` is
-/// not inside the window?
-fn window_starts_with_orphaned_tool_result(window: &[Message]) -> bool {
-    let Some(first) = window.first() else {
-        return false;
-    };
-    first
-        .content
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::ToolResult { tool_use_id, .. } => Some(tool_use_id),
-            _ => None,
-        })
-        .any(|tool_use_id| {
-            !window
-                .iter()
-                .flat_map(|message| &message.content)
-                .any(|block| matches!(block, ContentBlock::ToolUse { id, .. } if id == tool_use_id))
-        })
+    if super::context_budget::bounded_tokens(&compacted, budget.available()) > budget.available() {
+        return Err(Rejection::CandidateTooLarge);
+    }
+    Ok(Candidate {
+        removed: history.len().saturating_sub(compacted.len()),
+        messages: compacted,
+        summary_tokens: response.usage.output_tokens.min(u32::MAX as u64) as u32,
+    })
 }
 
 #[cfg(test)]
@@ -242,6 +335,43 @@ mod tests {
     };
 
     use crate::run::CompactionConfig;
+
+    #[allow(clippy::too_many_arguments)] // justified: tests vary model, history, usage and cooldown independently without building a run actor
+    async fn maybe_compact_context(
+        config: &AgentConfig,
+        model: &Arc<dyn ModelAdapter>,
+        messages: &mut Vec<Message>,
+        tx: &mpsc::Sender<RuntimeEvent>,
+        last: &mut Option<u32>,
+        step: u32,
+        usage: &TokenUsage,
+        run_id: RunId,
+        #[cfg(feature = "session-evidence")] evidence: Option<&mut CompactionObservation>,
+    ) {
+        if !due(config, *last, step, usage, messages.len()) {
+            return;
+        }
+        let budget = ContextBudget::estimate(&config.model, messages, &[]).unwrap();
+        if let Ok(candidate) = prepare(
+            Request {
+                config,
+                model,
+                history: messages,
+                tx,
+                run_id,
+                budget,
+                used: usage.input_tokens,
+            },
+            #[cfg(feature = "session-evidence")]
+            evidence,
+        )
+        .await
+        {
+            let _ = tx.send(candidate.event()).await;
+            *messages = candidate.messages;
+            *last = Some(step);
+        }
+    }
 
     /// Minimal mock that returns a fixed summary text.
     struct SummaryMock {
@@ -277,6 +407,30 @@ mod tests {
                 option_adjustments: vec![],
             })
         }
+    }
+
+    #[test]
+    fn cut_keeps_parallel_results_and_pending_corrections_together() {
+        let mut calls = assistant_tool_use_msg("one");
+        calls.content.extend(assistant_tool_use_msg("two").content);
+        let mut results = user_tool_result_msg("two");
+        results.content.extend(user_tool_result_msg("one").content);
+        let history = [
+            user_msg("old"),
+            calls,
+            results,
+            user_msg("change"),
+            user_msg("again"),
+        ];
+        assert_eq!(split(&history, 3, 1000), Ok(1));
+        assert_eq!(split(&history, 0, 1000), Ok(3));
+        let tail = tokens(&history[3]) + tokens(&history[4]);
+        assert_eq!(split(&history, 3, tail + 1), Ok(3));
+        assert_eq!(split(&history, 0, tail), Err(Rejection::ProtectedTooLarge));
+        assert_eq!(
+            split(&history[..2], 0, 1000),
+            Err(Rejection::NoSafeBoundary)
+        );
     }
 
     fn budget_none() -> crate::budget::BudgetConfig {
