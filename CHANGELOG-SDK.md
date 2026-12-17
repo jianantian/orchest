@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.3.0-rc.1]
+
+Release candidate built from Rust workspace 0.3.0-rc.1. See the [release scope](docs/releases/0.3.0.md).
+
 ### Added
 
 - Expose opt-in durable approval, offline decisions and guarded continuation in Rust, Python and Node.

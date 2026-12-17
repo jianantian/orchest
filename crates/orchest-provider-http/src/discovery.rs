@@ -16,8 +16,19 @@ use crate::{defaults, protocol};
 #[non_exhaustive]
 pub struct DiscoveredModel {
     pub id: String,
+    pub name: Option<String>,
+    #[serde(rename = "type")]
+    pub model_type: Option<String>,
+    pub modalities: Option<Value>,
+    pub limit: Option<Value>,
     pub owned_by: Option<String>,
     pub display_name: Option<String>,
+    pub context_window: Option<u64>,
+    pub max_output_tokens: Option<u64>,
+    pub input_modalities: Option<Vec<String>>,
+    pub output_modalities: Option<Vec<String>>,
+    pub effort: Option<Value>,
+    pub api_capabilities: Option<Value>,
     pub max_input_tokens: Option<u64>,
     pub max_tokens: Option<u64>,
     /// Provider-specific fields preserved as reported, including unknown keys.
@@ -59,11 +70,16 @@ impl std::fmt::Debug for ModelDiscovery {
 }
 
 impl ModelDiscovery {
-    /// Prepare an OpenAI or Anthropic listing without sending a request.
+    /// Prepare an OpenAI, OpenCode Go, DeepSeek or Anthropic listing without sending a request.
     pub fn new(provider: &str, api_key: &str) -> Result<Self, ProtocolError> {
         let error = |code, message: &str| ProtocolError::new(code, message).with_provider(provider);
         let entry = protocol::provider_entry(provider)
-            .filter(|entry| matches!(entry.name, "openai" | "anthropic"))
+            .filter(|entry| {
+                matches!(
+                    entry.name,
+                    "openai" | "anthropic" | "deepseek" | "opencode-go"
+                )
+            })
             .ok_or_else(|| {
                 error(
                     ErrorCode::UnsupportedOperation,
@@ -101,7 +117,12 @@ impl ModelDiscovery {
             .retry(reqwest::retry::never())
             .build()
             .map_err(|_| error(ErrorCode::Internal, "cannot create discovery client"))?;
-        let endpoint = Url::parse(&format!("{}/v1/models", entry.default_base_url))
+        let path = if entry.name == "deepseek" {
+            "/models"
+        } else {
+            "/v1/models"
+        };
+        let endpoint = Url::parse(&format!("{}{path}", entry.default_base_url))
             .map_err(|_| error(ErrorCode::Internal, "invalid default discovery endpoint"))?;
         Ok(Self {
             provider: entry.name,

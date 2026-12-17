@@ -14,7 +14,17 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0-rc.1]
+
+Release candidate built from Rust workspace 0.3.0-rc.1. See the [release scope](docs/releases/0.3.0.md).
+
 ### Added
+
+- Preview exact Chat reasoning controls and wire conversions before sending (#428).
+
+- Discover and stream OpenCode Go Chat models with per-conversation headers (#427).
+
+- Discover DeepSeek models and optional protocol, modality and effort metadata on demand (#426).
 
 - Expose opt-in durable approval, offline decisions and guarded continuation in Rust, Python and Node.
 
@@ -81,7 +91,7 @@ except for the items `orchest-provider` re-exports.
 
 ### Changed
 
-- Align the Rust workspace and both SDKs on release version `0.3.0`.
+- Align the Rust workspace and both SDKs on release candidate `0.3.0-rc.1`.
 
 - **Breaking:** Rust TTS duplex startup takes a voice and audio format and
   returns a typed input handle. Rust constructions of `StreamEvent::AudioDelta`
@@ -543,7 +553,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.1...HEAD
+[0.3.0-rc.1]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0-rc.1
 [0.2.0]: https://github.com/jianantian/orchest/releases/tag/v0.2.0
 [2.0.0]: https://github.com/jianantian/orchest/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/jianantian/orchest/compare/v1.1.0...v1.2.0

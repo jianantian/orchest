@@ -48,7 +48,7 @@ pub use catalog::{find_model, find_model_for, list_models, ModelFilter};
 pub use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
 /// Explicit, account-scoped online model discovery.
 #[cfg(feature = "http")]
-pub use orchest_provider_http::discovery;
+pub use orchest_provider_http::{discovery, reasoning};
 
 // Re-export the registry building blocks so impl crates and consumers share one
 // set of entry/config types.
@@ -65,7 +65,8 @@ pub use orchest_provider_core::registry::{Entry, Factory, ProviderConfig};
 #[cfg(feature = "http")]
 pub use orchest_provider_http::{
     create_adapter, create_adapter_from_config, create_adapter_with_facts,
-    normalize_provider_model, ChatModelFacts, NormalizedProviderModel, ProviderRuntimeConfig,
+    create_opencode_go_adapter, normalize_provider_model, ChatModelFacts, NormalizedProviderModel,
+    ProviderRuntimeConfig,
 };
 
 /// The vendor-namespaced facade (`orchest_provider::providers::volcengine::…`).
