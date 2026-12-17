@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Accept idempotent offline decisions and cancellations under the session writer lease.
+
 - Include redacted first-dispatch approval status in session inspection.
 
 - Add versioned ApprovalV1 session facts for first-dispatch approval. Upgrade readers before using durable waits.

@@ -7,3 +7,7 @@ mod report;
 #[cfg(test)]
 mod tests;
 pub use report::{inspect, Clock, Report, Stage, View};
+mod decision;
+#[cfg(feature = "sqlite-session")]
+pub(crate) use decision::under_lease;
+pub use decision::{decide, ApprovalError, Reply};
