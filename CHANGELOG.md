@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Session logs support InputV1 facts. Upgrade readers before consuming these records.
+
 - Define versioned reliable user submissions scoped to a session instance and work origin.
 
 - Check SessionInspection and ConditionalResume capabilities independently.

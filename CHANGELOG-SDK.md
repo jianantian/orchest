@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Session logs support InputV1 facts. Upgrade readers before consuming these records.
+
 - Inspect an existing SQLite session with Python `inspect_session` or Node
   `inspectSession`. Pass its observation to resume only the inspected prefix.
   Node returns integers above the safe range as decimal strings.
