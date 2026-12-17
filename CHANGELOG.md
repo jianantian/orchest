@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0-rc.1]
+
+Release candidate built from Rust workspace 0.3.0-rc.1. See the [release scope](docs/releases/0.3.0.md).
+
 ### Added
 
 - Preview exact Chat reasoning controls and wire conversions before sending (#428).
@@ -87,7 +91,7 @@ except for the items `orchest-provider` re-exports.
 
 ### Changed
 
-- Align the Rust workspace and both SDKs on release version `0.3.0`.
+- Align the Rust workspace and both SDKs on release candidate `0.3.0-rc.1`.
 
 - **Breaking:** Rust TTS duplex startup takes a voice and audio format and
   returns a typed input handle. Rust constructions of `StreamEvent::AudioDelta`
