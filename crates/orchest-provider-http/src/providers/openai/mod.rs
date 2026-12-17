@@ -26,7 +26,7 @@ pub struct OpenAiProfile;
 pub static OPENAI_PROFILE: OpenAiProfile = OpenAiProfile;
 
 impl OpenAiProfile {
-    fn reasoning(cx: &ResolvedModel<'_>) -> Option<bool> {
+    pub(crate) fn reasoning(cx: &ResolvedModel<'_>) -> Option<bool> {
         if let Some(row) = cx.catalog {
             return Some(row.thinking.is_some());
         }
@@ -129,7 +129,7 @@ fn resolve_api_key(config: &ProviderConfig) -> Result<String, ModelError> {
 
 /// Resolve the OpenAI endpoint (config / `OPENAI_API_URL` / `OPENAI_BASE_URL` /
 /// default) and append the canonical Chat path.
-fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
+pub(crate) fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
     let api_url = config_api_url
         .map(String::from)
         .or_else(|| env::var("OPENAI_API_URL").ok())

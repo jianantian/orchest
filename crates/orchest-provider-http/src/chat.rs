@@ -126,7 +126,7 @@ impl ChatAdapter {
         )?))
     }
 
-    #[allow(clippy::result_large_err)] // ProtocolError carries diagnostic context
+    #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
     pub(crate) fn configured(
         config: &ProviderConfig,
         resolved: &ResolvedModel<'_>,
@@ -163,7 +163,7 @@ impl ChatAdapter {
     }
 
     /// Session headers must stay on the original endpoint.
-    #[allow(clippy::result_large_err)] // ProtocolError carries diagnostic context
+    #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
     pub(crate) fn with_session_headers(
         mut self,
         headers: Vec<(&'static str, String)>,

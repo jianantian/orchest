@@ -367,4 +367,21 @@ async fn go_discovery_retains_gateway_facts() {
     let caps = m.capabilities.as_ref().unwrap();
     assert_eq!(caps["tools"]["supported"], true);
     assert_eq!(caps["reasoning"]["effort"][0], "low");
+    let config = orchest_provider::ProviderRuntimeConfig {
+        model: "opencode-go/chat/foo/bar".into(),
+        api_url: None,
+        api_key: None,
+        api_key_env: None,
+        max_tokens: None,
+    };
+    let mut opts = orchest_protocol::RequestOptions::default();
+    opts.thinking = orchest_protocol::ThinkingLevel::Low;
+    let check = || orchest_provider::reasoning::preflight(&config, Some(&result), &opts).unwrap();
+    assert!(check().exact());
+    opts.thinking = orchest_protocol::ThinkingLevel::High;
+    assert!(
+        !orchest_provider::reasoning::preflight(&config, Some(&result), &opts)
+            .unwrap()
+            .exact()
+    );
 }

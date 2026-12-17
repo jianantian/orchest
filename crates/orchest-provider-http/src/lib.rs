@@ -25,6 +25,7 @@ pub use catalog::{
 pub mod defaults;
 pub mod discovery;
 pub mod pricing;
+pub mod reasoning;
 pub use pricing::ChatModelFacts;
 pub mod registry;
 pub mod types;

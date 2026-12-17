@@ -29,7 +29,7 @@ fn resolve_api_key(config: &ProviderConfig) -> Result<String, ModelError> {
         })
 }
 
-fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
+pub(crate) fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
     let api_url = config_api_url
         .map(String::from)
         .unwrap_or_else(|| defaults::deepseek::API_URL.to_string());

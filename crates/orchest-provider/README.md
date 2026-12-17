@@ -113,3 +113,25 @@ The Go listing can include other model types. Select only models that support
 Chat Completions and the tools you use. Messages and Responses are unsupported.
 Local HTTP fixtures cover concurrent sessions, streaming and tool results.
 Live subscription inference is unverified.
+
+### Preview a reasoning choice
+
+For OpenAI, DeepSeek and OpenCode Go Chat, check the same options you will
+pass to the agent. Supply a page from the same deployment and credentials or
+use `None` for catalog evidence only.
+
+```rust
+use orchest_protocol::ThinkingLevel;
+let mut agent = orchest::run::AgentConfig::default();
+agent.model.options.thinking = ThinkingLevel::High;
+let plan = orchest_provider::reasoning::preflight(&config, page.as_ref(), &agent.model.options)?;
+if !plan.exact() {
+    return Err(format!("cannot send {:?} exactly: {:?}", plan.requested, plan.wire).into());
+}
+// Start the agent with this config and adapter.
+```
+
+The SDK default Medium sends high to DeepSeek. Off sends an explicit disable
+there, but omits effort on canonical Chat, which does not guarantee thinking
+is off. Fixed indicates no adjustable effort, Unknown means no evidence.
+The preview reports wire fields only. It cannot confirm internal model behavior.

@@ -16,6 +16,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Preview exact Chat reasoning controls and wire conversions before sending (#428).
+
 - Discover and stream OpenCode Go Chat models with per-conversation headers (#427).
 
 - Discover DeepSeek models and optional protocol, modality and effort metadata on demand (#426).

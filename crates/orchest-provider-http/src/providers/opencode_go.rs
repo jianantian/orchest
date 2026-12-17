@@ -3,7 +3,7 @@ use crate::protocol::ResolvedModel;
 use orchest_protocol::{ChatModel, ErrorCode, ProtocolError};
 use orchest_provider_core::registry::ProviderConfig;
 
-#[allow(clippy::result_large_err)] // ProtocolError carries diagnostic context
+#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
 pub fn build_chat_adapter(
     config: &ProviderConfig,
     resolved: &ResolvedModel<'_>,

@@ -339,3 +339,94 @@ async fn go_conversations_are_isolated() {
         orchest_provider::create_adapter("opencode-go/messages/x", Some("fixture".into())).is_err()
     );
 }
+
+#[tokio::test]
+async fn reasoning_preview_matches_both_streamed_steps() {
+    use orchest_protocol::ThinkingLevel::*;
+    use orchest_provider::reasoning::{preflight, Control, Wire};
+    let config = |model: &str| ProviderRuntimeConfig {
+        model: model.into(),
+        api_key: None,
+        api_key_env: None,
+        api_url: None,
+        max_tokens: None,
+    };
+    let defaults = RequestOptions::default();
+    assert_eq!(defaults.thinking, Medium);
+    assert_eq!(
+        preflight(&config("openai/chat/gpt-4o"), None, &defaults)
+            .unwrap()
+            .control,
+        Control::Fixed
+    );
+    for (model, level, wire, exact) in [
+        (
+            "deepseek/chat/deepseek-flash",
+            Medium,
+            Wire::Effort("high".into()),
+            false,
+        ),
+        ("deepseek/chat/deepseek-flash", Off, Wire::Disabled, true),
+        (
+            "deepseek/chat/deepseek-flash",
+            Max,
+            Wire::Effort("max".into()),
+            true,
+        ),
+        (
+            "deepseek/chat/deepseek-flash",
+            Minimal,
+            Wire::Effort("low".into()),
+            false,
+        ),
+        ("openai/chat/o3-mini", Low, Wire::Effort("low".into()), true),
+        ("openai/chat/o3-mini", Off, Wire::Omitted, false),
+        (
+            "openai/chat/o3-mini",
+            XHigh,
+            Wire::Effort("high".into()),
+            false,
+        ),
+        (
+            "openai/chat/o3-future",
+            Medium,
+            Wire::Effort("medium".into()),
+            false,
+        ),
+        (
+            "opencode-go/chat/vendor/new",
+            High,
+            Wire::Effort("high".into()),
+            false,
+        ),
+    ] {
+        let mut options = defaults.clone();
+        options.thinking = level;
+        let plan = preflight(&config(model), None, &options).unwrap();
+        assert_eq!(plan.exact(), exact, "{model} {plan:?}");
+        assert_eq!(plan.wire, wire);
+        if model.ends_with("future") || model.ends_with("new") {
+            assert_eq!(plan.control, Control::Unknown);
+        }
+        let path = if model.starts_with("opencode-go") {
+            "/inference/go/v1/chat/completions"
+        } else {
+            "/v1/chat/completions"
+        };
+        let bodies = tokio::time::timeout(
+            Duration::from_secs(5),
+            conversation(model, "reason", path, options),
+        )
+        .await
+        .unwrap();
+        assert_eq!(bodies.len(), 2);
+        for body in bodies {
+            match &wire {
+                Wire::Disabled => assert_eq!(body["thinking"]["type"], "disabled"),
+                Wire::Effort(value) => assert_eq!(body["reasoning_effort"], value.as_str()),
+                Wire::Omitted => assert!(body.get("reasoning_effort").is_none()),
+                _ => panic!(),
+            }
+        }
+    }
+}
