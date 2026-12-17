@@ -70,6 +70,7 @@
 | 会话检查 | 功能 | 会话恢复第二阶段。Rust、Python 和 Node 可只读查看执行终态、未结算调用、用量与配置差异。接管前重新核对实例与日志位置。[PR #405](https://github.com/jianantian/orchest/pull/405) · [PRD](../archive/iteration/session-inspection/prd.md) · [验收报告](../archive/iteration/session-inspection/verification.md) |
 | 可靠输入 | 功能 | 会话恢复第三阶段。Rust、Python 和 Node 支持按实例和提交 ID 判重、查询及撤回。更正在工具组闭合后纳入，后续输入按持久终态逐项推进。[PR #414](https://github.com/jianantian/orchest/pull/414) · [PRD](../archive/iteration/reliable-input/prd.md) · [验收报告](../archive/iteration/reliable-input/verification.md) |
 | 持久审批 | 功能 | 会话恢复第四阶段。显式启用后可跨进程检查、答复和继续首次工具审批。派发标记已落盘但结果缺失时，交由宿主核对，禁止自动重派。[PR #423](https://github.com/jianantian/orchest/pull/423) · [PRD](../archive/iteration/durable-approval/prd.md) · [验收报告](../archive/iteration/durable-approval/verification.md) · [四阶段复查](../review/session-recovery.md) |
+| 会话恢复端到端回归 | 测试 | 同一 SQLite 实例串联两次压缩、只读检查、可靠更正和持久审批。SDK CI 已覆盖 Rust 发起、Python 答复和 Node 接管。[PR #425](https://github.com/jianantian/orchest/pull/425) · [验收与复现](./session-recovery-e2e/prd.md) |
 
 ## 迭代编号约定
 
@@ -82,10 +83,6 @@
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
 Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
-
-### 会话恢复端到端回归
-
-[实施项 #424](https://github.com/jianantian/orchest/issues/424) 在同一 SQLite 实例上验证压缩、检查、可靠输入、持久审批和再次压缩。见[验收与复现](./session-recovery-e2e/prd.md)。
 
 ### v1.2 — 语音契约补齐与新 provider（历史发行，Git 标签 `v1.2.0`）
 
