@@ -2,7 +2,7 @@
 
 > 前瞻方向、里程碑与成功指标见 [direction.md](./direction.md)。本文只记录版本状态与依赖关系。
 
-[模型在线发现和思考等级](provider-discovery/prd.md) · #426–#428
+[模型在线发现和思考等级](provider-discovery/prd.md) · #426–#428、#430
 
 ## 迭代节奏
 

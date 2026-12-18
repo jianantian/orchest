@@ -397,6 +397,12 @@ impl ModelAdapter for MessagesAdapter {
         options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if options.thinking == ThinkingLevel::Disabled {
+            return Err(ModelError::internal(
+                "Explicit none unsupported",
+                "unsupported_reasoning",
+            ));
+        }
         if options.response_format == ResponseFormat::JsonObject {
             return Err(ModelError::internal(
                 "Messages protocol does not support json_object response format",

@@ -227,6 +227,8 @@ impl ChatAdapter {
         tools: &[ToolDef],
     ) -> Result<(Value, Vec<OptionAdjustment>), ModelError> {
         let cx = self.cx();
+        self.profile
+            .validate_functions(&cx, effective_options.thinking, !tools.is_empty())?;
         let mut api_messages: Vec<Value> = Vec::new();
         let mut adjustments = Vec::new();
 

@@ -1,4 +1,4 @@
-//! Chat reasoning preflight. Reports the SDK request, never a server's internal effort.
+//! Reasoning preflight for Chat and explicit OpenAI Responses. Reports the SDK request, never a server's internal effort.
 use crate::{
     discovery::ModelPage,
     protocol::{self, Protocol, ResolvedModel, CANONICAL_CHAT},
@@ -35,7 +35,9 @@ impl ReasoningPlan {
     pub fn exact(&self) -> bool {
         matches!(&self.control, Control::Selectable(levels) if levels.contains(&self.requested))
             && match &self.wire {
-                Wire::Disabled => self.requested == ThinkingLevel::Off,
+                Wire::Disabled => {
+                    matches!(self.requested, ThinkingLevel::Off | ThinkingLevel::Disabled)
+                }
                 Wire::Effort(s) => name(self.requested) == s,
                 Wire::Omitted => false,
             }
@@ -102,13 +104,15 @@ pub fn preflight(
         let (effective, _) = protocol::resolve_chat_preflight(profile, &cx, opts)?;
         let mut body = json!({});
         profile.lower_options(&cx, &effective, &mut body);
-        Ok(if body["thinking"]["type"] == "disabled" {
-            Wire::Disabled
-        } else if let Some(value) = body["reasoning_effort"].as_str() {
-            Wire::Effort(value.to_owned())
-        } else {
-            Wire::Omitted
-        })
+        Ok(
+            if body["thinking"]["type"] == "disabled" || body["reasoning_effort"] == "none" {
+                Wire::Disabled
+            } else if let Some(value) = body["reasoning_effort"].as_str() {
+                Wire::Effort(value.to_owned())
+            } else {
+                Wire::Omitted
+            },
+        )
     };
     let wire = lower(options)?;
     let reported = row
@@ -137,6 +141,9 @@ pub fn preflight(
     } else {
         use ThinkingLevel::*;
         let mut levels = Vec::new();
+        if direct && provider.name == "openai" && qualified(route.model) {
+            levels.push(Disabled);
+        }
         for level in [Off, Minimal, Low, Medium, High, XHigh, Max] {
             let mut candidate = options.clone();
             candidate.thinking = level;
@@ -175,4 +182,85 @@ fn name(level: ThinkingLevel) -> &'static str {
         Max => "max",
         _ => "",
     }
+}
+
+/// Joint streaming support for a specific official OpenAI route and tool set.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct StreamingPlan {
+    /// None means the SDK default (Medium). Off explicitly requests omission.
+    pub requested: Option<ThinkingLevel>,
+    pub wire: Wire,
+    /// Includes Disabled for explicit none. Omission is never an exact effort.
+    pub exact_levels: Vec<ThinkingLevel>,
+}
+
+pub(crate) fn qualified(model: &str) -> bool {
+    matches!(
+        model,
+        "gpt-6-luna" | "gpt-5.4-mini" | "gpt-5.4-nano" | "gpt-5.4" | "gpt-5.5"
+    )
+}
+
+pub(crate) fn streaming_plan(
+    model: &str,
+    responses: bool,
+    functions: bool,
+    requested: Option<ThinkingLevel>,
+) -> Result<StreamingPlan, ModelError> {
+    use ThinkingLevel::*;
+    let mut exact_levels = vec![Disabled];
+    if responses || !functions {
+        exact_levels.extend([Low, Medium, High]);
+    }
+    if responses {
+        exact_levels.push(XHigh);
+    }
+    if responses && model == "gpt-6-luna" {
+        exact_levels.push(Max);
+    }
+    let wire = match requested.unwrap_or_default() {
+        Off if responses || !functions || model != "gpt-6-luna" => Wire::Omitted,
+        Disabled => Wire::Disabled,
+        l if exact_levels.contains(&l) => Wire::Effort(name(l).into()),
+        _ => {
+            return Err(ModelError::internal(
+                "Unsupported effort for this route and function set",
+                "unsupported_tool_reasoning",
+            ))
+        }
+    };
+    Ok(StreamingPlan {
+        requested,
+        wire,
+        exact_levels,
+    })
+}
+
+/// Check streaming support before admission. Never rewrites an explicit route.
+/// Unknown models and non-official endpoints have no verified joint matrix.
+pub fn openai_streaming(
+    config: &ProviderRuntimeConfig,
+    functions: bool,
+    requested: Option<ThinkingLevel>,
+) -> Result<StreamingPlan, ModelError> {
+    let route = crate::normalize_provider_model(&config.model)?;
+    let unknown = || ModelError::internal("Unverified OpenAI deployment", "unknown_capability");
+    if route.provider != "openai" || !qualified(route.model) {
+        return Err(unknown());
+    }
+    let url = config.api_url.as_deref();
+    let responses = match route.protocol.unwrap_or(Protocol::Chat) {
+        Protocol::Responses => {
+            providers::openai::responses::url(url)?;
+            true
+        }
+        Protocol::Chat
+            if providers::openai::resolve_url(url)? == crate::defaults::openai::API_URL =>
+        {
+            false
+        }
+        _ => return Err(unknown()),
+    };
+    streaming_plan(route.model, responses, functions, requested)
 }

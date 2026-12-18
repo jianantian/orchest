@@ -36,9 +36,7 @@ pub enum Protocol {
     Messages,
     /// OpenAI Chat Completions API (`/v1/chat/completions`).
     Chat,
-    /// OpenAI Responses API (`/v1/responses`). Parseable/routable identifier —
-    /// stateful, out of scope for Phases 1–2, no factory behind it (ADR "Caution
-    /// on Responses").
+    /// OpenAI Responses API (`/v1/responses`). Explicit only.
     Responses,
 }
 
@@ -157,6 +155,21 @@ pub struct ResolvedModel<'a> {
 /// **no** generic `modify_request(&mut body)` escape hatch: each hook's scope is
 /// its name.
 pub trait ProviderProfile: Send + Sync {
+    fn validate_functions(
+        &self,
+        _cx: &ResolvedModel<'_>,
+        level: ThinkingLevel,
+        _functions: bool,
+    ) -> Result<(), ModelError> {
+        if level == ThinkingLevel::Disabled {
+            return Err(ModelError::internal(
+                "Explicit none unsupported",
+                "unsupported_reasoning",
+            ));
+        }
+        Ok(())
+    }
+
     fn chat_token_limit_field(&self) -> &'static str {
         "max_tokens"
     }
@@ -181,6 +194,7 @@ pub trait ProviderProfile: Send + Sync {
         if options.thinking != ThinkingLevel::Off {
             let effort = match options.thinking {
                 ThinkingLevel::Off => unreachable!(),
+                ThinkingLevel::Disabled => "none",
                 ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
                 ThinkingLevel::Medium => "medium",
                 ThinkingLevel::High | ThinkingLevel::XHigh | ThinkingLevel::Max => "high",
@@ -515,6 +529,7 @@ pub fn resolve_chat_preflight(
     cx: &ResolvedModel<'_>,
     options: &RequestOptions,
 ) -> Result<(RequestOptions, Vec<OptionAdjustment>), ModelError> {
+    profile.validate_functions(cx, options.thinking, false)?;
     let mut effective = options.clone();
     let mut adjustments = Vec::new();
 
@@ -727,7 +742,7 @@ static OPENAI_ENTRY: ProviderEntry = ProviderEntry {
     // normalize_chat_url appends `/v1/chat/completions`.
     default_base_url: "https://api.openai.com",
     default_api_key_env: "OPENAI_API_KEY",
-    protocols: &[Protocol::Chat],
+    protocols: &[Protocol::Chat, Protocol::Responses],
     protocol_aliases: &[],
     path_overrides: &[],
     extra_headers: &[],
@@ -950,13 +965,24 @@ pub fn auto_detect_protocol(entry: &ProviderEntry, model: &str) -> Option<Protoc
     }
 }
 
-/// The protocol factory for `protocol`, or `None` when no factory exists yet
-/// (Messages is born in slice 005; Responses has no factory by design).
-pub fn protocol_factory(protocol: Protocol) -> Option<Box<dyn ProtocolFactory>> {
+pub struct ResponsesProtocolFactory;
+impl ProtocolFactory for ResponsesProtocolFactory {
+    fn protocol(&self) -> Protocol {
+        Protocol::Responses
+    }
+    fn create_adapter(
+        &self,
+        config: &ProviderConfig,
+        resolved: &ResolvedModel<'_>,
+    ) -> Result<Box<dyn ChatModel>, ProtocolError> {
+        (resolved.provider.build_adapter)(config, resolved)
+    }
+}
+pub fn protocol_factory(protocol: Protocol) -> Box<dyn ProtocolFactory> {
     match protocol {
-        Protocol::Chat => Some(Box::new(ChatProtocolFactory)),
-        Protocol::Messages => Some(Box::new(MessagesProtocolFactory)),
-        Protocol::Responses => None,
+        Protocol::Chat => Box::new(ChatProtocolFactory),
+        Protocol::Messages => Box::new(MessagesProtocolFactory),
+        Protocol::Responses => Box::new(ResponsesProtocolFactory),
     }
 }
 

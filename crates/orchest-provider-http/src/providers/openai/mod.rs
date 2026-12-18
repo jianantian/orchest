@@ -3,6 +3,8 @@
 //! Unknown models may request reasoning without advertising support.
 
 mod request;
+pub(crate) mod responses;
+mod stream;
 
 use std::env;
 
@@ -39,6 +41,25 @@ impl OpenAiProfile {
 }
 
 impl ProviderProfile for OpenAiProfile {
+    fn validate_functions(
+        &self,
+        cx: &ResolvedModel<'_>,
+        level: ThinkingLevel,
+        functions: bool,
+    ) -> Result<(), ModelError> {
+        if cx.direct && crate::reasoning::qualified(cx.model) {
+            if functions {
+                crate::reasoning::streaming_plan(cx.model, false, true, Some(level))?;
+            }
+        } else if level == ThinkingLevel::Disabled {
+            return Err(ModelError::internal(
+                "Explicit none unverified",
+                "unsupported_reasoning",
+            ));
+        }
+        Ok(())
+    }
+
     fn chat_token_limit_field(&self) -> &'static str {
         "max_completion_tokens"
     }
@@ -153,6 +174,9 @@ pub fn build_chat_adapter(
     resolved: &ResolvedModel<'_>,
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
     let api_key = resolve_api_key(config).map_err(ProtocolError::from)?;
+    if resolved.protocol == crate::protocol::Protocol::Responses {
+        return responses::build(config, resolved, api_key).map_err(ProtocolError::from);
+    }
     let api_url = resolve_url(config.api_url.as_deref()).map_err(ProtocolError::from)?;
     crate::chat::ChatAdapter::build(config, resolved, api_key, api_url)
 }

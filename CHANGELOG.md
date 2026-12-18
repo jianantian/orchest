@@ -14,6 +14,17 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0-rc.2]
+
+### Added
+
+- Qualify GPT-6 Luna as the primary OpenAI live test model, including Max on Responses and explicit none on Chat with functions.
+- Check streaming functions and reasoning together with `reasoning::openai_streaming`. Select `openai/responses/<model>` for streaming functions with exact reasoning. See the [Rust guide](docs/guide/openai-streaming.md) (#430).
+
+### Changed
+
+- Direct OpenAI Chat rejects known incompatible tool and effort combinations before transmission. `ThinkingLevel::Off` still omits the field. Use `ThinkingLevel::Disabled` for explicit `none` on qualified OpenAI models.
+
 ## [0.3.0-rc.1]
 
 Release candidate built from Rust workspace 0.3.0-rc.1. See the [release scope](docs/releases/0.3.0.md).
@@ -553,7 +564,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.2...HEAD
+[0.3.0-rc.2]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.1...v0.3.0-rc.2
 [0.3.0-rc.1]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0-rc.1
 [0.2.0]: https://github.com/jianantian/orchest/releases/tag/v0.2.0
 [2.0.0]: https://github.com/jianantian/orchest/compare/v1.2.0...v2.0.0

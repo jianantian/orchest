@@ -11,6 +11,7 @@ use crate::response::TokenUsage;
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ThinkingLevel {
+    /// Omit the effort field on OpenAI.
     Off,
     Minimal,
     Low,
@@ -19,6 +20,8 @@ pub enum ThinkingLevel {
     High,
     XHigh,
     Max,
+    /// Require explicit reasoning disablement (OpenAI effort "none").
+    Disabled,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]

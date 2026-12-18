@@ -204,11 +204,11 @@ fn explicit_unsupported_protocol_errors() {
 }
 
 #[test]
-fn responses_is_never_auto_detected_but_has_no_factory() {
+fn responses_requires_explicit_selection() {
     // Responses is opt-in only: explicit selection on a provider that doesn't
     // list it is unsupported, and it is never chosen by auto-detection.
     let result = create_adapter_from_config(ProviderRuntimeConfig {
-        model: "openai/responses/gpt-4.1".into(),
+        model: "deepseek/responses/gpt-4.1".into(),
         api_key: Some("key".into()),
         api_key_env: None,
         api_url: Some("http://localhost".into()),
@@ -216,7 +216,7 @@ fn responses_is_never_auto_detected_but_has_no_factory() {
     });
     match result {
         Err(err) => assert_eq!(err.code.as_deref(), Some("unsupported_protocol")),
-        Ok(_) => panic!("responses is not supported by openai"),
+        Ok(_) => panic!("responses is not supported by deepseek"),
     }
 }
 

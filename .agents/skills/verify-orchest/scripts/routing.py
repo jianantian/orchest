@@ -265,6 +265,9 @@ def validate(records, calls, *, realtime=False):
 
 def verify_identity(run, name, identity, packages, manifest):
     version = packages["version"]
+    if name == "python":
+        # Maturin encodes a SemVer -rc.N suffix as rcN in wheel metadata.
+        version = version.replace("-rc.", "rc")
     check(identity["version"] == version, "wrong SDK version")
     paths = [Path(identity["path"])]
     if name != "rust":
@@ -354,7 +357,7 @@ print(json.dumps(dict(path=orchest.__file__, native=orchest.orchest_py.__file__,
     wrong = json.loads(execute([str(run / "scratch/venv/bin/python"), "-I", "-c", program, str(shadow)],
                                work, run / "routing-shadow", 30, env))
     check(wrong["version"] == "0.0.0" and Path(wrong["native"]).is_relative_to(shadow), "wrong control setup")
-    for obj in (wrong, {**wrong, "version": packages["version"]}):
+    for obj in (wrong, {**wrong, "version": identity["version"]}):
         try:
             verify_identity(run, "python", obj, packages, manifest)
         except RuntimeError:

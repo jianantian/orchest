@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.3.0-rc.2]
+
+Built with Rust workspace 0.3.0-rc.2. Explicit OpenAI Responses model routes support streaming functions with reasoning. Direct Chat now rejects known incompatible combinations before sending the request. The joint preflight and explicit disable control are Rust APIs.
+
 ## [0.3.0-rc.1]
 
 Release candidate built from Rust workspace 0.3.0-rc.1. See the [release scope](docs/releases/0.3.0.md).
