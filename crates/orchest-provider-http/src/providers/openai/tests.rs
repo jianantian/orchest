@@ -492,7 +492,7 @@ use crate::protocol::{provider_entry, Protocol};
 fn openai_migrated_to_protocol_entry() {
     let entry = provider_entry("openai").expect("openai is a protocol entry");
     assert_eq!(entry.name, "openai");
-    assert_eq!(entry.protocols, &[Protocol::Chat]);
+    assert_eq!(entry.protocols, &[Protocol::Chat, Protocol::Responses]);
     assert_eq!(entry.default_api_key_env, "OPENAI_API_KEY");
     assert!(provider_entry("gemini").is_none());
 }
@@ -601,4 +601,48 @@ data: [DONE]
         .await
         .expect("strict does not reject images for the default profile");
     assert_content_block_drop(&response.option_adjustments, "image");
+}
+
+#[test]
+fn chat_functions_preserve_omission_and_explicit_none() {
+    let adapter = ChatAdapter::for_test("openai", "gpt-5.4-mini", defaults::openai::API_URL, 128);
+    let tools = [crate::ToolDef {
+        name: "ping".into(),
+        description: "ping".into(),
+        input_schema: json!({"type":"object"}),
+    }];
+    for thinking in [ThinkingLevel::Off, ThinkingLevel::Disabled] {
+        let opts = RequestOptions {
+            thinking,
+            ..Default::default()
+        };
+        let (body, adjustments) = adapter.request_body_for_test(&[], &tools, &opts).unwrap();
+        assert!(adjustments.is_empty());
+        assert_eq!(body["tools"][0]["function"]["name"], "ping");
+        if thinking == ThinkingLevel::Off {
+            assert!(body.get("reasoning_effort").is_none());
+        } else {
+            assert_eq!(body["reasoning_effort"], "none");
+        }
+    }
+}
+
+#[test]
+fn luna_chat_requires_explicit_none_for_functions() {
+    let adapter = ChatAdapter::for_test("openai", "gpt-6-luna", defaults::openai::API_URL, 128);
+    let tools = [crate::ToolDef {
+        name: "ping".into(),
+        description: "ping".into(),
+        input_schema: json!({"type":"object"}),
+    }];
+    let mut options = default_options();
+    assert!(adapter
+        .request_body_for_test(&[], &tools, &options)
+        .is_err());
+    options.thinking = ThinkingLevel::Disabled;
+    let (body, _) = adapter
+        .request_body_for_test(&[], &tools, &options)
+        .unwrap();
+    assert_eq!(body["reasoning_effort"], "none");
+    assert_eq!(body["tools"][0]["function"]["name"], "ping");
 }

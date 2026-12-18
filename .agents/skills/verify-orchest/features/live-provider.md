@@ -21,6 +21,8 @@ Use `orchest_provider::create_adapter_from_config`, register a Tool, call
 Preconditions: `launch --extended`, passing doctor, and nonempty real provider
 credentials. The default is `deepseek/deepseek-flash` with `DEEPSEEK_API_KEY` from
 the environment or repo `.env`. All overrides and time/token bounds are in SKILL.md.
+For OpenAI acceptance, prefer `VERIFY_MODEL=openai/responses/gpt-6-luna` with
+`OPENAI_API_KEY` and the official endpoint. Keep explicit model overrides intact.
 
 - **Drive.** Run `"$CONTROL" drive --run "$RUN" --feature live-provider`.
   Require model invocation, exactly one `record_probe` start/completion with the

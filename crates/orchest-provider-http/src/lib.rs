@@ -274,12 +274,7 @@ fn create_adapter_via_protocol(
         })?,
     };
 
-    let factory = protocol::protocol_factory(proto).ok_or_else(|| {
-        ModelError::internal(
-            format!("no protocol factory for {proto:?}"),
-            "no_protocol_factory",
-        )
-    })?;
+    let factory = protocol::protocol_factory(proto);
 
     let api_key = resolve_api_key(
         entry.default_api_key_env,

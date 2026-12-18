@@ -264,6 +264,35 @@ fn openai_models() -> LlmProviderInfo {
     // Pricing: USD. max_input_tokens: None — OpenAI does not publish a separate
     // max-input limit distinct from context_window for these models.
     let models = vec![
+        // https://developers.openai.com/api/docs/models/gpt-6-luna
+        LlmModelEntry {
+            model_id: "openai/gpt-6-luna",
+            provider: "openai",
+            display_name: "GPT-6 Luna",
+            description: "面向高频任务的推理模型，函数调用与推理组合使用 Responses",
+            context_window: 1_050_000,
+            max_input_tokens: None,
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: None,
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[ModelScene::General, ModelScene::Agent],
+            pricing: Some(ModelPricing {
+                currency: "USD".into(),
+                tiers: vec![
+                    PricingTier {
+                        max_input_tokens: Some(272_000),
+                        rates: PricingRates::text(0.10, 0.50).with_cache(Some(0.01), Some(0.125)),
+                    },
+                    PricingTier {
+                        max_input_tokens: None,
+                        rates: PricingRates::text(0.20, 0.75).with_cache(Some(0.02), Some(0.25)),
+                    },
+                ],
+            }),
+        },
         LlmModelEntry {
             model_id: "openai/gpt-5.5",
             provider: "openai",
