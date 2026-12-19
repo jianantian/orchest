@@ -23,6 +23,7 @@ orchest-storage = "=$version"
 orchest-provider = { version = "=$version", features = ["stream", "visual"] }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
+async-trait = "0.1"
 TOML
 cat >src/lib.rs <<'RS'
 #[test]

@@ -50,7 +50,7 @@ pub(crate) async fn parse_openai_sse_stream(
     let mut text = String::new();
     let mut tool_calls: Vec<ToolCallAccum> = Vec::new();
     let mut usage = TokenUsage::default();
-    let mut stop_reason = StopReason::EndTurn;
+    let mut stop_reason = None;
     let mut got_done = false;
     let mut thinking_text = String::new();
     let mut thinking_active = false;
@@ -133,8 +133,12 @@ pub(crate) async fn parse_openai_sse_stream(
                 continue;
             };
 
-            if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-                stop_reason = map_stop_reason(reason);
+            if stop_reason.is_some() && !choice["delta"]["tool_calls"].is_null() {
+                return Err(crate::wire::invalid_call());
+            }
+            if let Some(reason) = choice.get("finish_reason").filter(|v| !v.is_null()) {
+                let raw = reason.as_str().ok_or_else(crate::wire::invalid_call)?;
+                crate::wire::record_stop(&mut stop_reason, map_stop_reason(raw))?;
             }
             let Some(delta) = choice.get("delta") else {
                 continue;
@@ -338,9 +342,11 @@ pub(crate) async fn parse_openai_sse_stream(
         });
     }
 
-    if refused {
-        stop_reason = StopReason::Refusal;
-    }
+    let stop_reason = if refused {
+        StopReason::Refusal
+    } else {
+        stop_reason.unwrap_or(StopReason::EndTurn)
+    };
     crate::wire::validate_calls(&content, &stop_reason)?;
     if let Some(tx) = tx {
         for block in &content {

@@ -1,20 +1,73 @@
-//! A real AgentRun, with independent loopback generation and MCP endpoints.
+//! Real AgentRun with a local counter or an approval-gated loopback MCP tool.
 use orchest::{
     events::RuntimeEvent,
     run::{AgentConfig, AgentRun, RequestResponse},
     tool::{
         mcp::{McpClient, McpHttpClient, McpTool},
         registry::ToolRegistry,
+        Approval, Tool, ToolContext, ToolError, ToolMetadata, ToolOutput,
     },
 };
 use orchest_protocol::ThinkingLevel;
 use orchest_provider::routing::{Api, Deployment, Requirements};
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
 };
+
+struct LocalProbe {
+    calls: AtomicUsize,
+    schema: Value,
+    metadata: ToolMetadata,
+}
+
+#[async_trait::async_trait]
+impl Tool for LocalProbe {
+    fn name(&self) -> &str {
+        "lookup"
+    }
+    fn description(&self) -> &str {
+        "lookup"
+    }
+    fn input_schema(&self) -> &Value {
+        &self.schema
+    }
+    fn output_schema(&self) -> Option<&Value> {
+        None
+    }
+    fn metadata(&self) -> &ToolMetadata {
+        &self.metadata
+    }
+    async fn execute(&self, _: Value, _: &ToolContext) -> Result<ToolOutput, ToolError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(ToolOutput::Immediate(json!("evidence-42")))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Case {
+    Valid,
+    Cut,
+    Conflict,
+    ReverseConflict,
+    LateCall,
+    RefusalDelta,
+    RefusalPart,
+    RefusalItem,
+    IncompleteStart,
+    RefusalDone,
+    IncompleteItem,
+    IncompleteSnapshot,
+    InProgressSnapshot,
+}
 
 fn frames(values: Vec<Value>) -> String {
     values
@@ -27,7 +80,7 @@ fn frames(values: Vec<Value>) -> String {
         })
         .collect()
 }
-fn events(api: Api, call: bool) -> String {
+fn events(api: Api, call: bool, case: Case) -> String {
     match api {
         Api::Chat => {
             let mut v = if call {
@@ -38,13 +91,23 @@ fn events(api: Api, call: bool) -> String {
             } else {
                 vec![json!({"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]})]
             };
+            if call && matches!(case, Case::Conflict | Case::ReverseConflict) {
+                let index = if case == Case::Conflict { 1 } else { 2 };
+                v.insert(
+                    index,
+                    json!({"choices":[{"delta":{},"finish_reason":"length"}]}),
+                );
+            }
+            if call && case == Case::LateCall {
+                v.swap(0, 1);
+            }
             v.push(json!({"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":2}}));
             frames(v) + "data: [DONE]\n\n"
         }
         Api::Responses => {
             let item =
                 json!({"type":"function_call","call_id":"c1","name":"lookup","arguments":"{}"});
-            let (mut v, output) = if call {
+            let (mut v, mut output) = if call {
                 (
                     vec![
                         json!({"type":"response.output_item.added","output_index":0,"item":item}),
@@ -59,7 +122,36 @@ fn events(api: Api, call: bool) -> String {
                     json!([{"type":"message","content":[{"type":"output_text","text":"ok"}]}]),
                 )
             };
-            v.push(json!({"type":"response.completed","response":{"output":output,"usage":{"input_tokens":7,"output_tokens":2}}}));
+            if call {
+                v[0]["item"]["status"] = json!("in_progress");
+                v[2]["item"]["status"] = json!("completed");
+                output[0]["status"] = json!("completed");
+                match case {
+                    Case::RefusalDelta => v.insert(
+                        0,
+                        json!({
+                            "type":"response.refusal.delta", "output_index":1, "delta":"refused"
+                        }),
+                    ),
+                    Case::RefusalDone => v.push(json!({
+                        "type":"response.refusal.done", "output_index":1, "refusal":"refused"
+                    })),
+                    Case::RefusalPart => v.push(json!({
+                        "type":"response.content_part.done", "output_index":1,
+                        "part":{"type":"refusal","refusal":"refused"}
+                    })),
+                    Case::RefusalItem => v.push(json!({
+                        "type":"response.output_item.done", "output_index":1,
+                        "item":{"type":"message","content":[{"type":"refusal","refusal":"refused"}]}
+                    })),
+                    Case::IncompleteStart => v[0]["item"]["status"] = json!("incomplete"),
+                    Case::IncompleteItem => v[2]["item"]["status"] = json!("incomplete"),
+                    Case::IncompleteSnapshot => output[0]["status"] = json!("incomplete"),
+                    Case::InProgressSnapshot => output[0]["status"] = json!("in_progress"),
+                    _ => {}
+                }
+            }
+            v.push(json!({"type":"response.completed","response":{"status":"completed","output":output,"usage":{"input_tokens":7,"output_tokens":2}}}));
             frames(v)
         }
         Api::Messages => {
@@ -78,13 +170,24 @@ fn events(api: Api, call: bool) -> String {
             }
             let reason = if call { "tool_use" } else { "end_turn" };
             v.extend([json!({"type":"content_block_stop"}),json!({"type":"message_delta","delta":{"stop_reason":reason},"usage":{"output_tokens":2}}),json!({"type":"message_stop"})]);
+            if call && matches!(case, Case::Conflict | Case::ReverseConflict) {
+                let offset = if case == Case::Conflict { 2 } else { 1 };
+                v.insert(
+                    v.len() - offset,
+                    json!({"type":"message_delta","delta":{"stop_reason":"refusal"}}),
+                );
+            }
+            if call && case == Case::LateCall {
+                let stop = v.remove(v.len() - 2);
+                v.insert(1, stop);
+            }
             frames(v)
         }
         _ => unreachable!(),
     }
 }
 
-async fn drive(base: &str, api: Api, cut: bool) {
+async fn drive(base: &str, api: Api, valid: bool, local: Option<Arc<LocalProbe>>) {
     let deployment = Deployment::new("opencode-go", "local-key")
         .unwrap()
         .with_base_url(base)
@@ -106,20 +209,26 @@ async fn drive(base: &str, api: Api, cut: bool) {
             ..Default::default()
         })
         .unwrap();
-    let client = Arc::new(
-        McpHttpClient::connect(&format!("{base}/mcp"), None)
-            .await
-            .unwrap(),
-    );
-    let def = client.list_tools().await.unwrap().pop().unwrap();
     let mut registry = ToolRegistry::new();
-    registry
-        .register(Arc::new(McpTool::new(
-            "local".into(),
-            def,
-            McpClient::Http(client),
-        )))
-        .unwrap();
+    let mcp = local.is_none();
+    if let Some(tool) = local {
+        registry.register(tool).unwrap();
+    } else {
+        let client = Arc::new(
+            McpHttpClient::connect(&format!("{base}/mcp"), None)
+                .await
+                .unwrap(),
+        );
+        let def = client.list_tools().await.unwrap().pop().unwrap();
+
+        registry
+            .register(Arc::new(McpTool::new(
+                "local".into(),
+                def,
+                McpClient::Http(client),
+            )))
+            .unwrap();
+    }
     let mut config = AgentConfig::new("test", Default::default());
     config.model.options = plan.options();
     let (handle, mut rx) = AgentRun::start(
@@ -129,6 +238,7 @@ async fn drive(base: &str, api: Api, cut: bool) {
         registry,
     );
     let mut approvals = 0;
+    let mut dispatched = 0;
     let mut terminal = None;
     while let Some(event) = rx.recv().await {
         match event {
@@ -139,20 +249,32 @@ async fn drive(base: &str, api: Api, cut: bool) {
                     .await
                     .unwrap();
             }
+            RuntimeEvent::ToolDispatched { .. } => dispatched += 1,
             RuntimeEvent::RunCompleted { .. } => terminal = Some(true),
             RuntimeEvent::RunFailed { error, .. } => {
-                assert!(cut, "{error:?}");
+                assert!(!valid, "{error:?}");
                 terminal = Some(false);
             }
             _ => {}
         }
     }
     handle.wait().await;
-    assert_eq!(terminal, Some(!cut));
-    assert_eq!(approvals, usize::from(!cut));
+    assert_eq!(approvals, usize::from(valid && mcp));
+    assert_eq!(dispatched, usize::from(valid));
+    assert_eq!(terminal, Some(valid));
 }
 
-async fn scenario(api: Api, cut: bool) {
+async fn scenario(api: Api, case: Case, mcp: bool) {
+    let valid = case == Case::Valid;
+    let probe = Arc::new(LocalProbe {
+        calls: AtomicUsize::new(0),
+        schema: json!({"type":"object"}),
+        metadata: ToolMetadata {
+            approval: Approval::Never,
+            ..Default::default()
+        },
+    });
+
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let mut calls = 0;
@@ -183,7 +305,6 @@ async fn scenario(api: Api, cut: bool) {
                     }
                     "tools/call" => {
                         calls += 1;
-                        assert!(!cut);
                         assert_eq!(rpc["params"], json!({"name":"lookup","arguments":{}}));
                         json!({"content":[{"type":"text","text":"evidence-42"}]})
                     }
@@ -201,8 +322,8 @@ async fn scenario(api: Api, cut: bool) {
                         "{request}"
                     );
                 }
-                let mut stream = events(api, turns == 1);
-                if cut {
+                let mut stream = events(api, turns == 1, case);
+                if case == Case::Cut {
                     let last = stream.trim_end().rfind("\n\n").unwrap();
                     stream.truncate(last + 2);
                 }
@@ -216,18 +337,61 @@ async fn scenario(api: Api, cut: bool) {
                 .unwrap();
         }
     };
-    tokio::select! {_ = server=>unreachable!(), _=drive(&base,api,cut)=>{}}
-    assert_eq!(calls, usize::from(!cut));
-    assert_eq!(turns, if cut { 1 } else { 2 });
+    tokio::select! {_ = server=>unreachable!(), _=drive(&base,api,valid,(!mcp).then(||probe.clone()))=>{}}
+    assert_eq!(calls, usize::from(valid && mcp));
+    assert_eq!(
+        probe.calls.load(Ordering::SeqCst),
+        usize::from(valid && !mcp)
+    );
+    assert_eq!(turns, if valid { 2 } else { 1 });
+}
+
+async fn check(api: Api, case: Case) {
+    for mcp in [false, true] {
+        tokio::time::timeout(Duration::from_secs(8), scenario(api, case, mcp))
+            .await
+            .unwrap_or_else(|_| panic!("{api:?} {case:?} mcp={mcp} timed out"));
+    }
 }
 
 #[tokio::test]
-async fn only_complete_streams_reach_mcp() {
+async fn only_complete_streams_reach_tools() {
     for api in [Api::Chat, Api::Responses, Api::Messages] {
-        for cut in [false, true] {
-            tokio::time::timeout(Duration::from_secs(8), scenario(api, cut))
-                .await
-                .unwrap_or_else(|_| panic!("{api:?} cut={cut} timed out"));
-        }
+        check(api, Case::Valid).await;
+        check(api, Case::Cut).await;
+    }
+}
+
+#[tokio::test]
+async fn chat_conflicts_never_dispatch() {
+    check(Api::Chat, Case::Conflict).await;
+    check(Api::Chat, Case::ReverseConflict).await;
+    check(Api::Chat, Case::LateCall).await;
+}
+
+#[tokio::test]
+async fn messages_conflicts_never_dispatch() {
+    check(Api::Messages, Case::Conflict).await;
+    check(Api::Messages, Case::ReverseConflict).await;
+    check(Api::Messages, Case::LateCall).await;
+}
+
+#[tokio::test]
+async fn responses_refusal_never_dispatches() {
+    check(Api::Responses, Case::RefusalDelta).await;
+    check(Api::Responses, Case::RefusalDone).await;
+    check(Api::Responses, Case::RefusalPart).await;
+    check(Api::Responses, Case::RefusalItem).await;
+}
+
+#[tokio::test]
+async fn responses_unfinished_items_never_dispatch() {
+    for case in [
+        Case::IncompleteStart,
+        Case::IncompleteItem,
+        Case::IncompleteSnapshot,
+        Case::InProgressSnapshot,
+    ] {
+        check(Api::Responses, case).await;
     }
 }

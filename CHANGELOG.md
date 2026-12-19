@@ -17,6 +17,7 @@ except for the items `orchest-provider` re-exports.
 ## [0.3.0-rc.4]
 
 - ELSS Messages sends effort as adaptive thinking by default. Explicit token budgets still request manual thinking (#438).
+- Reject conflicting stop reasons, mixed refusals and calls, and unfinished Responses function items before dispatch (#439).
 - Validate stream completion, tool arguments and call IDs before local or MCP dispatch. Preserve split UTF-8, refusal, reasoning state and usage across the three generation APIs.
 - Add opt-in generation controls and native JSON/SSE clients. See [protocol contracts](docs/guide/protocol-conformance.md) (#435–#437).
 - **Breaking:** Rust callers constructing every field of `RequestOptions` must add `generation: None` or use a default update. Handle `ContentBlock::AssistantPhase` in exhaustive matches.

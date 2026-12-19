@@ -19,15 +19,43 @@ struct Call {
     done: bool,
 }
 
-fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResponse, ModelError> {
-    if response
+// Some compatible endpoints omit status. An explicit unfinished state
+// on either snapshot cannot be superseded by response.completed.
+fn require_completed(item: &Value) -> Result<(), ModelError> {
+    if item
         .get("status")
         .is_some_and(|status| status != "completed")
     {
         return Err(invalid());
     }
+    Ok(())
+}
+
+fn signals_refusal(kind: &str, event: &Value) -> bool {
+    match kind {
+        "response.refusal.delta" | "response.refusal.done" => true,
+        "response.content_part.added" | "response.content_part.done" => {
+            event["part"]["type"] == "refusal"
+        }
+        "response.output_item.added" | "response.output_item.done" => event["item"]["content"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|part| part["type"] == "refusal")),
+        _ => false,
+    }
+}
+
+fn finish(
+    response: &Value,
+    mut calls: HashMap<usize, Call>,
+    refused: bool,
+) -> Result<ModelResponse, ModelError> {
+    require_completed(response)?;
     let mut content = vec![];
-    let mut stop_reason = StopReason::EndTurn;
+    let mut stop_reason = if refused {
+        StopReason::Refusal
+    } else {
+        StopReason::EndTurn
+    };
     for (index, item) in response["output"]
         .as_array()
         .ok_or_else(invalid)?
@@ -53,6 +81,7 @@ fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResp
                 });
             }
             "function_call" => {
+                require_completed(item)?;
                 let call = calls.remove(&index).ok_or_else(invalid)?;
                 if !call.done
                     || call.id != field(item, "call_id")?
@@ -124,6 +153,7 @@ pub(super) async fn parse(
     mut response: reqwest::Response,
     tx: Option<&Sender<StreamEvent>>,
 ) -> Result<ModelResponse, ModelError> {
+    let mut refused = false;
     let mut summaries = std::collections::HashSet::new();
     let mut decoder = crate::wire::Frames::default();
     let mut calls = HashMap::new();
@@ -137,11 +167,16 @@ pub(super) async fn parse(
                     .ok_or_else(invalid)
             };
             let item = &v["item"];
-            let event = match field(&v, "type")? {
+            let kind = field(&v, "type")?;
+            refused |= signals_refusal(kind, &v);
+            let event = match kind {
                 "response.output_text.delta" | "response.refusal.delta" => StreamEvent::Text {
                     delta: field(&v, "delta")?.into(),
                 },
                 "response.output_item.added" if item["type"] == "function_call" => {
+                    if item["status"] != "in_progress" {
+                        require_completed(item)?;
+                    }
                     let id = field(item, "call_id")?.to_owned();
                     let name = field(item, "name")?.to_owned();
                     let call = Call {
@@ -201,6 +236,7 @@ pub(super) async fn parse(
                     }
                 }
                 "response.output_item.done" if item["type"] == "function_call" => {
+                    require_completed(item)?;
                     let call = calls.get_mut(&index()?).ok_or_else(invalid)?;
                     if call.done
                         || call.id != field(item, "call_id")?
@@ -217,7 +253,7 @@ pub(super) async fn parse(
                     }
                 }
                 "response.completed" => {
-                    let response = finish(&v["response"], calls)?;
+                    let response = finish(&v["response"], calls, refused)?;
                     if let Some(tx) = tx {
                         for _ in summaries {
                             let _ = tx

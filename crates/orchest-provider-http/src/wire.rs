@@ -43,6 +43,22 @@ pub fn invalid_call() -> ModelError {
     )
 }
 
+/// Usage-only frames can follow a stop. A later frame must never turn
+/// a refusal, truncation or other terminal decision into permission to call.
+pub(crate) fn record_stop(
+    current: &mut Option<StopReason>,
+    reason: StopReason,
+) -> Result<(), ModelError> {
+    if current.as_ref().is_some_and(|previous| previous != &reason) {
+        return Err(ModelError::internal(
+            "Conflicting stream stop reasons",
+            "stream_error",
+        ));
+    }
+    *current = Some(reason);
+    Ok(())
+}
+
 pub fn validate_calls(content: &[ContentBlock], reason: &StopReason) -> Result<(), ModelError> {
     let mut ids = HashSet::new();
     for block in content {

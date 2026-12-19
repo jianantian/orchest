@@ -25,7 +25,7 @@ options.generation = Some(Box::new(GenerationOptions {
 }));
 ```
 
-将 options 交给有工具定义的请求。设置对每次生成生效，强制调用可能让后续轮次继续请求工具。并行选项只控制模型能否一次返回多个调用。工具执行仍由运行时调度和审批，MCP 工具也走相同流程。流中断、参数损坏或调用 ID 冲突时不要使用已收到的增量自行执行工具。
+将 options 交给有工具定义的请求。设置对每次生成生效，强制调用可能让后续轮次继续请求工具。并行选项只控制模型能否一次返回多个调用。工具执行仍由运行时调度和审批，MCP 工具也走相同流程。只有整轮校验通过，AgentRun 才会派发工具。不要根据参数分片或 `ToolUseEnd` 自行执行工具。流中断、参数损坏、调用 ID 重复、停止原因冲突或拒答与工具调用并存时，本轮失败。Responses 函数项结束事件与最终快照中如有显式状态，均须为 `completed`。
 
 `strict_tools` 控制函数参数，`output_schema` 控制最终输出。服务端校验具体 schema 支持范围。无法映射的选项组合会在发送前报 `unsupported_option`。Responses 的 `reasoning_summary` 需要开启 `include_thinking` 并允许思考。保留完整助手历史以便下一轮回传，不要只取展示文本。参见 [OpenAI 工具调用](https://developers.openai.com/api/docs/guides/function-calling)和 [Anthropic 思考机制](https://platform.claude.com/docs/en/build-with-claude/thinking)。
 
@@ -62,4 +62,4 @@ result?;
 
 Rust 完整构造 `RequestOptions` 时补上 `generation: None` 或使用 `..Default::default()`，穷举内容块时处理 `ContentBlock::AssistantPhase`。旧序列化请求可省略新字段。Python 和 Node 共享解析及运行时修复，新增类型化选项和原生接口目前仅在 Rust 暴露。
 
-本地运行 `cargo test -p orchest-provider --features llm --test model_protocols` 和 `cargo test -p orchest --test protocol_mcp`。前者检查字段、事件、逆序结果和错误，后者通过本地 HTTP 驱动真实 AgentRun、审批及 MCP 往返，分别检查完整流与中断流。在线验收单独记录模型和端点，只代表该部署当次结果。
+本地运行 `cargo test -p orchest-provider --features llm --test model_protocols` 和 `cargo test -p orchest --test protocol_mcp`。前者检查字段、事件、逆序结果和错误，后者通过本地 HTTP 驱动真实 AgentRun，分别统计进程内工具和 MCP 工具的执行次数，同时检查异常流未触发审批或下一轮请求。在线验收单独记录模型和端点，只代表该部署当次结果。

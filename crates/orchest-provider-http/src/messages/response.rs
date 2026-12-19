@@ -248,7 +248,7 @@ pub(super) async fn consume_event_stream(
     let mut block = BlockState::new();
     let mut content_blocks: Vec<ContentBlock> = Vec::new();
     let mut usage = TokenUsage::default();
-    let mut stop_reason = StopReason::EndTurn;
+    let mut stop_reason = None;
     let mut got_message_stop = false;
     let mut first_token_latency: Option<Duration> = None;
 
@@ -290,7 +290,7 @@ pub(super) async fn consume_event_stream(
             match event_type {
                 "error" => return Err(crate::wire::stream_error(&data)),
                 "content_block_start" => {
-                    if block.block_type.is_some() {
+                    if stop_reason.is_some() || block.block_type.is_some() {
                         return Err(crate::wire::invalid_call());
                     }
                     index = incoming;
@@ -315,10 +315,13 @@ pub(super) async fn consume_event_stream(
                     block.on_stop(&data, &mut content_blocks, tx).await?;
                 }
                 "message_delta" => {
-                    if let Some(delta) = data.get("delta") {
-                        if let Some(sr) = delta.get("stop_reason").and_then(|v| v.as_str()) {
-                            stop_reason = map_stop_reason(sr);
+                    let reason = &data["delta"]["stop_reason"];
+                    if !reason.is_null() {
+                        if block.block_type.is_some() {
+                            return Err(crate::wire::invalid_call());
                         }
+                        let raw = reason.as_str().ok_or_else(crate::wire::invalid_call)?;
+                        crate::wire::record_stop(&mut stop_reason, map_stop_reason(raw))?;
                     }
                     if let Some(u) = data.get("usage") {
                         if let Some(ot) = u.get("output_tokens").and_then(|v| v.as_u64()) {
@@ -372,6 +375,7 @@ pub(super) async fn consume_event_stream(
     if block.block_type.is_some() {
         return Err(crate::wire::invalid_call());
     }
+    let stop_reason = stop_reason.unwrap_or(StopReason::EndTurn);
     crate::wire::validate_calls(&content_blocks, &stop_reason)?;
     Ok(StreamOutcome {
         content: content_blocks,
