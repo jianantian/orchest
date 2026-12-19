@@ -32,5 +32,5 @@ fn configure_run() {
     assert_eq!(agent.model.options.thinking, orchest_protocol::ThinkingLevel::High);
 }
 RS
-cp "$root"/crates/orchest-provider/tests/{discovery,chat_routes}.rs tests/
+cp "$root"/crates/orchest-provider/tests/{discovery,chat_routes,model_protocols}.rs tests/
 cargo test

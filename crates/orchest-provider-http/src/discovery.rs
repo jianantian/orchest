@@ -28,6 +28,9 @@ pub struct DiscoveredModel {
     pub input_modalities: Option<Vec<String>>,
     pub output_modalities: Option<Vec<String>>,
     pub effort: Option<Value>,
+    /// Upstream protocol map. Addresses here are informational only.
+    pub api: Option<Value>,
+    pub recommended_api: Option<String>,
     pub api_capabilities: Option<Value>,
     pub max_input_tokens: Option<u64>,
     pub max_tokens: Option<u64>,
@@ -42,6 +45,7 @@ pub struct ModelPage {
     pub provider: String,
     pub endpoint: String,
     pub models: Vec<DiscoveredModel>,
+    pub(crate) scope: Option<u64>,
 }
 
 enum Position {
@@ -59,6 +63,7 @@ pub struct ModelDiscovery {
     timeout: Duration,
     position: Position,
     seen: HashSet<String>,
+    pub(crate) scope: Option<u64>,
 }
 
 impl std::fmt::Debug for ModelDiscovery {
@@ -131,6 +136,7 @@ impl ModelDiscovery {
             timeout: Duration::from_secs(30),
             position: Position::Unstarted,
             seen: HashSet::new(),
+            scope: None,
         })
     }
 
@@ -143,6 +149,7 @@ impl ModelDiscovery {
                     .with_provider(self.provider),
             );
         }
+        self.scope = None;
         self.endpoint = Url::parse(url)
             .ok()
             .filter(|url| {
@@ -258,6 +265,7 @@ impl ModelDiscovery {
             provider: self.provider.to_owned(),
             endpoint: self.endpoint.to_string(),
             models,
+            scope: self.scope,
         }))
     }
 }

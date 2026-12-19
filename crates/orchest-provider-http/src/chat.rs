@@ -6,6 +6,7 @@
 //! divergence is carried as data/behavior on the [`ProviderProfile`] attached to
 //! the resolved entry — there are **no provider-name conditionals** in this core.
 
+mod routed;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -86,8 +87,7 @@ fn encode_image_url_part(source: &MediaSource, detail: Option<&str>) -> Option<V
 /// The shared Chat adapter. Constructed by each provider's `build_chat_adapter`
 /// with a fully resolved endpoint/headers and the provider's profile.
 pub struct ChatAdapter {
-    api_key: String,
-    api_url: String,
+    target: crate::routing::Target,
     model: String,
     max_tokens: Option<u32>,
     direct: bool,
@@ -95,15 +95,12 @@ pub struct ChatAdapter {
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
-    isolated_client: Option<reqwest::Client>,
-    extra_headers: Vec<(&'static str, String)>,
 }
 
 impl std::fmt::Debug for ChatAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatAdapter")
             .field("provider", &self.entry.name)
-            .field("api_url", &self.api_url)
             .field("model", &self.model)
             .field("max_tokens", &self.max_tokens)
             .finish()
@@ -121,8 +118,11 @@ impl ChatAdapter {
         api_key: String,
         api_url: String,
     ) -> Result<Box<dyn ModelAdapter>, ProtocolError> {
+        let mut headers = resolve_headers(resolved.provider);
+        headers.push(("authorization", format!("Bearer {api_key}")));
+        let target = crate::routing::Target::shared(api_url.clone(), headers);
         Ok(Box::new(Self::configured(
-            config, resolved, api_key, api_url,
+            config, resolved, target, &api_url,
         )?))
     }
 
@@ -130,8 +130,8 @@ impl ChatAdapter {
     pub(crate) fn configured(
         config: &ProviderConfig,
         resolved: &ResolvedModel<'_>,
-        api_key: String,
-        api_url: String,
+        target: crate::routing::Target,
+        api_url: &str,
     ) -> Result<Self, ProtocolError> {
         let profile = resolved
             .provider
@@ -140,7 +140,7 @@ impl ChatAdapter {
         let (direct, catalog) = crate::catalog::deployment_model(
             &config.provider,
             resolved.protocol,
-            &api_url,
+            api_url,
             resolved.model,
         );
         let facts = resolved.facts.with_catalog(catalog);
@@ -148,9 +148,7 @@ impl ChatAdapter {
             .check_output(config.max_tokens)
             .map_err(ProtocolError::from)?;
         Ok(ChatAdapter {
-            isolated_client: None,
-            api_key,
-            api_url,
+            target,
             model: resolved.model.to_string(),
             max_tokens: config.max_tokens,
             direct,
@@ -158,32 +156,26 @@ impl ChatAdapter {
             entry: resolved.provider,
             catalog,
             profile,
-            extra_headers: resolve_headers(resolved.provider),
         })
     }
 
-    /// Session headers must stay on the original endpoint.
-    #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
-    pub(crate) fn with_session_headers(
-        mut self,
-        headers: Vec<(&'static str, String)>,
-    ) -> Result<Self, ProtocolError> {
-        self.isolated_client = Some(
-            reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .timeout(std::time::Duration::from_secs(300))
-                .build()
-                .map_err(|_| {
-                    ProtocolError::new(
-                        orchest_protocol::ErrorCode::Internal,
-                        "cannot create session client",
-                    )
-                })?,
-        );
-        self.extra_headers.extend(headers);
-        Ok(self)
+    pub(crate) fn routed(
+        cx: &ResolvedModel<'_>,
+        target: crate::routing::Target,
+        replay: Option<&'static str>,
+    ) -> Self {
+        let profile = routed::profile(cx.direct, replay);
+        Self {
+            target,
+            model: cx.model.into(),
+            max_tokens: None,
+            direct: cx.direct,
+            facts: cx.facts.clone(),
+            entry: cx.provider,
+            catalog: cx.catalog,
+            profile,
+        }
     }
-
     fn cx(&self) -> ResolvedModel<'_> {
         ResolvedModel {
             provider: self.entry,
@@ -202,8 +194,11 @@ impl ChatAdapter {
         let entry = crate::protocol::provider_entry(provider).expect("provider entry");
         let profile = entry.profile_for(Protocol::Chat).unwrap_or(&CANONICAL_CHAT);
         ChatAdapter {
-            api_key: "test-key".to_string(),
-            api_url: api_url.to_string(),
+            target: crate::routing::Target::shared(api_url.into(), {
+                let mut h = resolve_headers(entry);
+                h.push(("authorization", "Bearer test-key".into()));
+                h
+            }),
             model: model.to_string(),
             max_tokens: Some(max_tokens),
             direct: true,
@@ -211,8 +206,6 @@ impl ChatAdapter {
             entry,
             catalog: crate::catalog::find_model(model),
             profile,
-            isolated_client: None,
-            extra_headers: resolve_headers(entry),
         }
     }
 
@@ -484,17 +477,7 @@ impl ModelAdapter for ChatAdapter {
             self.build_request_body(&effective_options, messages, tools)?;
         option_adjustments.extend(body_adjustments);
 
-        let mut request = self
-            .isolated_client
-            .as_ref()
-            .unwrap_or_else(|| crate::http::shared_client())
-            .post(&self.api_url)
-            .bearer_auth(&self.api_key)
-            .json(&body);
-        for (name, value) in &self.extra_headers {
-            request = request.header(*name, value);
-        }
-
+        let request = self.target.post().json(&body);
         let start = Instant::now();
         let response = request.send().await.map_err(|e| {
             telemetry::record_model_error(provider, &self.model, start.elapsed());
@@ -510,7 +493,7 @@ impl ModelAdapter for ChatAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let body_text = if self.isolated_client.is_some() {
+            let body_text = if self.target.isolated() {
                 String::new()
             } else {
                 response.text().await.unwrap_or_default()

@@ -26,6 +26,8 @@ pub mod defaults;
 pub mod discovery;
 pub mod pricing;
 pub mod reasoning;
+mod responses;
+pub mod routing;
 pub use pricing::ChatModelFacts;
 pub mod registry;
 pub mod types;

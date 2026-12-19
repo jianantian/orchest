@@ -1,0 +1,72 @@
+# Rust 模型发现与协议选择
+
+从 0.3.0-rc.3 起，使用 `orchest-provider` 的 `llm` feature 和同版本的
+`orchest-protocol`。按凭据和服务根地址各建一个 Deployment，每次运行单独预检。
+以下代码放在返回 `Result<(), Box<dyn std::error::Error>>` 的异步函数中。
+
+```rust
+use orchest_provider::routing::{Api, Deployment, Requirements};
+use orchest_protocol::ThinkingLevel;
+
+let key = std::env::var("OPENCODE_API_KEY")?;
+let go = Deployment::new("opencode-go", &key)?;
+let mut listing = go.discovery()?;
+let id = "gpt-6-luna";
+let page = loop {
+    let page = listing.next_page().await?.ok_or("model not listed")?;
+    if page.models.iter().any(|m| m.id == id) { break page; }
+};
+let routes = go.routes(Some(&page), id)?;
+println!("{:?} {:?}", routes.recommended(), routes.available());
+let req = Requirements {
+    tools: true,
+    effort: Some(ThinkingLevel::Medium),
+    ..Default::default()
+};
+let plan = routes.preflight(&req)?;
+println!("{:?} {:?}", plan.route().api, plan.wire());
+let options = plan.options();
+let model = plan.bind(Some(("my-client/1", "conversation-42")))?;
+
+// 调用方要求 Responses 时单独预检，失败时直接返回错误。
+let explicit = routes.preflight(&Requirements { api: Some(Api::Responses), ..req })?;
+```
+
+- 原样传入列表中的模型 ID，包括斜杠。列表保留原始 `api` 和 `recommended_api`。
+  可用路由只包含 SDK 和当前部署共同支持的协议。每条路由单独列出输入模态、工具、
+  流式、精确推理档位及上下文、输入和输出上限。调用方自行筛模型和控制预算。
+- 自动选择先检查每条路由能否满足全部要求，再优先选兼容的推荐项。推荐缺失、
+  未知或不兼容时依次选 Responses、Messages、Chat。明确指定协议时只检查该项。
+  预检不发请求。无匹配项时返回原因，不跨服务回退。
+- 默认请求流式文本。三种适配器内部都使用流式传输，调用方可省略事件接收端。
+  路由的显式能力覆盖模型通用能力。缺少流式或模态声明时按协议基础能力支持流式文本，
+  工具、图片和精确推理档位需要额外依据。
+- `effort: None` 使用 SDK 默认 Medium，`Some(ThinkingLevel::Off)` 省略推理选项，
+  `Disabled` 明确关闭，其他档位必须精确匹配。用 `requested()`、`options()` 和
+  `wire()` 分别查看原始要求、运行参数和实际发送的推理选项。
+- 设置 `config.model.options = options`，调用
+  `AgentRun::start(config, input, std::sync::Arc::from(model), registry)`。工具续接和重试始终复用该实例。
+  保留响应中的完整助手消息和工具调用 ID。Go 的 User-Agent 和会话 ID 由应用提供，
+  每个会话使用独立稳定的 ID。新列表仅用于后续运行。
+- `with_base_url` 只接收应用信任的服务根地址，例如 Go 的
+  `https://opencode.ai/inference/go`。凭据用于该根地址下的 `/v1/models` 和预设推理路径。
+  Go 的 Chat 与 Responses 使用 `/openai/v1`，Messages 使用 `/anthropic/v1`。
+  忽略发现数据中的地址，禁止重定向。不同 Deployment 的列表不可混用。
+
+## 从 RC2 迁移
+
+已有 Go Chat 构造器和 [OpenAI 显式路由](openai-streaming.md) 继续可用。
+需要自动选协议时改用上面的发现流程。旧列表需用当前 Deployment 重新获取。
+缺少 API 元数据时，只有官方 OpenAI 已验证的模型可用本地能力表，
+例如 `Deployment::new("openai", &key)?.routes(None, "gpt-6-luna")?`。
+直接服务绑定时传 `None`。自定义根地址不继承官方能力表。其他未知模型返回
+`unknown_capability`，可继续使用已有显式构造器。
+
+## 验收
+
+设置对应服务的凭据后按需执行。每项使用两次真实推理请求。
+
+```sh
+cargo test -p orchest-provider --features llm --test model_protocols live_go_luna -- --ignored
+cargo test -p orchest-provider --features llm --test model_protocols live_openai_luna -- --ignored
+```

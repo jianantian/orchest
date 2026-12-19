@@ -6,12 +6,25 @@ use crate::{
 
 fn fixture(endpoint: String) -> Adapter {
     Adapter {
-        endpoint: format!("{endpoint}/v1/responses"),
+        provider: "openai",
+        target: crate::routing::Target::new(
+            format!("{endpoint}/v1/responses"),
+            &[("authorization", "Bearer secret".into())],
+        )
+        .unwrap(),
         model: "gpt-6-luna".into(),
-        key: "secret".into(),
+
         max_tokens: None,
         facts: ChatModelFacts::default(),
-        caps: ModelCapabilities::default(),
+        caps: ModelCapabilities {
+            reasoning: crate::ReasoningCapability {
+                efforts: crate::reasoning::streaming_plan("gpt-6-luna", true, true, None)
+                    .unwrap()
+                    .exact_levels,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
     }
 }
 const CALL: &str = r#"data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc","call_id":"call","name":"lookup"}}
