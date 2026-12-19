@@ -416,6 +416,7 @@ async fn abnormal_stop_reason_without_tool_use_fails_run_immediately() {
 
 /// First call: tool_use paired with an abnormal stop_reason; then EndTurn.
 struct AbnormalStopToolCallModel {
+    stop: StopReason,
     call_count: AtomicU32,
 }
 
@@ -446,7 +447,7 @@ impl ModelAdapter for AbnormalStopToolCallModel {
                     input: json!({"text": "hello"}),
                 }],
                 usage: TokenUsage::default(),
-                stop_reason: StopReason::ContextWindowExceeded,
+                stop_reason: self.stop.clone(),
                 option_adjustments: vec![],
             })
         } else {
@@ -463,6 +464,7 @@ impl ModelAdapter for AbnormalStopToolCallModel {
 #[tokio::test]
 async fn context_overflow_with_tool_use_is_terminal() {
     let model = Arc::new(AbnormalStopToolCallModel {
+        stop: StopReason::ContextWindowExceeded,
         call_count: AtomicU32::new(0),
     });
     let model_for_run: Arc<dyn ModelAdapter> = model.clone();
@@ -489,6 +491,35 @@ async fn context_overflow_with_tool_use_is_terminal() {
     handle.wait().await;
     assert!(failed);
     assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn abnormal_tool_turn_never_dispatches() {
+    for stop in [
+        StopReason::Refusal,
+        StopReason::MaxTokens,
+        StopReason::Interrupted,
+        StopReason::ContentFilter,
+    ] {
+        let model = Arc::new(AbnormalStopToolCallModel {
+            stop,
+            call_count: AtomicU32::new(0),
+        });
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(FakeTool::echo())).unwrap();
+        let (handle, mut rx) = AgentRun::start(test_config(), "hi".into(), model.clone(), registry);
+        let mut failed = false;
+        while let Some(event) = rx.recv().await {
+            assert!(!matches!(
+                event,
+                RuntimeEvent::ToolCallStarted { .. } | RuntimeEvent::RunCompleted { .. }
+            ));
+            failed |= matches!(event, RuntimeEvent::RunFailed { .. });
+        }
+        handle.wait().await;
+        assert!(failed);
+        assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
+    }
 }
 
 // ── RunCompleted carries the completing turn's stop_reason (v0_13 #220) ─────

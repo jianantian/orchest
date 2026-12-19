@@ -1,6 +1,7 @@
 use super::*;
 use bytes::Bytes;
 use futures_util::stream;
+use serde_json::json;
 
 fn make_stream(chunks: Vec<&str>) -> impl Stream<Item = Result<Bytes, reqwest::Error>> + Unpin {
     stream::iter(
@@ -187,4 +188,39 @@ async fn parse_missing_usage() {
     let usage = r.usage;
     assert_eq!(usage.input_tokens, 0);
     assert_eq!(usage.output_tokens, 0);
+}
+
+#[tokio::test]
+async fn refusal_survives_normal_stop_and_empty_usage_choice() {
+    let stream=make_stream(vec!["data: {\"choices\":[{\"delta\":{\"refusal\":\"no\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":2}}\r\n\r\ndata: [DONE]\r\n\r\n"]);
+    let r = parse_openai_sse_stream(stream, None, None, None, Instant::now())
+        .await
+        .unwrap();
+    assert_eq!(r.stop_reason, StopReason::Refusal);
+    assert_eq!(r.content, vec![ContentBlock::Text("no".into())]);
+    assert_eq!(r.usage.output_tokens, 2);
+}
+
+#[tokio::test]
+async fn incomplete_or_duplicate_calls_are_never_returned() {
+    for (reason, id, args, duplicate) in [
+        ("length", "a", "{}", false),
+        ("tool_calls", "", "{}", false),
+        ("tool_calls", "a", "[]", false),
+        ("tool_calls", "a", "{}", true),
+    ] {
+        let mut calls =
+            vec![json!({"index":0,"id":id,"function":{"name":"lookup","arguments":args}})];
+        if duplicate {
+            let mut second = calls[0].clone();
+            second["index"] = json!(1);
+            calls.push(second);
+        }
+        let data = json!({"choices":[{"delta":{"tool_calls":calls},"finish_reason":reason}]});
+        let stream = make_stream_owned(vec![format!("data: {data}\n\ndata: [DONE]\n\n")]);
+        let err = parse_openai_sse_stream(stream, None, None, None, Instant::now())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("invalid_tool_arguments"));
+    }
 }

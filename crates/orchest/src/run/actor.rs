@@ -2001,6 +2001,26 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
+    // Partial or ambiguous calls must never reach a local or MCP tool.
+    let mut call_ids = std::collections::HashSet::new();
+    if !tool_uses.is_empty()
+        && (response.stop_reason != StopReason::ToolUse
+            || tool_uses.iter().any(|call| {
+                call.id.trim().is_empty()
+                    || call.name.trim().is_empty()
+                    || !call.input.is_object()
+                    || !call_ids.insert(call.id.as_str())
+            }))
+    {
+        emit_run_failed(
+            state,
+            &subs,
+            "invalid or incomplete tool calls",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
     match &response.stop_reason {
         StopReason::EndTurn | StopReason::MaxTokens if tool_uses.is_empty() => {
             let output = json!(text_parts.join(""));

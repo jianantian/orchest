@@ -1,0 +1,7 @@
+# Protocol conformance · RC.4
+
+以官方 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)、[Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) 和 [Messages](https://platform.claude.com/docs/en/api/http/messages) 作为各自协议的依据。SDK 的协议编码和解码独立于具体模型是否上线或支持该功能。已有部署和模型限制仍然生效。
+
+依次完成 [流式事件与工具执行](issues/001-streams/spec.md)、[请求与续接](issues/002-contract/spec.md)、[验收与发布准备](issues/003-qualification/spec.md)。用本地样本验证请求字段、响应终态、工具关联、推理回传和用量。失败、截断、拒答不能触发工具。既有默认请求保持兼容，不能表示的选项明确拒绝。协议事件和内容保留厂商原义，应用层继续共用 ChatModel。
+
+本迭代不新增模型白名单，不调整路由优先级。厂商托管工具与运行时 MCP 分开，协议支持不授权外部执行。独立验证官方示例和异常流，不把单个模型的行为推广到整个协议。

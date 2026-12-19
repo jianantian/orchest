@@ -45,6 +45,7 @@ struct BlockState {
     thinking_text: String,
     signature: String,
     tool_input_json: String,
+    initial_input: Option<Value>,
 }
 
 impl BlockState {
@@ -57,6 +58,7 @@ impl BlockState {
             thinking_text: String::new(),
             signature: String::new(),
             tool_input_json: String::new(),
+            initial_input: None,
         }
     }
 
@@ -68,6 +70,7 @@ impl BlockState {
         self.thinking_text.clear();
         self.signature.clear();
         self.tool_input_json.clear();
+        self.initial_input = block.get("input").cloned();
 
         if let Some(tx) = tx {
             match self.block_type.as_deref() {
@@ -150,14 +153,23 @@ impl BlockState {
         data: &Value,
         content_blocks: &mut Vec<ContentBlock>,
         tx: Option<&mpsc::Sender<StreamEvent>>,
-    ) {
+    ) -> Result<(), ModelError> {
         match self.block_type.as_deref() {
             Some("text") => {
                 content_blocks.push(ContentBlock::Text(self.text.clone()));
             }
             Some("tool_use") => {
-                let input: Value = serde_json::from_str(&self.tool_input_json)
-                    .unwrap_or(Value::Object(Default::default()));
+                let input: Value = if self.tool_input_json.is_empty() {
+                    self.initial_input
+                        .take()
+                        .ok_or_else(crate::wire::invalid_call)?
+                } else {
+                    serde_json::from_str(&self.tool_input_json)
+                        .map_err(|_| crate::wire::invalid_call())?
+                };
+                if !input.is_object() {
+                    return Err(crate::wire::invalid_call());
+                }
                 let id = self.block_id.clone().unwrap_or_default();
                 content_blocks.push(ContentBlock::ToolUse {
                     id: id.clone(),
@@ -198,6 +210,7 @@ impl BlockState {
         self.block_type = None;
         self.block_id = None;
         self.block_name = None;
+        Ok(())
     }
 }
 
@@ -210,7 +223,8 @@ pub(super) async fn consume_event_stream(
     tx: Option<&mpsc::Sender<StreamEvent>>,
     start: Instant,
 ) -> Result<StreamOutcome, ModelError> {
-    let mut buffer = String::new();
+    let mut frames = crate::wire::Frames::default();
+    let mut index = None;
     let mut block = BlockState::new();
     let mut content_blocks: Vec<ContentBlock> = Vec::new();
     let mut usage = TokenUsage::default();
@@ -227,25 +241,8 @@ pub(super) async fn consume_event_stream(
             retry_after_secs: None,
             upstream: None,
         })?;
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-
-        while let Some(pos) = buffer.find("\n\n") {
-            let event_block = buffer[..pos].to_string();
-            buffer = buffer[pos + 2..].to_string();
-
-            let mut event_type = String::new();
-            let mut event_data = String::new();
-            for line in event_block.lines() {
-                if let Some(et) = line.strip_prefix("event: ") {
-                    event_type = et.to_string();
-                } else if let Some(ed) = line.strip_prefix("data: ") {
-                    event_data = ed.to_string();
-                }
-            }
-            if event_data.is_empty() {
-                continue;
-            }
-
+        for frame in frames.push(&chunk)? {
+            let event_data = frame.data;
             let data: Value = serde_json::from_str(&event_data).map_err(|e| ModelError {
                 message: format!("malformed SSE JSON: {e}"),
                 code: Some("invalid_json".into()),
@@ -259,8 +256,24 @@ pub(super) async fn consume_event_stream(
                 })),
             })?;
 
-            match event_type.as_str() {
+            let event_type = frame
+                .event
+                .as_deref()
+                .or_else(|| data["type"].as_str())
+                .unwrap_or("");
+            let incoming = data["index"].as_u64();
+            if matches!(event_type, "content_block_delta" | "content_block_stop")
+                && (block.block_type.is_none() || index != incoming)
+            {
+                return Err(crate::wire::invalid_call());
+            }
+            match event_type {
+                "error" => return Err(crate::wire::stream_error(&data)),
                 "content_block_start" => {
+                    if block.block_type.is_some() {
+                        return Err(crate::wire::invalid_call());
+                    }
+                    index = incoming;
                     if let Some(b) = data.get("content_block") {
                         block.on_start(b, tx).await;
                     }
@@ -273,7 +286,7 @@ pub(super) async fn consume_event_stream(
                     }
                 }
                 "content_block_stop" => {
-                    block.on_stop(&data, &mut content_blocks, tx).await;
+                    block.on_stop(&data, &mut content_blocks, tx).await?;
                 }
                 "message_delta" => {
                     if let Some(delta) = data.get("delta") {
@@ -309,9 +322,13 @@ pub(super) async fn consume_event_stream(
                 }
                 "message_stop" => {
                     got_message_stop = true;
+                    break;
                 }
                 _ => {}
             }
+        }
+        if got_message_stop {
+            break;
         }
     }
 
@@ -326,10 +343,43 @@ pub(super) async fn consume_event_stream(
         });
     }
 
+    if block.block_type.is_some() {
+        return Err(crate::wire::invalid_call());
+    }
+    crate::wire::validate_calls(&content_blocks, &stop_reason)?;
     Ok(StreamOutcome {
         content: content_blocks,
         usage,
         stop_reason,
         first_token_latency,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn incomplete_input_never_becomes_an_empty_object() {
+        for args in [None, Some("{"), Some("[]"), Some("{}")] {
+            let mut events = vec![
+                json!({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"1","name":"lookup","input":{}}}),
+            ];
+            if let Some(partial) = args {
+                events.push(json!({"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":partial}}));
+            }
+            events.extend([
+                json!({"type":"content_block_stop","index":0}),
+                json!({"type":"message_delta","delta":{"stop_reason":"tool_use"}}),
+                json!({"type":"message_stop"}),
+            ]);
+            let stream = futures_util::stream::iter(
+                events
+                    .into_iter()
+                    .map(|v| Ok(Bytes::from(format!("data:{v}\r\n\r\n")))),
+            );
+            let result = consume_event_stream(stream, "fixture", None, Instant::now()).await;
+            assert_eq!(result.is_ok(), matches!(args, None | Some("{}")));
+        }
+    }
 }

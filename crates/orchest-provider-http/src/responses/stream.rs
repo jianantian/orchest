@@ -1,6 +1,6 @@
 //! Responses SSE framing and typed deltas. Only the terminal snapshot authorizes dispatch.
 use crate::{ContentBlock, ModelError, ModelResponse, StopReason, StreamEvent, TokenUsage};
-use orchest_provider_core::sse::SseDecoder;
+
 use serde_json::Value;
 use std::collections::HashMap;
 use tokio::sync::mpsc::Sender;
@@ -20,6 +20,12 @@ struct Call {
 }
 
 fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResponse, ModelError> {
+    if response
+        .get("status")
+        .is_some_and(|status| status != "completed")
+    {
+        return Err(invalid());
+    }
     let mut content = vec![];
     let mut stop_reason = StopReason::EndTurn;
     for (index, item) in response["output"]
@@ -56,6 +62,9 @@ fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResp
                     name: field(item, "name")?.into(),
                     input,
                 });
+                if stop_reason == StopReason::Refusal {
+                    return Err(invalid());
+                }
                 stop_reason = StopReason::ToolUse;
             }
             "message" => {
@@ -78,6 +87,7 @@ fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResp
     if !calls.is_empty() {
         return Err(invalid());
     }
+    crate::wire::validate_calls(&content, &stop_reason)?;
     let u = &response["usage"];
     let usage = TokenUsage {
         input_tokens: u["input_tokens"].as_u64().ok_or_else(invalid)?,
@@ -102,18 +112,10 @@ pub(super) async fn parse(
     mut response: reqwest::Response,
     tx: Option<&Sender<StreamEvent>>,
 ) -> Result<ModelResponse, ModelError> {
-    let mut decoder = SseDecoder::new();
-    let mut bytes = vec![];
+    let mut decoder = crate::wire::Frames::default();
     let mut calls = HashMap::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| invalid())? {
-        bytes.extend_from_slice(&chunk);
-        // Keep partial UTF-8 codepoints until their full line is available.
-        let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else {
-            continue;
-        };
-        let frames = decoder.push(std::str::from_utf8(&bytes[..=end]).map_err(|_| invalid())?);
-        bytes.drain(..=end);
-        for frame in frames {
+        for frame in decoder.push(&chunk)? {
             let v: Value = serde_json::from_str(&frame.data).map_err(|_| invalid())?;
             let index = || {
                 v["output_index"]
@@ -156,7 +158,13 @@ pub(super) async fn parse(
                 }
                 "response.output_item.done" if item["type"] == "function_call" => {
                     let call = calls.get_mut(&index()?).ok_or_else(invalid)?;
-                    if call.done || call.id != field(item, "call_id")? {
+                    if call.done
+                        || call.id != field(item, "call_id")?
+                        || item
+                            .get("arguments")
+                            .is_some_and(|args| args != &call.arguments)
+                        || item.get("name").is_some_and(|name| name != &call.name)
+                    {
                         return Err(invalid());
                     }
                     call.done = true;
@@ -165,7 +173,24 @@ pub(super) async fn parse(
                     }
                 }
                 "response.completed" => return finish(&v["response"], calls),
-                "response.failed" | "response.incomplete" | "error" => return Err(invalid()),
+                "response.failed" => {
+                    return Err(ModelError::internal(
+                        "Responses generation failed",
+                        "response_failed",
+                    ))
+                }
+                "response.incomplete" => {
+                    let code = match v["response"]["incomplete_details"]["reason"].as_str() {
+                        Some("max_output_tokens") => "max_output_tokens",
+                        Some("content_filter") => "content_filter",
+                        _ => "response_incomplete",
+                    };
+                    return Err(ModelError::internal(
+                        "Responses generation incomplete",
+                        code,
+                    ));
+                }
+                "error" => return Err(crate::wire::stream_error(&v)),
                 _ => continue,
             };
             if let Some(tx) = tx {
