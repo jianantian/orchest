@@ -109,16 +109,10 @@ async fn matrix() {
     assert_eq!(routes.preflight(&req).unwrap().route().api, Api::Messages);
     req.inputs.push(Modality::Audio);
     assert!(routes.preflight(&req).is_err());
-    let duo = d.routes(Some(&page), "duo").unwrap();
-    assert_eq!(duo.available().len(), 2);
     req = Requirements {
         effort: Some(ThinkingLevel::Off),
         ..requirements()
     };
-    let Err(err) = duo.preflight(&req) else {
-        panic!("cannot union sibling capabilities")
-    };
-    assert!(err.message.contains("tools") && err.message.contains("streaming"));
     let solo = d.routes(Some(&page), "gpt-6-luna").unwrap();
     assert_eq!(solo.available().len(), 1);
     assert_eq!(solo.available()[0].max_input_tokens, Some(922000));
@@ -151,6 +145,61 @@ async fn matrix() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn split_capabilities_reject_before_any_model_dispatch() {
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let go = service(&server, "opencode-go", "go-key");
+    let page = discover(&server, &go, "unknown").await;
+    let duo = go.routes(Some(&page), "duo").unwrap();
+    assert_eq!(duo.available().len(), 2);
+    let chat = duo.available().iter().find(|r| r.api == Api::Chat).unwrap();
+    let messages = duo
+        .available()
+        .iter()
+        .find(|r| r.api == Api::Messages)
+        .unwrap();
+    assert!(chat.streaming && !chat.tools);
+    assert!(!messages.streaming && messages.tools);
+
+    let request = async {
+        let result = duo.preflight(&Requirements {
+            streaming: true,
+            tools: true,
+            effort: Some(ThinkingLevel::Off),
+            ..Default::default()
+        });
+        // Exercise dispatch if a regression admits the incompatible request.
+        if let Ok(plan) = &result {
+            let model = plan.bind(Some(("client/1", "duo"))).unwrap();
+            let _ = model.complete(&[], &[tool()], &plan.options(), None).await;
+        }
+        // A second discovery GET marks the end of the request without a sleep.
+        go.discovery().unwrap().next_page().await.unwrap().unwrap();
+        result.err()
+    };
+    let count_posts = async {
+        let mut dispatch_count = 0;
+        let data = listing("unknown").to_string();
+        loop {
+            let (headers, _) = exchange(&server, &data, "200 OK").await;
+            if headers.starts_with("GET /v1/models ") {
+                return dispatch_count;
+            }
+            assert!(headers.starts_with("POST "));
+            dispatch_count += 1;
+        }
+    };
+    let (error, dispatch_count) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(request, count_posts)
+    })
+    .await
+    .expect("missing discovery request after preflight");
+    assert_eq!(dispatch_count, 0);
+    let err = error.expect("cannot union sibling capabilities");
+    assert_eq!(err.code.as_deref(), Some("no_compatible_route"));
+    assert!(err.message.contains("tools") && err.message.contains("streaming"));
 }
 
 fn frames(values: Vec<Value>) -> String {
@@ -318,11 +367,12 @@ async fn roundtrip(
 
 #[tokio::test]
 async fn all_protocols_pin_across_refresh_and_retry() {
-    for (api, name, path) in [
-        (Api::Chat, "chat-completions", "/openai/v1/chat/completions"),
-        (Api::Messages, "messages", "/anthropic/v1/messages"),
-        (Api::Responses, "responses", "/openai/v1/responses"),
-    ] {
+    let chat = (Api::Chat, "chat-completions", "/openai/v1/chat/completions");
+    let messages = (Api::Messages, "messages", "/anthropic/v1/messages");
+    let responses = (Api::Responses, "responses", "/openai/v1/responses");
+    for ((api, name, path), (next_api, preferred, next_path)) in
+        [(chat, responses), (messages, chat), (responses, messages)]
+    {
         let s = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let d = service(&s, "opencode-go", "go-key");
         let page = discover(&s, &d, name).await;
@@ -346,6 +396,7 @@ async fn all_protocols_pin_across_refresh_and_retry() {
         assert!(!format!("{err:?}").contains("go-key"));
         assert!(headers.starts_with(&format!("POST {path} ")));
         let gate = tokio::sync::Notify::new();
+        let mut refreshed = None;
         let serve = async {
             for first in [true, false] {
                 let (headers, body) = exchange(&s, &events(api, first), "200 OK").await;
@@ -363,18 +414,7 @@ async fn all_protocols_pin_across_refresh_and_retry() {
                 assert_eq!(body["stream"], true);
                 assert!(body["tools"].is_array());
                 if first {
-                    let preferred = if api == Api::Chat {
-                        "responses"
-                    } else {
-                        "chat-completions"
-                    };
-                    let updated = discover(&s, &d, preferred).await;
-                    let next = d
-                        .routes(Some(&updated), id)
-                        .unwrap()
-                        .preflight(&requirements())
-                        .unwrap();
-                    assert_ne!(next.route().api, api);
+                    refreshed = Some(discover(&s, &d, preferred).await);
                     gate.notify_one();
                 } else {
                     match api {
@@ -403,6 +443,37 @@ async fn all_protocols_pin_across_refresh_and_retry() {
         })
         .await
         .unwrap();
+
+        // Only a newly bound run may use the refreshed recommendation.
+        let updated = refreshed.expect("catalog refreshed between tool calls");
+        let next = d
+            .routes(Some(&updated), id)
+            .unwrap()
+            .preflight(&requirements())
+            .unwrap();
+        assert_eq!(next.route().api, next_api);
+        let model = next.bind(Some(("client/1", "session-b"))).unwrap();
+        let options = next.options();
+        let reply = events(next_api, false);
+        let input = [Message {
+            role: Role::User,
+            content: vec![ContentBlock::Text("Reply ok".into())],
+        }];
+        let ((headers, body), result) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                tokio::join!(
+                    exchange(&s, &reply, "200 OK"),
+                    model.complete(&input, &tools, &options, None)
+                )
+            })
+            .await
+            .expect("new run did not complete on the refreshed route");
+        assert!(headers.starts_with(&format!("POST {next_path} ")));
+        assert!(headers.contains("x-opencode-session: session-b"));
+        assert_eq!(body["model"], id);
+        assert_eq!(body["stream"], true);
+        assert!(body["tools"].is_array());
+        assert_eq!(result.unwrap().stop_reason, StopReason::EndTurn);
     }
 }
 
