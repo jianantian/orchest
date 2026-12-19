@@ -1,5 +1,7 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
+mod turn;
+
 #[cfg(feature = "session-evidence")]
 use crate::session::evidence::{
     AttemptObservation, AttemptOutcome, AttemptPurpose, CompactionObservation, EvidenceField,
@@ -2001,17 +2003,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
-    // Partial or ambiguous calls must never reach a local or MCP tool.
-    let mut call_ids = std::collections::HashSet::new();
-    if !tool_uses.is_empty()
-        && (response.stop_reason != StopReason::ToolUse
-            || tool_uses.iter().any(|call| {
-                call.id.trim().is_empty()
-                    || call.name.trim().is_empty()
-                    || !call.input.is_object()
-                    || !call_ids.insert(call.id.as_str())
-            }))
-    {
+    if !turn::valid(state, &response.stop_reason, &tool_uses) {
         emit_run_failed(
             state,
             &subs,
@@ -2457,6 +2449,18 @@ async fn run_tool_and_handoff_phase(
             input: tool_input.clone(),
         };
 
+        if (continuing || effective_call.input != tool_call.input)
+            && !turn::accepts_input(tool.input_schema(), &effective_call.input)
+        {
+            emit_run_failed(
+                state,
+                subs,
+                "invalid tool input before dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return false;
+        }
         let decision = decide_permission(state, tool.as_ref(), &effective_call);
         emit(
             subs,

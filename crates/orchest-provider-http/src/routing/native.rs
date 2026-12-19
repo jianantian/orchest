@@ -124,20 +124,35 @@ impl NativeClient {
                 part=response.chunk()=>part.map_err(|_|interrupted())?.ok_or_else(interrupted)?,
             };
             for frame in frames.push(&chunk)? {
-                if self.api == Api::Chat && frame.data == "[DONE]" {
+                if self.api == Api::Chat
+                    && frame.data == "[DONE]"
+                    && frame.event.as_deref() != Some("error")
+                {
                     return Ok(());
                 }
-                let data: Value = serde_json::from_str(&frame.data).map_err(|_| invalid())?;
+                let data: Value = wire::parse_json(&frame.data)?;
                 if !data.is_object() {
                     return Err(invalid());
                 }
-                let event = frame
-                    .event
-                    .or_else(|| data["type"].as_str().map(str::to_owned));
+                let event = if self.api == Api::Chat
+                    || (frame.event.is_none() && data.get("type").is_none())
+                {
+                    frame
+                        .event
+                        .or_else(|| data["type"].as_str().map(str::to_owned))
+                } else {
+                    Some(wire::event_type(frame.event.as_deref(), &data)?.to_owned())
+                };
                 let end = match (self.api, event.as_deref()) {
                     (_, Some("error")) => Some(Err(wire::stream_error(&data))),
-                    (Api::Chat, _) if !data["error"].is_null() => {
-                        Some(Err(wire::stream_error(&data)))
+                    (_, _) if !data["error"].is_null() => Some(Err(wire::stream_error(&data))),
+                    (Api::Responses, Some("response.completed"))
+                        if data["response"]
+                            .get("status")
+                            .is_some_and(|s| s != "completed")
+                            || !data["response"]["error"].is_null() =>
+                    {
+                        Some(Err(wire::response_error(&data)))
                     }
                     (Api::Messages, Some("message_stop"))
                     | (Api::Responses, Some("response.completed")) => Some(Ok(())),

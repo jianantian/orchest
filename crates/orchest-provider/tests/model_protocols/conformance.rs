@@ -414,3 +414,36 @@ async fn elss_effort_preserves_signed_tool_roundtrip_and_explicit_controls() {
     assert_eq!(off["thinking"], json!({"type":"disabled"}));
     assert!(off.get("output_config").is_none());
 }
+
+#[tokio::test]
+async fn native_stream_does_not_hide_errors_behind_terminal_labels() {
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    for (provider, api, events) in [
+        ("openai", Api::Chat, "event: error\ndata: [DONE]\n\n"),
+        (
+            "openai",
+            Api::Responses,
+            "event: response.completed\ndata: {\"type\":\"response.failed\"}\n\n",
+        ),
+        (
+            "openai",
+            Api::Responses,
+            "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"incomplete\"}}\n\n",
+        ),
+        (
+            "anthropic",
+            Api::Messages,
+            "event: message_stop\ndata: {\"type\":\"error\"}\n\n",
+        ),
+    ] {
+        let client = service(&server, provider, "test")
+            .native(api, None)
+            .unwrap();
+        let (tx, _rx) = mpsc::channel(4);
+        let (_, result) = tokio::join!(
+            exchange(&server, events, "200 OK"),
+            client.stream(json!({"model":"fixture"}), tx)
+        );
+        assert!(result.is_err(), "{events}");
+    }
+}

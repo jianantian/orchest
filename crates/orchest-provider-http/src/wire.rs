@@ -4,6 +4,32 @@ use orchest_provider_core::sse::{SseDecoder, SseEvent};
 use serde_json::Value;
 use std::collections::HashSet;
 
+mod json;
+pub(crate) use json::parse_json;
+
+pub(crate) fn event_type<'a>(
+    label: Option<&'a str>,
+    data: &'a Value,
+) -> Result<&'a str, ModelError> {
+    let invalid = || ModelError::internal("Invalid SSE event type", "stream_error");
+    let label = label.filter(|s| !matches!(*s, "" | "message"));
+    let kind = data
+        .get("type")
+        .map(|v| v.as_str().ok_or_else(invalid))
+        .transpose()?;
+    if !data.is_object() || matches!((label,kind), (Some(a),Some(b)) if a != b) {
+        return Err(invalid());
+    }
+    let event = kind
+        .or(label)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(invalid)?;
+    if event != "error" && !data["error"].is_null() {
+        return Err(stream_error(data));
+    }
+    Ok(event)
+}
+
 #[derive(Default)]
 pub(crate) struct Frames {
     decoder: SseDecoder,
@@ -31,7 +57,7 @@ impl Frames {
             out.extend(self.decoder.push(line));
             self.line.clear();
         }
-        out.retain(|f| !f.data.is_empty());
+        out.retain(|f| !f.data.is_empty() || f.event.as_deref() == Some("error"));
         Ok(out)
     }
 }

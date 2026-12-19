@@ -4,7 +4,7 @@
 
 [模型在线发现和思考等级](provider-discovery/prd.md) · #426–#428、#430、#432
 
-[三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#439 · RC.4
+[三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4
 
 ## 迭代节奏
 

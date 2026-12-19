@@ -16,6 +16,7 @@ except for the items `orchest-provider` re-exports.
 
 ## [0.3.0-rc.4]
 
+- Validate stream identities, request constraints and the entire tool batch before approval. Tool schemas must be self-contained. Preserve Responses phase per assistant message (#440).
 - ELSS Messages sends effort as adaptive thinking by default. Explicit token budgets still request manual thinking (#438).
 - Reject conflicting stop reasons, mixed refusals and calls, and unfinished Responses function items before dispatch (#439).
 - Validate stream completion, tool arguments and call IDs before local or MCP dispatch. Preserve split UTF-8, refusal, reasoning state and usage across the three generation APIs.

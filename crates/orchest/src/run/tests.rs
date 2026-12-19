@@ -7063,6 +7063,41 @@ async fn before_tool_runs_before_approval_with_modified_input() {
 }
 
 #[tokio::test]
+async fn before_tool_invalid_rewrite_never_reaches_approval() {
+    struct InvalidInput;
+    #[async_trait::async_trait]
+    impl Hook for InvalidInput {
+        async fn before_tool(&self, ctx: &mut ToolHookContext) -> HookAction {
+            ctx.tool_input = json!([]);
+            HookAction::Continue
+        }
+    }
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(Arc::new(GuardedNamedTool { name: "echo" }))
+        .unwrap();
+    let (handle, mut rx) = AgentRun::start(
+        config_with_hook(Arc::new(InvalidInput)),
+        "hi".into(),
+        Arc::new(ToolCallModelAdapter),
+        registry,
+    );
+    let mut failed = false;
+    while let Some(event) = rx.recv().await {
+        assert!(!matches!(
+            event,
+            RuntimeEvent::ApprovalRequested { .. }
+                | RuntimeEvent::PermissionDecided { .. }
+                | RuntimeEvent::ToolDispatched { .. }
+                | RuntimeEvent::ToolCallStarted { .. }
+        ));
+        failed |= matches!(event, RuntimeEvent::RunFailed { .. });
+    }
+    handle.wait().await;
+    assert!(failed);
+}
+
+#[tokio::test]
 async fn before_tool_reject_skips_approval() {
     let model = Arc::new(ToolCallModelAdapter);
     let mut registry = ToolRegistry::new();

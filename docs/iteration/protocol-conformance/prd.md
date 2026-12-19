@@ -9,3 +9,5 @@
 [ELSS Messages 思考与工具续接](issues/004-messages-effort/spec.md)（#438）修正默认请求。仅指定等级时按自适应模式发送，显式预算保留固定模式，关闭思考时不推导预算。
 
 [流式终态冲突](issues/005-terminal-conflicts/spec.md)（#439）要求在工具派发前检查整条流的拒答与结束原因，并核对 Responses 函数项的完成状态。
+
+[工具回合完整性与持续验收](issues/006-turn-validation/spec.md)（#440）按协议保存整轮证据。任何一项不合法时整批不进入审批。用本地及 MCP 两条路径验证。

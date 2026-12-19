@@ -59,7 +59,7 @@ fn input(messages: &[Message]) -> Result<Vec<Value>, ModelError> {
                     ContentBlock::Text(text),
                 ) => {
                     let mut value = json!({"role":role,"content":text});
-                    if let Some(label) = phase {
+                    if let Some(label) = phase.take() {
                         value["phase"] = json!(label);
                     }
                     value
