@@ -6,5 +6,6 @@ Rust callers enumerate model offerings on demand, route a Go conversation with e
 2. [OpenCode Go](issues/002-opencode-go/spec.md) · #427
 3. [Reasoning](issues/003-reasoning/spec.md) · #428
 4. [OpenAI streaming functions and reasoning](issues/004-openai/spec.md) · #430
+5. [Model protocol routing](issues/005-model-protocols/spec.md) · #432
 
 Use local HTTP fixtures and the workspace release gates. Record live service status separately.

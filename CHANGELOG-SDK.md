@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.3.0-rc.3]
+
+Built with Rust workspace 0.3.0-rc.3. Messages preserves streamed reasoning signatures across tool calls. Model protocol discovery and preflight are Rust APIs.
+
 ## [0.3.0-rc.2]
 
 Built with Rust workspace 0.3.0-rc.2. Explicit OpenAI Responses model routes support streaming functions with reasoning. Direct Chat now rejects known incompatible combinations before sending the request. The joint preflight and explicit disable control are Rust APIs.

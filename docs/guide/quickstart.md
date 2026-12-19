@@ -5,6 +5,7 @@
 > Python / TypeScript 用户请看 [SDK · Python](./sdk-python.md) 和 [SDK · TypeScript](./sdk-typescript.md)。
 > 高风险 tool、延迟发现和并行执行请看 [Tool Surface Patterns](./tool-surface.md)。
 
+> RC3 的 Rust 自动选路见 [模型发现与协议选择](model-protocols.md)。
 > RC2 的 OpenAI 调用见 [流式函数与推理](openai-streaming.md)。
 
 ## 1. 前置条件

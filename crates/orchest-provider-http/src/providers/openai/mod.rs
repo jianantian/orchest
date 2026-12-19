@@ -3,8 +3,11 @@
 //! Unknown models may request reasoning without advertising support.
 
 mod request;
-pub(crate) mod responses;
-mod stream;
+use crate::{
+    protocol::Protocol,
+    reasoning::{qualified, streaming_plan},
+    ModelAdapter,
+};
 
 use std::env;
 
@@ -175,10 +178,60 @@ pub fn build_chat_adapter(
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
     let api_key = resolve_api_key(config).map_err(ProtocolError::from)?;
     if resolved.protocol == crate::protocol::Protocol::Responses {
-        return responses::build(config, resolved, api_key).map_err(ProtocolError::from);
+        return build_responses(config, resolved, api_key).map_err(ProtocolError::from);
     }
     let api_url = resolve_url(config.api_url.as_deref()).map_err(ProtocolError::from)?;
     crate::chat::ChatAdapter::build(config, resolved, api_key, api_url)
+}
+
+pub(crate) const ENDPOINT: &str = "https://api.openai.com/v1/responses";
+
+pub(crate) fn responses_url(value: Option<&str>) -> Result<String, ModelError> {
+    let base = value
+        .map(str::to_owned)
+        .or_else(|| std::env::var("OPENAI_API_URL").ok())
+        .or_else(|| std::env::var("OPENAI_BASE_URL").ok())
+        .unwrap_or_else(|| ENDPOINT.into());
+    match base.trim().trim_end_matches('/') {
+        "https://api.openai.com" | "https://api.openai.com/v1" | ENDPOINT => Ok(ENDPOINT.into()),
+        _ => Err(ModelError::internal(
+            "Responses requires the official OpenAI endpoint",
+            "invalid_api_url",
+        )),
+    }
+}
+
+fn build_responses(
+    config: &ProviderConfig,
+    cx: &ResolvedModel<'_>,
+    key: String,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    let endpoint = responses_url(config.api_url.as_deref())?;
+    if !qualified(cx.model) {
+        return Err(ModelError::internal(
+            "Unverified Responses model",
+            "unsupported_model",
+        ));
+    }
+    let (_, catalog) = crate::catalog::deployment_model(
+        "openai",
+        Protocol::Chat,
+        crate::defaults::openai::API_URL,
+        cx.model,
+    );
+    let facts = cx.facts.with_catalog(catalog);
+    facts.check_output(config.max_tokens)?;
+    let mut caps = OPENAI_PROFILE.capabilities(&ResolvedModel {
+        catalog,
+        direct: true,
+        facts: &facts,
+        ..*cx
+    });
+    caps.reasoning.efforts = streaming_plan(cx.model, true, false, None)?.exact_levels;
+    caps.reasoning.replay_metadata_required = true;
+    let target =
+        crate::routing::Target::new(endpoint, &[("authorization", format!("Bearer {key}"))])?;
+    crate::responses::build(cx, config.max_tokens, target, facts, caps)
 }
 
 #[cfg(test)]

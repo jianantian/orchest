@@ -809,9 +809,13 @@ static GO_ENTRY: ProviderEntry = ProviderEntry {
     name: "opencode-go",
     default_base_url: "https://opencode.ai/inference/go",
     default_api_key_env: "OPENCODE_API_KEY",
-    protocols: &[Protocol::Chat],
+    protocols: &[Protocol::Chat, Protocol::Responses, Protocol::Messages],
     protocol_aliases: &[],
-    path_overrides: &[],
+    path_overrides: &[
+        (Protocol::Chat, "/openai/v1/chat/completions"),
+        (Protocol::Responses, "/openai/v1/responses"),
+        (Protocol::Messages, "/anthropic/v1/messages"),
+    ],
     extra_headers: &[],
     profiles: &[],
     build_adapter: crate::providers::opencode_go::build_chat_adapter,
@@ -953,6 +957,13 @@ pub fn recognize_protocol(provider: &str, segment: &str) -> Option<Protocol> {
 /// protocols, falling back to the provider's first (preferred) protocol when the
 /// table's pick is unsupported. `Responses` is never auto-detected.
 pub fn auto_detect_protocol(entry: &ProviderEntry, model: &str) -> Option<Protocol> {
+    // Legacy Chat-first deployments with Responses retain Chat for bare IDs.
+    if entry
+        .protocols
+        .starts_with(&[Protocol::Chat, Protocol::Responses])
+    {
+        return Some(Protocol::Chat);
+    }
     let table_pick = if model.starts_with("claude-") {
         Protocol::Messages
     } else {

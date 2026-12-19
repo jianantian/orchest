@@ -43,6 +43,7 @@ struct BlockState {
     block_name: Option<String>,
     text: String,
     thinking_text: String,
+    signature: String,
     tool_input_json: String,
 }
 
@@ -54,6 +55,7 @@ impl BlockState {
             block_name: None,
             text: String::new(),
             thinking_text: String::new(),
+            signature: String::new(),
             tool_input_json: String::new(),
         }
     }
@@ -64,6 +66,7 @@ impl BlockState {
         self.block_name = block.get("name").and_then(|v| v.as_str()).map(String::from);
         self.text.clear();
         self.thinking_text.clear();
+        self.signature.clear();
         self.tool_input_json.clear();
 
         if let Some(tx) = tx {
@@ -121,6 +124,11 @@ impl BlockState {
                     }
                 }
             }
+            "signature_delta" => {
+                if let Some(fragment) = delta["signature"].as_str() {
+                    self.signature.push_str(fragment);
+                }
+            }
             "thinking_delta" => {
                 if let Some(text) = delta.get("thinking").and_then(|v| v.as_str()) {
                     self.thinking_text.push_str(text);
@@ -165,7 +173,10 @@ impl BlockState {
                     .get("content_block")
                     .and_then(|b| b.get("signature"))
                     .and_then(|v| v.as_str())
-                    .map(String::from);
+                    .map(String::from)
+                    .or_else(|| {
+                        (!self.signature.is_empty()).then(|| std::mem::take(&mut self.signature))
+                    });
                 let thinking_text =
                     (!self.thinking_text.is_empty()).then(|| self.thinking_text.clone());
                 content_blocks.push(ContentBlock::Thinking {

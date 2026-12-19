@@ -8,6 +8,12 @@ pub fn build_chat_adapter(
     config: &ProviderConfig,
     resolved: &ResolvedModel<'_>,
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
+    if resolved.protocol != crate::protocol::Protocol::Chat {
+        return Err(ProtocolError::new(
+            ErrorCode::InvalidRequest,
+            "Use routing::Deployment with Go discovery for this API",
+        ));
+    }
     let mut headers = Vec::new();
     for name in ["user-agent", "x-opencode-session"] {
         let value = config.options[name]
@@ -43,8 +49,13 @@ pub fn build_chat_adapter(
                 && u.fragment().is_none()
         })
         .ok_or_else(|| ProtocolError::new(ErrorCode::InvalidRequest, "invalid Go endpoint"))?;
-    Ok(Box::new(
-        crate::chat::ChatAdapter::configured(config, resolved, key, url.into())?
-            .with_session_headers(headers)?,
-    ))
+    headers.push(("authorization", format!("Bearer {key}")));
+    let target =
+        crate::routing::Target::new(url.to_string(), &headers).map_err(ProtocolError::from)?;
+    Ok(Box::new(crate::chat::ChatAdapter::configured(
+        config,
+        resolved,
+        target,
+        url.as_str(),
+    )?))
 }

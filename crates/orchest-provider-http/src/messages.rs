@@ -35,14 +35,14 @@ use response::consume_event_stream;
 
 /// The shared Messages adapter.
 pub struct MessagesAdapter {
-    api_key: String,
-    api_url: String,
+    target: crate::routing::Target,
     model: String,
     max_tokens: Option<u32>,
     direct: bool,
     facts: crate::ChatModelFacts,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
+    routed: bool,
     profile: &'static dyn ProviderProfile,
 }
 
@@ -50,7 +50,6 @@ impl std::fmt::Debug for MessagesAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MessagesAdapter")
             .field("provider", &self.entry.name)
-            .field("api_url", &self.api_url)
             .field("model", &self.model)
             .field("max_tokens", &self.max_tokens)
             .finish()
@@ -82,18 +81,42 @@ impl MessagesAdapter {
             .check_output(config.max_tokens)
             .map_err(ProtocolError::from)?;
         Ok(Box::new(MessagesAdapter {
-            api_key,
-            api_url,
+            target: crate::routing::Target::shared(
+                api_url,
+                profile.messages_auth_headers(
+                    &ResolvedModel {
+                        direct,
+                        catalog,
+                        facts: &facts,
+                        ..*resolved
+                    },
+                    &api_key,
+                ),
+            ),
             model: resolved.model.to_string(),
             max_tokens: config.max_tokens,
             direct,
             facts,
             entry: resolved.provider,
             catalog,
+            routed: false,
             profile,
         }))
     }
 
+    pub(crate) fn routed(cx: &ResolvedModel<'_>, target: crate::routing::Target) -> Self {
+        Self {
+            target,
+            model: cx.model.into(),
+            max_tokens: None,
+            direct: cx.direct,
+            facts: cx.facts.clone(),
+            entry: cx.provider,
+            catalog: cx.catalog,
+            routed: true,
+            profile: &crate::providers::anthropic::ANTHROPIC_PROFILE,
+        }
+    }
     fn cx(&self) -> ResolvedModel<'_> {
         ResolvedModel {
             provider: self.entry,
@@ -111,17 +134,22 @@ impl MessagesAdapter {
         let profile = entry
             .profile_for(Protocol::Messages)
             .unwrap_or(&CANONICAL_MESSAGES);
-        MessagesAdapter {
-            api_key: "test-key".to_string(),
-            api_url: api_url.to_string(),
+        let mut adapter = MessagesAdapter {
+            target: crate::routing::Target::shared(api_url.into(), vec![]),
             model: model.to_string(),
             max_tokens: Some(max_tokens),
             direct: true,
             facts: crate::ChatModelFacts::default().with_catalog(crate::catalog::find_model(model)),
             entry,
             catalog: crate::catalog::find_model(model),
+            routed: false,
             profile,
-        }
+        };
+        adapter.target = crate::routing::Target::shared(
+            api_url.into(),
+            profile.messages_auth_headers(&adapter.cx(), "test-key"),
+        );
+        adapter
     }
 
     fn content_blocks(
@@ -225,7 +253,8 @@ impl MessagesAdapter {
         // Thinking dialect (adaptive vs budget_tokens) — canonical Messages,
         // gated only by the profile's adaptive detection.
         match options.thinking {
-            ThinkingLevel::Off => {
+            ThinkingLevel::Off if self.routed => {}
+            ThinkingLevel::Off | ThinkingLevel::Disabled => {
                 body["thinking"] = json!({"type": "disabled"});
             }
             level => {
@@ -234,7 +263,7 @@ impl MessagesAdapter {
                 } else {
                     "omitted"
                 };
-                if self.profile.messages_supports_adaptive(&cx) {
+                if self.routed || self.profile.messages_supports_adaptive(&cx) {
                     let effort = match level {
                         ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
                         ThinkingLevel::Medium => "medium",
@@ -397,7 +426,7 @@ impl ModelAdapter for MessagesAdapter {
         options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
-        if options.thinking == ThinkingLevel::Disabled {
+        if !self.routed && options.thinking == ThinkingLevel::Disabled {
             return Err(ModelError::internal(
                 "Explicit none unsupported",
                 "unsupported_reasoning",
@@ -428,11 +457,7 @@ impl ModelAdapter for MessagesAdapter {
             ));
         }
 
-        let mut request = crate::http::shared_client().post(&self.api_url).json(&body);
-        for (name, value) in self.profile.messages_auth_headers(&cx, &self.api_key) {
-            request = request.header(name, value);
-        }
-
+        let request = self.target.post().json(&body);
         let start = Instant::now();
         let response = request.send().await.map_err(|e| {
             telemetry::record_model_error(provider, &self.model, start.elapsed());
@@ -448,7 +473,11 @@ impl ModelAdapter for MessagesAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let body_text = response.text().await.unwrap_or_default();
+            let body_text = if self.target.isolated() {
+                String::new()
+            } else {
+                response.text().await.unwrap_or_default()
+            };
             let upstream_body: Option<Value> = serde_json::from_str(&body_text).ok();
             let (upstream_code, upstream_msg) = upstream_body
                 .as_ref()

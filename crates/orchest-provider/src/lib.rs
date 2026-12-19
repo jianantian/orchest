@@ -48,7 +48,7 @@ pub use catalog::{find_model, find_model_for, list_models, ModelFilter};
 pub use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
 /// Explicit, account-scoped online model discovery.
 #[cfg(feature = "http")]
-pub use orchest_provider_http::{discovery, reasoning};
+pub use orchest_provider_http::{discovery, reasoning, routing};
 
 // Re-export the registry building blocks so impl crates and consumers share one
 // set of entry/config types.

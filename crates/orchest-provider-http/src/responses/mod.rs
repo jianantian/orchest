@@ -1,74 +1,37 @@
 //! Stateless Responses. Replay encrypted reasoning with the assistant history.
 use crate::{
-    protocol::{Protocol, ProviderProfile, ResolvedModel},
-    reasoning::{qualified, streaming_plan, Wire},
     ChatModelFacts, ContentBlock, Message, ModelAdapter, ModelCapabilities, ModelError,
-    ModelResponse, RequestOptions, ResponseFormat, Role, StreamEvent, ToolDef,
+    ModelResponse, RequestOptions, ResponseFormat, Role, StreamEvent, ThinkingLevel, ToolDef,
 };
 use async_trait::async_trait;
-use orchest_provider_core::registry::ProviderConfig;
+
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-pub(crate) const ENDPOINT: &str = "https://api.openai.com/v1/responses";
-
-pub(crate) fn url(value: Option<&str>) -> Result<String, ModelError> {
-    let base = value
-        .map(str::to_owned)
-        .or_else(|| std::env::var("OPENAI_API_URL").ok())
-        .or_else(|| std::env::var("OPENAI_BASE_URL").ok())
-        .unwrap_or_else(|| ENDPOINT.into());
-    match base.trim().trim_end_matches('/') {
-        "https://api.openai.com" | "https://api.openai.com/v1" | ENDPOINT => Ok(ENDPOINT.into()),
-        _ => Err(ModelError::internal(
-            "Responses requires the official OpenAI endpoint",
-            "invalid_api_url",
-        )),
-    }
-}
+mod stream;
 
 struct Adapter {
-    endpoint: String,
-    key: String,
+    provider: &'static str,
+    target: crate::routing::Target,
     model: String,
     max_tokens: Option<u32>,
     facts: ChatModelFacts,
     caps: ModelCapabilities,
 }
 
-pub(super) fn build(
-    config: &ProviderConfig,
-    cx: &ResolvedModel<'_>,
-    key: String,
+pub(crate) fn build(
+    cx: &crate::protocol::ResolvedModel<'_>,
+    max_tokens: Option<u32>,
+    target: crate::routing::Target,
+    facts: ChatModelFacts,
+    caps: ModelCapabilities,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
-    let endpoint = url(config.api_url.as_deref())?;
-    if !qualified(cx.model) {
-        return Err(ModelError::internal(
-            "Unverified Responses model",
-            "unsupported_model",
-        ));
-    }
-    let (_, catalog) = crate::catalog::deployment_model(
-        "openai",
-        Protocol::Chat,
-        crate::defaults::openai::API_URL,
-        cx.model,
-    );
-    let facts = cx.facts.with_catalog(catalog);
-    facts.check_output(config.max_tokens)?;
-    let mut caps = super::OPENAI_PROFILE.capabilities(&ResolvedModel {
-        catalog,
-        direct: true,
-        facts: &facts,
-        ..*cx
-    });
-    caps.reasoning.efforts = streaming_plan(cx.model, true, false, None)?.exact_levels;
-    caps.reasoning.replay_metadata_required = true;
+    facts.check_output(max_tokens)?;
     Ok(Box::new(Adapter {
-        endpoint,
-        key,
+        provider: cx.provider.name,
         model: cx.model.into(),
-        max_tokens: config.max_tokens,
+        max_tokens,
+        target,
         facts,
         caps,
     }))
@@ -92,6 +55,21 @@ fn input(messages: &[Message]) -> Result<Vec<Value>, ModelError> {
                     },
                 ) if v["type"] == "reasoning" && v["encrypted_content"].is_string() => {
                     json!({"type":"reasoning","summary":v["summary"],"encrypted_content":v["encrypted_content"]})
+                }
+                (Role::User, ContentBlock::Image { source, detail }) => {
+                    let url = match source {
+                        crate::MediaSource::Url { url } => url.clone(),
+                        crate::MediaSource::Base64 { media_type, data } => {
+                            format!("data:{media_type};base64,{data}")
+                        }
+                        _ => {
+                            return Err(ModelError::internal(
+                                "Invalid image source",
+                                "invalid_content",
+                            ))
+                        }
+                    };
+                    json!({"role":"user","content":[{"type":"input_image","image_url":url,"detail":detail.as_deref().unwrap_or("auto")}]})
                 }
                 (Role::Assistant, ContentBlock::ToolUse { id, name, input })
                     if pending.insert(id) =>
@@ -133,7 +111,14 @@ impl Adapter {
         tools: &[ToolDef],
         opts: &RequestOptions,
     ) -> Result<Value, ModelError> {
-        let plan = streaming_plan(&self.model, true, !tools.is_empty(), Some(opts.thinking))?;
+        if opts.thinking != ThinkingLevel::Off
+            && !self.caps.reasoning.efforts.contains(&opts.thinking)
+        {
+            return Err(ModelError::internal(
+                "Unsupported Responses effort",
+                "unsupported_tool_reasoning",
+            ));
+        }
         if opts.thinking_budget_tokens.is_some() || opts.cache_policy == crate::CachePolicy::Long {
             return Err(ModelError::internal(
                 "Unsupported Responses budget or cache policy",
@@ -163,10 +148,8 @@ impl Adapter {
                     .collect(),
             );
         }
-        match plan.wire {
-            Wire::Disabled => body["reasoning"] = json!({"effort":"none"}),
-            Wire::Effort(e) => body["reasoning"] = json!({"effort":e}),
-            Wire::Omitted => {}
+        if opts.thinking != ThinkingLevel::Off {
+            body["reasoning"] = json!({"effort":crate::reasoning::name(opts.thinking)});
         }
         let limit = opts.max_tokens.or(self.max_tokens);
         self.facts.check_output(limit)?;
@@ -192,7 +175,7 @@ impl Adapter {
 #[async_trait]
 impl ModelAdapter for Adapter {
     fn provider_name(&self) -> &str {
-        "openai"
+        self.provider
     }
     fn model_name(&self) -> &str {
         &self.model
@@ -210,13 +193,10 @@ impl ModelAdapter for Adapter {
         let body = self.request(messages, tools, opts)?;
         let start = std::time::Instant::now();
         let result = async {
-            let response = crate::http::shared_client()
-                .post(&self.endpoint)
-                .bearer_auth(&self.key)
-                .json(&body)
-                .send()
-                .await
-                .map_err(|_| ModelError::internal("Responses request failed", "request_failed"))?;
+            let response =
+                self.target.post().json(&body).send().await.map_err(|_| {
+                    ModelError::internal("Responses request failed", "request_failed")
+                })?;
             if !response.status().is_success() {
                 let status = response.status().as_u16();
                 let mut err =
@@ -224,18 +204,18 @@ impl ModelAdapter for Adapter {
                 err.status = Some(status);
                 return Err(err);
             }
-            super::stream::parse(response, tx.as_ref()).await
+            stream::parse(response, tx.as_ref()).await
         }
         .await;
         let mut result = result.map_err(|mut e| {
-            crate::telemetry::record_model_error("openai", &self.model, start.elapsed());
-            e.provider = Some("openai".into());
+            crate::telemetry::record_model_error(self.provider, &self.model, start.elapsed());
+            e.provider = Some(self.provider.into());
             e
         })?;
         result.usage.cost_usd = self.facts.cost_usd(&result.usage);
         let elapsed = start.elapsed();
         crate::telemetry::record_model_success(
-            "openai",
+            self.provider,
             &self.model,
             elapsed,
             result.usage.input_tokens,

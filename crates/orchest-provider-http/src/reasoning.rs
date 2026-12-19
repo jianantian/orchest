@@ -170,10 +170,11 @@ pub fn preflight(
     })
 }
 
-fn name(level: ThinkingLevel) -> &'static str {
+pub(crate) fn name(level: ThinkingLevel) -> &'static str {
     use ThinkingLevel::*;
     match level {
         Off => "off",
+        Disabled => "none",
         Minimal => "minimal",
         Low => "low",
         Medium => "medium",
@@ -252,7 +253,7 @@ pub fn openai_streaming(
     let url = config.api_url.as_deref();
     let responses = match route.protocol.unwrap_or(Protocol::Chat) {
         Protocol::Responses => {
-            providers::openai::responses::url(url)?;
+            providers::openai::responses_url(url)?;
             true
         }
         Protocol::Chat
