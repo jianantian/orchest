@@ -34,7 +34,9 @@ fi
 removed=$(comm -23 <(packages "$work/Cargo.lock.orig") <(packages "$root/Cargo.lock") | wc -l)
 # COPYFILE_DISABLE keeps macOS tar from adding AppleDouble (._*) members,
 # which pip unpacks as a second source tree and then fails on.
-COPYFILE_DISABLE=1 tar -czf "$sdist" -C "$work" "$(basename "$root")"
+# --format=pax: PyPI requires pax-format sdists; GNU tar's default (gnu)
+# would downgrade maturin's pax archive and PyPI will reject it.
+COPYFILE_DISABLE=1 tar --format=pax -czf "$sdist" -C "$work" "$(basename "$root")"
 if tar -tzf "$sdist" | grep -Eq '(^|/)\._'; then
   echo "error: $sdist contains AppleDouble (._*) members" >&2
   exit 1
