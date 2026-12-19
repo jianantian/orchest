@@ -25,8 +25,8 @@ For OpenAI acceptance, prefer `VERIFY_MODEL=openai/responses/gpt-6-luna` with
 `OPENAI_API_KEY` and the official endpoint. Keep explicit model overrides intact.
 
 - **Drive.** Run `"$CONTROL" drive --run "$RUN" --feature live-provider`.
-  Require model invocation, exactly one `record_probe` start/completion with the
-  generated nonce, streamed Text content containing that nonce, positive token
+  Require exactly two completed model calls separated by exactly one `record_probe` start/completion with the
+  generated nonce, second-turn streamed Text content containing that nonce, positive token
   usage, and one successful `run_completed` with a normal terminal stop reason.
 - **Read back.** The harness opens the real `journal.json` after the consumer
   exits. It must contain exactly the nonce returned by the tool event. A copied

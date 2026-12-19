@@ -340,3 +340,77 @@ async fn multiple_calls_keep_ids_when_results_arrive_in_reverse() {
         }
     }
 }
+
+#[tokio::test]
+async fn elss_effort_preserves_signed_tool_roundtrip_and_explicit_controls() {
+    let s = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let model =
+        orchest_provider::create_adapter_from_config(orchest_provider::ProviderRuntimeConfig {
+            model: "elss/messages/private/opaque-id".into(),
+            api_key: Some("test-key".into()),
+            api_key_env: None,
+            api_url: Some(format!("http://{}", s.local_addr().unwrap())),
+            max_tokens: Some(1024),
+        })
+        .unwrap();
+    let mut opts = RequestOptions::default();
+    let mut history = vec![Message {
+        role: Role::User,
+        content: vec![ContentBlock::Text("lookup".into())],
+    }];
+    let (first, reply) = request(
+        &s,
+        model.as_ref(),
+        &opts,
+        &events(Api::Messages, true),
+        &history,
+    )
+    .await;
+    let reply = reply.unwrap();
+    assert_eq!(reply.stop_reason, StopReason::ToolUse);
+    history.push(Message {
+        role: Role::Assistant,
+        content: reply.content,
+    });
+    history.push(Message {
+        role: Role::User,
+        content: vec![ContentBlock::ToolResult {
+            tool_use_id: "c1".into(),
+            content: json!("evidence"),
+        }],
+    });
+    let done = events(Api::Messages, false);
+    let (second, reply) = request(&s, model.as_ref(), &opts, &done, &history).await;
+    assert_eq!(reply.unwrap().stop_reason, StopReason::EndTurn);
+    for body in [&first, &second] {
+        assert_eq!(body["model"], "private/opaque-id");
+        assert_eq!(body["max_tokens"], 1024);
+        assert_eq!(
+            body["thinking"],
+            json!({"type":"adaptive","display":"summarized"})
+        );
+        assert_eq!(body["output_config"]["effort"], "medium");
+    }
+    let msgs = &second["messages"];
+    assert_eq!(
+        msgs[1]["content"][0],
+        json!({"type":"thinking","thinking":"trace","signature":"sig"})
+    );
+    assert_eq!(msgs[1]["content"][1]["id"], "c1");
+    assert_eq!(msgs[2]["content"][0]["tool_use_id"], "c1");
+    assert_eq!(msgs[2]["content"][0]["content"], "evidence");
+
+    opts.thinking_budget_tokens = Some(2048);
+    opts.max_tokens = Some(4096);
+    opts.compatibility_policy = orchest_protocol::CompatibilityPolicy::Strict;
+    let (manual, reply) = request(&s, model.as_ref(), &opts, &done, &history).await;
+    reply.unwrap();
+    assert_eq!(manual["thinking"]["type"], "enabled");
+    assert_eq!(manual["thinking"]["budget_tokens"], 2048);
+    assert!(manual.get("output_config").is_none());
+    opts.thinking = ThinkingLevel::Off;
+    let (off, reply) = request(&s, model.as_ref(), &opts, &done, &history).await;
+    reply.unwrap();
+    assert_eq!(off["thinking"], json!({"type":"disabled"}));
+    assert!(off.get("output_config").is_none());
+}

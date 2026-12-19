@@ -165,7 +165,7 @@ def events(output):
     return records, normalized
 
 
-def validate_live(output, nonce, journal, write, prefix):
+def validate_live(output, nonce, journal, write, prefix, *, two_turns=False):
     records, observed = events(output)
     kinds = [e["type"] for e in observed]
     if any(k in kinds for k in ("run_failed", "run_aborted", "tool_call_failed")):
@@ -186,8 +186,16 @@ def validate_live(output, nonce, journal, write, prefix):
     final = next(e for e in observed if e["type"] == "run_completed")
     if nonce not in str(final["output"]) or final.get("stop_reason") not in ("EndTurn", "StopSequence", "end_turn", "stop_sequence"):
         raise RuntimeError("Missing nonce in successful terminal model output")
+    stream_events = observed
+    if two_turns:
+        turn = ["model_call_started", "model_call_completed"]
+        sequence = turn + ["tool_call_started", "tool_call_completed"] + turn + ["run_completed"]
+        if [kind for kind in kinds if kind in sequence] != sequence:
+            raise RuntimeError("Expected two model calls separated by exactly one tool execution")
+        second = kinds.index("model_call_started", kinds.index("tool_call_completed"))
+        stream_events = observed[second:kinds.index("model_call_completed", second)]
     text_chunks = []
-    for e in observed:
+    for e in stream_events:
         if e["type"] != "model_stream_chunk":
             continue
         delta = e.get("delta", {})
@@ -309,7 +317,7 @@ def drive(root, run, feature, work, env, execute, write):
         finally:
             if journal.exists():
                 shutil.copy2(journal, prefix.with_suffix(".journal.jsonl"))
-        proof = validate_live(output, nonce, journal, write, prefix)
+        proof = validate_live(output, nonce, journal, write, prefix, two_turns=mode == "live")
         if feature == "python-binding":
             package_path = Path(proof["identity"]["module"])
             if not package_path.is_relative_to(run / "scratch/venv"):

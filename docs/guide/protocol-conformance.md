@@ -29,6 +29,10 @@ options.generation = Some(Box::new(GenerationOptions {
 
 `strict_tools` 控制函数参数，`output_schema` 控制最终输出。服务端校验具体 schema 支持范围。无法映射的选项组合会在发送前报 `unsupported_option`。Responses 的 `reasoning_summary` 需要开启 `include_thinking` 并允许思考。保留完整助手历史以便下一轮回传，不要只取展示文本。参见 [OpenAI 工具调用](https://developers.openai.com/api/docs/guides/function-calling)和 [Anthropic 思考机制](https://platform.claude.com/docs/en/build-with-claude/thinking)。
 
+### ELSS Messages 的思考选项
+
+在 `elss/messages/<model>` 上，默认的 Medium 发送 `thinking.type=adaptive` 和 `output_config.effort=medium`，保留调用方设置的输出上限。显式设置 `thinking_budget_tokens` 会改用固定预算模式，需确认服务端接受该模式。设置 `ThinkingLevel::Off` 关闭思考。SDK 不根据模型名称猜测支持情况，服务端拒绝时不会自动换模式重试。
+
 ## 原生 JSON 与 SSE
 
 需要使用厂商特有的多模态内容、托管工具、续接参数或事件时，可显式选择部署提供的生成端点。以下示例使用已有的部署和模型 ID。

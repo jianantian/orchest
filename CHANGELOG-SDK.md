@@ -15,7 +15,7 @@ from.
 
 ## [0.3.0-rc.4]
 
-Built with Rust workspace 0.3.0-rc.4. Python and Node share the stream parsing, tool validation and continuation fixes. The new generation options and native clients are Rust-only in this candidate.
+Built with Rust workspace 0.3.0-rc.4. ELSS Messages uses adaptive thinking for effort-only requests. Python and Node share the stream parsing, tool validation and continuation fixes. The new generation options and native clients are Rust-only in this candidate.
 
 ## [0.3.0-rc.3]
 

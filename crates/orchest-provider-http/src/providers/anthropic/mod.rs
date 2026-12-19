@@ -59,9 +59,18 @@ pub fn build_messages_adapter(
     config: &ProviderConfig,
     resolved: &ResolvedModel<'_>,
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
+    build_with_policy(config, resolved, crate::messages::ThinkingPolicy::Profile)
+}
+
+#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context at the factory boundary.
+pub(super) fn build_with_policy(
+    config: &ProviderConfig,
+    resolved: &ResolvedModel<'_>,
+    policy: crate::messages::ThinkingPolicy,
+) -> Result<Box<dyn ChatModel>, ProtocolError> {
     let api_key = resolve_api_key(config).map_err(ProtocolError::from)?;
     let api_url = resolve_url(config.api_url.as_deref()).map_err(ProtocolError::from)?;
-    crate::messages::MessagesAdapter::build(config, resolved, api_key, api_url)
+    crate::messages::MessagesAdapter::build(config, resolved, api_key, api_url, policy)
 }
 
 #[cfg(test)]
