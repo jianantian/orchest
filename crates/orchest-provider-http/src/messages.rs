@@ -163,6 +163,12 @@ impl MessagesAdapter {
             match block {
                 ContentBlock::Text(t) => content.push(json!({"type": "text", "text": t})),
                 ContentBlock::Thinking {
+                    provider_details: Some(v),
+                    ..
+                } if v["type"] == "redacted_thinking" && v["data"].is_string() => {
+                    content.push(json!({"type":"redacted_thinking","data":v["data"]}));
+                }
+                ContentBlock::Thinking {
                     text, signature, ..
                 } => {
                     let mut obj = json!({"type": "thinking"});
@@ -221,7 +227,10 @@ impl MessagesAdapter {
             let api_role = self
                 .profile
                 .messages_wire_role(&cx, &msg.role, &mut adjustments);
-            let content = self.content_blocks(&cx, &msg.content, &mut adjustments);
+            let mut content = self.content_blocks(&cx, &msg.content, &mut adjustments);
+            if api_role == "user" {
+                content.sort_by_key(|block| block["type"] != "tool_result");
+            }
             api_messages.push(json!({"role": api_role, "content": content}));
         }
 
@@ -379,6 +388,7 @@ impl MessagesAdapter {
             body["service_tier"] = json!(tier);
         }
 
+        crate::generation::apply(crate::routing::Api::Messages, options, tools, &mut body)?;
         Ok((body, adjustments))
     }
 

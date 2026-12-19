@@ -63,6 +63,15 @@ impl ProviderProfile for OpenAiProfile {
         Ok(())
     }
 
+    fn chat_content_after_results(&self) -> bool {
+        true
+    }
+    fn chat_input_audio(&self) -> bool {
+        true
+    }
+    fn chat_image_input(&self, _: &ResolvedModel<'_>) -> crate::protocol::ImageInputSupport {
+        crate::protocol::ImageInputSupport::Supported
+    }
     fn chat_token_limit_field(&self) -> &'static str {
         "max_completion_tokens"
     }

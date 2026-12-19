@@ -45,7 +45,9 @@ struct BlockState {
     thinking_text: String,
     signature: String,
     tool_input_json: String,
+    saw_json_delta: bool,
     initial_input: Option<Value>,
+    redacted: Option<String>,
 }
 
 impl BlockState {
@@ -58,7 +60,9 @@ impl BlockState {
             thinking_text: String::new(),
             signature: String::new(),
             tool_input_json: String::new(),
+            saw_json_delta: false,
             initial_input: None,
+            redacted: None,
         }
     }
 
@@ -66,10 +70,12 @@ impl BlockState {
         self.block_type = block.get("type").and_then(|v| v.as_str()).map(String::from);
         self.block_id = block.get("id").and_then(|v| v.as_str()).map(String::from);
         self.block_name = block.get("name").and_then(|v| v.as_str()).map(String::from);
-        self.text.clear();
-        self.thinking_text.clear();
-        self.signature.clear();
+        self.redacted = block["data"].as_str().map(str::to_owned);
+        self.text = block["text"].as_str().unwrap_or_default().to_owned();
+        self.thinking_text = block["thinking"].as_str().unwrap_or_default().to_owned();
+        self.signature = block["signature"].as_str().unwrap_or_default().to_owned();
         self.tool_input_json.clear();
+        self.saw_json_delta = false;
         self.initial_input = block.get("input").cloned();
 
         if let Some(tx) = tx {
@@ -114,6 +120,7 @@ impl BlockState {
             "input_json_delta" => {
                 if let Some(partial) = delta.get("partial_json").and_then(|v| v.as_str()) {
                     first_token_latency.get_or_insert_with(|| start.elapsed());
+                    self.saw_json_delta = true;
                     self.tool_input_json.push_str(partial);
                     if let Some(tx) = tx {
                         if let Some(id) = &self.block_id {
@@ -159,7 +166,7 @@ impl BlockState {
                 content_blocks.push(ContentBlock::Text(self.text.clone()));
             }
             Some("tool_use") => {
-                let input: Value = if self.tool_input_json.is_empty() {
+                let input: Value = if !self.saw_json_delta {
                     self.initial_input
                         .take()
                         .ok_or_else(crate::wire::invalid_call)?
@@ -189,8 +196,7 @@ impl BlockState {
                     .or_else(|| {
                         (!self.signature.is_empty()).then(|| std::mem::take(&mut self.signature))
                     });
-                let thinking_text =
-                    (!self.thinking_text.is_empty()).then(|| self.thinking_text.clone());
+                let thinking_text = Some(std::mem::take(&mut self.thinking_text));
                 content_blocks.push(ContentBlock::Thinking {
                     text: thinking_text,
                     signature: signature.clone(),
@@ -204,6 +210,20 @@ impl BlockState {
                         })
                         .await;
                 }
+            }
+            Some("redacted_thinking") => {
+                let opaque = self
+                    .redacted
+                    .take()
+                    .filter(|v| !v.is_empty())
+                    .ok_or_else(|| {
+                        ModelError::internal("Missing redacted block data", "invalid_content")
+                    })?;
+                content_blocks.push(ContentBlock::Thinking {
+                    text: None,
+                    signature: None,
+                    provider_details: Some(json!({"type":"redacted_thinking","data":opaque})),
+                });
             }
             _ => {}
         }
@@ -280,6 +300,12 @@ pub(super) async fn consume_event_stream(
                 }
                 "content_block_delta" => {
                     if let Some(delta) = data.get("delta") {
+                        if delta["type"] == "input_json_delta"
+                            && (block.block_type.as_deref() != Some("tool_use")
+                                || !delta["partial_json"].is_string())
+                        {
+                            return Err(crate::wire::invalid_call());
+                        }
                         block
                             .on_delta(delta, &mut first_token_latency, start, tx)
                             .await;
@@ -361,7 +387,7 @@ mod tests {
 
     #[tokio::test]
     async fn incomplete_input_never_becomes_an_empty_object() {
-        for args in [None, Some("{"), Some("[]"), Some("{}")] {
+        for args in [None, Some(""), Some("{"), Some("[]"), Some("{}")] {
             let mut events = vec![
                 json!({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"1","name":"lookup","input":{}}}),
             ];

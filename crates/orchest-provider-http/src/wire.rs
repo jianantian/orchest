@@ -75,6 +75,18 @@ pub fn stream_error(v: &Value) -> ModelError {
     err
 }
 
+pub fn response_error(v: &Value) -> ModelError {
+    if v["type"] == "response.failed" || v["response"]["status"] == "failed" {
+        return ModelError::internal("Responses generation failed", "response_failed");
+    }
+    let code = match v["response"]["incomplete_details"]["reason"].as_str() {
+        Some("max_output_tokens") => "max_output_tokens",
+        Some("content_filter") => "content_filter",
+        _ => "response_incomplete",
+    };
+    ModelError::internal("Responses generation incomplete", code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

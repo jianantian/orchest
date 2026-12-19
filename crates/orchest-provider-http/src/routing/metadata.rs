@@ -61,6 +61,18 @@ fn route(api: Api, row: &DiscoveredModel, meta: &Value) -> Route {
     }) {
         inputs.push(Modality::Image);
     }
+    if api == Api::Chat
+        && modalities.is_some_and(|items| {
+            items.iter().any(|v| {
+                matches!(
+                    v.as_str(),
+                    Some("audio" | "audio/wav" | "audio/mpeg" | "audio/mp3")
+                )
+            })
+        })
+    {
+        inputs.push(Modality::Audio);
+    }
     let replay = match meta
         .pointer("/compatibility/reasoning_field")
         .and_then(Value::as_str)

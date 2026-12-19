@@ -2,6 +2,8 @@
 //! The wire adapters are immutable once bound, including during retries.
 mod bind;
 mod metadata;
+mod native;
+pub use native::{NativeClient, NativeEvent};
 mod plan;
 mod target;
 pub use plan::{ModelRoutes, Plan, Requirements, Route};

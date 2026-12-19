@@ -38,7 +38,16 @@ fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResp
             "reasoning" => {
                 field(item, "encrypted_content")?;
                 content.push(ContentBlock::Thinking {
-                    text: None,
+                    text: item["summary"]
+                        .as_array()
+                        .map(|parts| {
+                            parts
+                                .iter()
+                                .filter_map(|p| p["text"].as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .filter(|s| !s.is_empty()),
                     signature: None,
                     provider_details: Some(item.clone()),
                 });
@@ -68,6 +77,9 @@ fn finish(response: &Value, mut calls: HashMap<usize, Call>) -> Result<ModelResp
                 stop_reason = StopReason::ToolUse;
             }
             "message" => {
+                if let Some(phase) = item["phase"].as_str() {
+                    content.push(ContentBlock::AssistantPhase(phase.into()));
+                }
                 for part in item["content"].as_array().ok_or_else(invalid)? {
                     match field(part, "type")? {
                         "output_text" => {
@@ -112,6 +124,7 @@ pub(super) async fn parse(
     mut response: reqwest::Response,
     tx: Option<&Sender<StreamEvent>>,
 ) -> Result<ModelResponse, ModelError> {
+    let mut summaries = std::collections::HashSet::new();
     let mut decoder = crate::wire::Frames::default();
     let mut calls = HashMap::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| invalid())? {
@@ -144,6 +157,37 @@ pub(super) async fn parse(
                     }
                     StreamEvent::ToolUseStart { id, name }
                 }
+                "response.reasoning_summary_text.delta" => {
+                    let key = (index()?, v["summary_index"].as_u64().ok_or_else(invalid)?);
+                    if summaries.insert(key) {
+                        if let Some(tx) = tx {
+                            let _ = tx.send(StreamEvent::ThinkingStart).await;
+                        }
+                    }
+                    StreamEvent::Thinking {
+                        delta: field(&v, "delta")?.into(),
+                    }
+                }
+                "response.reasoning_summary_text.done" => {
+                    let key = (index()?, v["summary_index"].as_u64().ok_or_else(invalid)?);
+                    if !summaries.remove(&key) {
+                        continue;
+                    }
+                    StreamEvent::ThinkingEnd {
+                        signature: None,
+                        provider_details: None,
+                    }
+                }
+                "response.function_call_arguments.done" => {
+                    let call = calls
+                        .get(&index()?)
+                        .filter(|c| !c.done)
+                        .ok_or_else(invalid)?;
+                    if field(&v, "arguments")? != call.arguments {
+                        return Err(invalid());
+                    }
+                    continue;
+                }
                 "response.function_call_arguments.delta" => {
                     let call = calls
                         .get_mut(&index()?)
@@ -172,23 +216,22 @@ pub(super) async fn parse(
                         id: call.id.clone(),
                     }
                 }
-                "response.completed" => return finish(&v["response"], calls),
-                "response.failed" => {
-                    return Err(ModelError::internal(
-                        "Responses generation failed",
-                        "response_failed",
-                    ))
+                "response.completed" => {
+                    let response = finish(&v["response"], calls)?;
+                    if let Some(tx) = tx {
+                        for _ in summaries {
+                            let _ = tx
+                                .send(StreamEvent::ThinkingEnd {
+                                    signature: None,
+                                    provider_details: None,
+                                })
+                                .await;
+                        }
+                    }
+                    return Ok(response);
                 }
-                "response.incomplete" => {
-                    let code = match v["response"]["incomplete_details"]["reason"].as_str() {
-                        Some("max_output_tokens") => "max_output_tokens",
-                        Some("content_filter") => "content_filter",
-                        _ => "response_incomplete",
-                    };
-                    return Err(ModelError::internal(
-                        "Responses generation incomplete",
-                        code,
-                    ));
+                "response.failed" | "response.incomplete" => {
+                    return Err(crate::wire::response_error(&v))
                 }
                 "error" => return Err(crate::wire::stream_error(&v)),
                 _ => continue,

@@ -49,6 +49,8 @@ pub enum MediaSource {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[non_exhaustive]
 pub enum ContentBlock {
+    /// Phase of the following assistant text on a Responses turn.
+    AssistantPhase(String),
     Text(String),
     Thinking {
         text: Option<String>,
