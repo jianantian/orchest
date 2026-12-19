@@ -23,7 +23,7 @@ packages() {
 
 cp "$root/Cargo.lock" "$work/Cargo.lock.orig"
 (cd "$root" && cargo metadata --format-version 1 >/dev/null)
-added=$(comm -13 <(packages "$work/Cargo.lock.orig") <(packages "$root/Cargo.lock")))
+added=$(comm -13 <(packages "$work/Cargo.lock.orig") <(packages "$root/Cargo.lock"))
 if [[ -n "$added" ]]; then
   echo "error: pruning would add or change lockfile entries:" >&2
   echo "$added" >&2
