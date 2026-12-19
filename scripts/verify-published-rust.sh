@@ -33,4 +33,6 @@ fn configure_run() {
 }
 RS
 cp "$root"/crates/orchest-provider/tests/{discovery,chat_routes,model_protocols}.rs tests/
+cp -R "$root"/crates/orchest-provider/tests/model_protocols tests/
+cp "$root"/crates/orchest/tests/protocol_mcp.rs tests/
 cargo test

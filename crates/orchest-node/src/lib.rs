@@ -1046,7 +1046,8 @@ mod tests {
                 if self.hang {
                     std::future::pending::<()>().await;
                 }
-                let content = if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                let calling = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
+                let content = if calling {
                     vec![ContentBlock::ToolUse {
                         id: "t1".into(),
                         name: "probe".into(),
@@ -1058,7 +1059,11 @@ mod tests {
                 Ok(ModelResponse {
                     content,
                     usage: TokenUsage::default(),
-                    stop_reason: StopReason::EndTurn,
+                    stop_reason: if calling {
+                        StopReason::ToolUse
+                    } else {
+                        StopReason::EndTurn
+                    },
                     option_adjustments: vec![],
                 })
             }
