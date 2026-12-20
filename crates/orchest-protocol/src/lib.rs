@@ -12,6 +12,8 @@ pub mod capability;
 pub mod decision;
 pub mod descriptor;
 pub mod error;
+mod generation;
+pub use generation::{GenerationOptions, OutputSchema, ReasoningSummary, ToolChoice};
 pub mod options;
 pub mod response;
 pub mod stream;

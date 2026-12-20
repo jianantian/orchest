@@ -121,7 +121,14 @@ impl ModelAdapter for Bound {
             for block in &msg.content {
                 match block {
                     ContentBlock::Text(_) if self.request.inputs.contains(&Modality::Text) => {}
+                    ContentBlock::AssistantPhase(_)
+                        if self.api == Api::Responses && msg.role == crate::Role::Assistant => {}
                     ContentBlock::Thinking { .. } => {}
+                    ContentBlock::Audio {
+                        source: crate::MediaSource::Base64 { .. },
+                    } if self.api == Api::Chat
+                        && msg.role == crate::Role::User
+                        && self.request.inputs.contains(&Modality::Audio) => {}
                     ContentBlock::Image { .. }
                         if msg.role == crate::Role::User
                             && self.request.inputs.contains(&Modality::Image) => {}
@@ -145,8 +152,30 @@ impl ModelAdapter for Bound {
             .complete(messages, tools, &effective, tx)
             .await
             .map_err(|e| {
-                let mut err =
-                    ModelError::internal("Routed inference request failed", "inference_failed");
+                // Preserve actionable local classifications without forwarding upstream text.
+                let code = e
+                    .code
+                    .as_deref()
+                    .filter(|code| {
+                        matches!(
+                            *code,
+                            "response_failed"
+                                | "response_incomplete"
+                                | "max_output_tokens"
+                                | "content_filter"
+                                | "upstream_stream_error"
+                                | "stream_interrupted"
+                                | "invalid_utf8"
+                                | "invalid_json"
+                                | "invalid_tool_arguments"
+                                | "stream_error"
+                                | "unsupported_option"
+                                | "invalid_request"
+                                | "invalid_content"
+                        )
+                    })
+                    .unwrap_or("inference_failed");
+                let mut err = ModelError::internal("Routed inference request failed", code);
                 err.provider = Some(self.provider_name().into());
                 err.status = e.status;
                 err.retry_after_secs = e.retry_after_secs;

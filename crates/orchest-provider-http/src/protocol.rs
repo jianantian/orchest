@@ -323,6 +323,14 @@ pub trait ProviderProfile: Send + Sync {
         (None, None)
     }
 
+    /// Preserve mixed user content in a separate user message after tool results.
+    fn chat_content_after_results(&self) -> bool {
+        false
+    }
+    fn chat_input_audio(&self) -> bool {
+        false
+    }
+
     /// Whether the model accepts image input as canonical Chat `image_url`
     /// content parts. Encoding stays in the shared Chat core (it is the
     /// protocol-canonical OpenAI shape, not a dialect fork); the profile only

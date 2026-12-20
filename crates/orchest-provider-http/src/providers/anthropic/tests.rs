@@ -1350,3 +1350,52 @@ data: {}
         .unwrap();
     assert_eq!(result.usage.cost_usd, Some(0.0002));
 }
+
+#[tokio::test]
+async fn signed_empty_thinking_and_redacted_blocks_survive_continuation() {
+    let url = serve_sse_once(
+        r#"event: content_block_start
+data: {"index":0,"content_block":{"type":"thinking","thinking":""}}
+
+event: content_block_delta
+data: {"index":0,"delta":{"type":"signature_delta","signature":"sig"}}
+
+event: content_block_delta
+data: {"index":0,"delta":{"type":"signature_delta","signature":"nature"}}
+
+event: content_block_stop
+data: {"index":0}
+
+event: content_block_start
+data: {"index":1,"content_block":{"type":"redacted_thinking","data":"opaque"}}
+
+event: content_block_stop
+data: {"index":1}
+
+event: message_stop
+data: {}
+
+"#,
+    )
+    .await;
+    let model = make_adapter(&url);
+    let response = model
+        .complete(&[], &[], &default_options(), None)
+        .await
+        .unwrap();
+    let (body, _) = model.request_body_for_test(
+        &[Message {
+            role: Role::Assistant,
+            content: response.content,
+        }],
+        &[],
+        &default_options(),
+    );
+    assert_eq!(
+        body["messages"][0]["content"],
+        serde_json::json!([
+            {"type":"thinking","thinking":"","signature":"signature"},
+            {"type":"redacted_thinking","data":"opaque"}
+        ])
+    );
+}

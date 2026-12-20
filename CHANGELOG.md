@@ -14,6 +14,15 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0-rc.4]
+
+- Validate stream identities, request constraints and the entire tool batch before approval. Tool schemas must be self-contained. Preserve Responses phase per assistant message (#440).
+- ELSS Messages sends effort as adaptive thinking by default. Explicit token budgets still request manual thinking (#438).
+- Reject conflicting stop reasons, mixed refusals and calls, and unfinished Responses function items before dispatch (#439).
+- Validate stream completion, tool arguments and call IDs before local or MCP dispatch. Preserve split UTF-8, refusal, reasoning state and usage across the three generation APIs.
+- Add opt-in generation controls and native JSON/SSE clients. See [protocol contracts](docs/guide/protocol-conformance.md) (#435–#437).
+- **Breaking:** Rust callers constructing every field of `RequestOptions` must add `generation: None` or use a default update. Handle `ContentBlock::AssistantPhase` in exhaustive matches.
+
 ## [0.3.0-rc.3]
 
 Rust applications can discover per-model protocols, preflight exact request requirements and bind a stable route for a run. OpenCode Go shares Chat, Responses and Messages adapters. See the [migration guide](docs/guide/model-protocols.md) (#432).
@@ -568,7 +577,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.3...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.4...HEAD
+[0.3.0-rc.4]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.3...v0.3.0-rc.4
 [0.3.0-rc.3]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.2...v0.3.0-rc.3
 [0.3.0-rc.2]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.1...v0.3.0-rc.2
 [0.3.0-rc.1]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0-rc.1

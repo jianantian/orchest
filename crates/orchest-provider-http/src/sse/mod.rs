@@ -10,22 +10,8 @@ use tokio::sync::mpsc;
 
 use crate::{ContentBlock, ModelError, StopReason, StreamEvent, TokenUsage, UpstreamErrorDetail};
 
-struct ToolCallAccum {
-    id: String,
-    name: String,
-    args: String,
-    started: bool,
-}
-
-fn map_stop_reason(raw: &str) -> StopReason {
-    match raw {
-        "stop" => StopReason::EndTurn,
-        "tool_calls" | "function_call" => StopReason::ToolUse,
-        "length" => StopReason::MaxTokens,
-        "content_filter" => StopReason::ContentFilter,
-        other => StopReason::Other(other.to_string()),
-    }
-}
+mod turn;
+use turn::{ChatDelta, ChatTurn};
 
 #[derive(Debug)]
 pub(crate) struct SseParseResult {
@@ -45,11 +31,10 @@ pub(crate) async fn parse_openai_sse_stream(
 ) -> Result<SseParseResult, ModelError> {
     tokio::pin!(stream);
 
-    let mut buffer = String::new();
+    let mut frames = crate::wire::Frames::default();
+    let mut turn = ChatTurn::default();
     let mut text = String::new();
-    let mut tool_calls: Vec<ToolCallAccum> = Vec::new();
     let mut usage = TokenUsage::default();
-    let mut stop_reason = StopReason::EndTurn;
     let mut got_done = false;
     let mut thinking_text = String::new();
     let mut thinking_active = false;
@@ -66,25 +51,18 @@ pub(crate) async fn parse_openai_sse_stream(
             upstream: None,
         })?;
 
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-
-        while let Some(pos) = buffer.find("\n\n") {
-            let block = buffer[..pos].to_string();
-            buffer = buffer[pos + 2..].to_string();
-
-            let data = block
-                .lines()
-                .find_map(|line| line.strip_prefix("data: "))
-                .unwrap_or_default();
-
-            if data.is_empty() || data == "[DONE]" {
-                if data == "[DONE]" {
-                    got_done = true;
-                }
-                continue;
+        for frame in frames.push(&chunk)? {
+            let data = frame.data.as_str();
+            if frame.event.as_deref() == Some("error") {
+                return Err(crate::wire::stream_error(
+                    &crate::wire::parse_json(data).unwrap_or(Value::Null),
+                ));
             }
-
-            let value: Value = serde_json::from_str(data).map_err(|e| ModelError {
+            if data == "[DONE]" {
+                got_done = true;
+                break;
+            }
+            let value: Value = crate::wire::parse_json(data).map_err(|e| ModelError {
                 message: format!("malformed SSE JSON: {e}"),
                 code: Some("invalid_json".into()),
                 provider: None,
@@ -97,6 +75,7 @@ pub(crate) async fn parse_openai_sse_stream(
                 })),
             })?;
 
+            let parsed = turn.accept(&value)?;
             if let Some(usage_value) = value.get("usage").filter(|u| !u.is_null()) {
                 usage.input_tokens = usage_value
                     .get("prompt_tokens")
@@ -133,30 +112,24 @@ pub(crate) async fn parse_openai_sse_stream(
                 }
             }
 
-            let Some(choice) = value
-                .get("choices")
-                .and_then(Value::as_array)
-                .and_then(|v| v.first())
+            let Some(ChatDelta {
+                fields: delta,
+                tool_events,
+            }) = parsed
             else {
                 continue;
             };
 
-            if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-                stop_reason = map_stop_reason(reason);
-
-                if reason == "tool_calls" || reason == "function_call" {
-                    for tc in &tool_calls {
-                        if let Some(tx) = tx {
-                            let _ = tx.send(StreamEvent::ToolUseEnd { id: tc.id.clone() }).await;
-                        }
-                    }
+            if let Some(fragment) = delta["refusal"].as_str() {
+                text.push_str(fragment);
+                if let Some(tx) = tx {
+                    let _ = tx
+                        .send(StreamEvent::Text {
+                            delta: fragment.into(),
+                        })
+                        .await;
                 }
             }
-
-            let Some(delta) = choice.get("delta") else {
-                continue;
-            };
-
             // Reasoning/thinking extraction
             if let Some(field_name) = reasoning_field {
                 let reasoning_content =
@@ -236,51 +209,15 @@ pub(crate) async fn parse_openai_sse_stream(
             }
 
             // Tool calls
-            if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
-                for call in calls {
-                    let idx = call.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
-                    while tool_calls.len() <= idx {
-                        tool_calls.push(ToolCallAccum {
-                            id: String::new(),
-                            name: String::new(),
-                            args: String::new(),
-                            started: false,
-                        });
-                    }
-                    if let Some(id) = call.get("id").and_then(Value::as_str) {
-                        tool_calls[idx].id = id.to_string();
-                    }
-                    if let Some(function) = call.get("function") {
-                        if let Some(name) = function.get("name").and_then(Value::as_str) {
-                            tool_calls[idx].name = name.to_string();
-                        }
-                        if let Some(arguments) = function.get("arguments").and_then(Value::as_str) {
-                            // Emit ToolUseStart on first chunk
-                            if !tool_calls[idx].started {
-                                tool_calls[idx].started = true;
-                                first_token_latency.get_or_insert_with(|| start.elapsed());
-                                if let Some(tx) = tx {
-                                    let _ = tx
-                                        .send(StreamEvent::ToolUseStart {
-                                            id: tool_calls[idx].id.clone(),
-                                            name: tool_calls[idx].name.clone(),
-                                        })
-                                        .await;
-                                }
-                            }
-                            tool_calls[idx].args.push_str(arguments);
-                            if let Some(tx) = tx {
-                                let _ = tx
-                                    .send(StreamEvent::ToolUseArgsChunk {
-                                        id: tool_calls[idx].id.clone(),
-                                        delta: arguments.to_string(),
-                                    })
-                                    .await;
-                            }
-                        }
-                    }
+            for event in tool_events {
+                first_token_latency.get_or_insert_with(|| start.elapsed());
+                if let Some(tx) = tx {
+                    let _ = tx.send(event).await;
                 }
             }
+        }
+        if got_done {
+            break;
         }
     }
 
@@ -322,25 +259,14 @@ pub(crate) async fn parse_openai_sse_stream(
         content.push(ContentBlock::Text(text));
     }
 
-    for tc in tool_calls {
-        if tc.name.is_empty() {
-            continue;
+    let stop_reason = turn.finish(&mut content)?;
+    if let Some(tx) = tx {
+        for block in &content {
+            if let ContentBlock::ToolUse { id, .. } = block {
+                let _ = tx.send(StreamEvent::ToolUseEnd { id: id.clone() }).await;
+            }
         }
-        let input: Value = serde_json::from_str(&tc.args).map_err(|_| ModelError {
-            message: format!("invalid tool call arguments for '{}': {}", tc.name, tc.args),
-            code: Some("invalid_tool_arguments".into()),
-            provider: None,
-            status: None,
-            retry_after_secs: None,
-            upstream: None,
-        })?;
-        content.push(ContentBlock::ToolUse {
-            id: tc.id,
-            name: tc.name,
-            input,
-        });
     }
-
     Ok(SseParseResult {
         content,
         usage,

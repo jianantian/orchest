@@ -154,3 +154,92 @@ async fn redacted_failures() {
         assert!(!format!("{err:?}").contains("secret"));
     }
 }
+
+#[tokio::test]
+async fn summary_delta_and_phase_replay_without_duplicating_snapshot() {
+    let events = r#"data: {"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":0,"delta":"检查"}
+
+data: {"type":"response.reasoning_summary_text.done","output_index":0,"summary_index":0,"text":"检查"}
+
+data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"reasoning","summary":[{"type":"summary_text","text":"检查"}],"encrypted_content":"opaque"},{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"working"},{"type":"output_text","text":"still working"}]},{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":5,"output_tokens":7}}}
+
+"#;
+    let (url, request) = serve_sse_once_capture(events).await;
+    let opts = RequestOptions {
+        generation: Some(Box::new(orchest_protocol::GenerationOptions {
+            reasoning_summary: Some(orchest_protocol::ReasoningSummary::Auto),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let (tx, mut rx) = mpsc::channel(8);
+    let response = fixture(url)
+        .complete(&[], &[], &opts, Some(tx))
+        .await
+        .unwrap();
+    let sent = body(request.await.unwrap());
+    assert_eq!(
+        sent["reasoning"],
+        json!({"effort":"medium","summary":"auto"})
+    );
+    assert!(matches!(rx.recv().await, Some(StreamEvent::ThinkingStart)));
+    assert!(matches!(rx.recv().await,Some(StreamEvent::Thinking{delta}) if delta=="检查"));
+    assert!(matches!(
+        rx.recv().await,
+        Some(StreamEvent::ThinkingEnd { .. })
+    ));
+    assert!(matches!(rx.recv().await, Some(StreamEvent::Done { .. })));
+    assert!(rx.recv().await.is_none());
+    assert!(
+        matches!(&response.content[0],ContentBlock::Thinking{text:Some(text),..} if text=="检查")
+    );
+    let replay = input(&[Message {
+        role: Role::Assistant,
+        content: response.content,
+    }])
+    .unwrap();
+    assert_eq!(replay[0]["encrypted_content"], "opaque");
+    assert_eq!(replay[0]["summary"][0]["text"], "检查");
+    assert_eq!(replay[1]["phase"], "commentary");
+    assert_eq!(replay[2]["phase"], "commentary");
+    assert!(replay[3].get("phase").is_none());
+}
+
+#[tokio::test]
+async fn retain_optional_phase_when_terminal_message_omits_it() {
+    let events = r#"data: {"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"m","phase":null}}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"m","phase":"commentary"}}
+
+data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"working"}]}],"usage":{"input_tokens":1,"output_tokens":1}}}
+
+"#;
+    let response = fixture(serve_sse_once(events).await)
+        .complete(&[], &[], &RequestOptions::default(), None)
+        .await
+        .unwrap();
+    assert!(
+        matches!(&response.content[0], ContentBlock::AssistantPhase(label) if label == "commentary")
+    );
+}
+
+#[tokio::test]
+async fn duplicate_argument_completion_cannot_authorize_a_call() {
+    let events = r#"data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c","name":"lookup"}}
+
+data: {"type":"response.function_call_arguments.delta","output_index":0,"delta":"{}"}
+
+data: {"type":"response.function_call_arguments.done","output_index":0,"arguments":"{}"}
+
+data: {"type":"response.function_call_arguments.done","output_index":0,"arguments":"{}"}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c"}}
+
+data: {"type":"response.completed","response":{"output":[{"type":"function_call","call_id":"c","name":"lookup","arguments":"{}"}],"usage":{"input_tokens":1,"output_tokens":1}}}
+
+"#;
+    assert!(fixture(serve_sse_once(events).await)
+        .complete(&[], &[], &RequestOptions::default(), None)
+        .await
+        .is_err());
+}

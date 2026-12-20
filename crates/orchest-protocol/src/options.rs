@@ -62,6 +62,8 @@ pub use crate::descriptor::CapabilitySource;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RequestOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<Box<crate::GenerationOptions>>,
     pub thinking: ThinkingLevel,
     pub thinking_budget_tokens: Option<u32>,
     pub include_thinking: bool,
@@ -85,6 +87,7 @@ pub struct RequestOptions {
 impl Default for RequestOptions {
     fn default() -> Self {
         Self {
+            generation: None,
             thinking: ThinkingLevel::default(),
             thinking_budget_tokens: None,
             include_thinking: true,

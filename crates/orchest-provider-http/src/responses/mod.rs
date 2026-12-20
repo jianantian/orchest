@@ -41,12 +41,29 @@ fn input(messages: &[Message]) -> Result<Vec<Value>, ModelError> {
     let mut items = Vec::new();
     let mut pending = std::collections::HashSet::new();
     for msg in messages {
+        let mut phase = None;
         for block in &msg.content {
+            if let (Role::Assistant, ContentBlock::AssistantPhase(value)) = (msg.role, block) {
+                if !matches!(value.as_str(), "commentary" | "final_answer") {
+                    return Err(ModelError::internal(
+                        "Invalid assistant phase",
+                        "invalid_content",
+                    ));
+                }
+                phase = Some(value);
+                continue;
+            }
             let item = match (msg.role, block) {
                 (
                     role @ (Role::System | Role::Assistant | Role::User),
                     ContentBlock::Text(text),
-                ) => json!({"role":role,"content":text}),
+                ) => {
+                    let mut value = json!({"role":role,"content":text});
+                    if let Some(label) = phase.take() {
+                        value["phase"] = json!(label);
+                    }
+                    value
+                }
                 (
                     Role::Assistant,
                     ContentBlock::Thinking {
@@ -168,6 +185,7 @@ impl Adapter {
         if opts.response_format == ResponseFormat::JsonObject {
             body["text"] = json!({"format":{"type":"json_object"}});
         }
+        crate::generation::apply(crate::routing::Api::Responses, opts, tools, &mut body)?;
         Ok(body)
     }
 }
@@ -202,6 +220,10 @@ impl ModelAdapter for Adapter {
                 let mut err =
                     ModelError::internal(format!("Responses HTTP {status}"), status.to_string());
                 err.status = Some(status);
+                err.retry_after_secs = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()?.parse().ok());
                 return Err(err);
             }
             stream::parse(response, tx.as_ref()).await

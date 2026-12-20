@@ -24,10 +24,12 @@ pub use catalog::{
 
 pub mod defaults;
 pub mod discovery;
+mod generation;
 pub mod pricing;
 pub mod reasoning;
 mod responses;
 pub mod routing;
+mod wire;
 pub use pricing::ChatModelFacts;
 pub mod registry;
 pub mod types;

@@ -107,6 +107,26 @@ impl std::fmt::Debug for ChatAdapter {
     }
 }
 
+fn encode_tools(body: &mut Value, tools: &[ToolDef]) {
+    if !tools.is_empty() {
+        body["tools"] = Value::Array(
+            tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.input_schema
+                        }
+                    })
+                })
+                .collect(),
+        );
+    }
+}
+
 impl ChatAdapter {
     /// Build the Chat adapter for `resolved` provider/model. `api_url` is the
     /// already-resolved complete endpoint (the caller applies the provider's
@@ -251,7 +271,7 @@ impl ChatAdapter {
                     );
                     let mut text_parts = Vec::new();
                     // Ordered text/image content parts, used only when at
-                    // least one image was encoded; otherwise `content` stays
+                    // least one media part was encoded; otherwise `content` stays
                     // the joined string (byte-for-byte the text-only shape).
                     let mut parts: Vec<Value> = Vec::new();
                     let mut image_parts = 0usize;
@@ -266,6 +286,21 @@ impl ChatAdapter {
                                 tool_use_id,
                                 content,
                             } => tool_results.push((tool_use_id.clone(), content.clone())),
+                            ContentBlock::Audio {
+                                source: MediaSource::Base64 { media_type, data },
+                            } if self.profile.chat_input_audio() => {
+                                let format = match media_type.as_str() {
+                                    "audio/wav" | "audio/x-wav" => "wav",
+                                    "audio/mpeg" | "audio/mp3" => "mp3",
+                                    _ => {
+                                        return Err(ModelError::internal(
+                                            "Unsupported Chat input audio format",
+                                            "invalid_content",
+                                        ))
+                                    }
+                                };
+                                parts.push(json!({"type":"input_audio","input_audio":{"data":data,"format":format}}));
+                            }
                             ContentBlock::Image { source, detail } if images_supported => {
                                 match encode_image_url_part(source, detail.as_deref()) {
                                     Some(part) => {
@@ -282,31 +317,29 @@ impl ChatAdapter {
                             ),
                         }
                     }
-                    if !tool_results.is_empty() {
-                        // A mixed Text + ToolResult user message is split into
-                        // wire `role:"tool"` messages; the text (and any image)
-                        // has nowhere to go — record the drop instead of
-                        // discarding silently.
+                    // Emit tool results first, then preserve any following user input.
+                    let has_results = !tool_results.is_empty();
+                    for (tool_call_id, content) in tool_results {
+                        let content_str = match &content {
+                            Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        };
+                        api_messages.push(json!({
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                            "content": content_str
+                        }));
+                    }
+                    if has_results && !self.profile.chat_content_after_results() {
                         if !text_parts.is_empty() {
                             record_dropped_block(&mut adjustments, "user", "text");
                         }
                         for _ in 0..image_parts {
                             record_dropped_block(&mut adjustments, "user", "image");
                         }
-                        for (tool_call_id, content) in tool_results {
-                            let content_str = match &content {
-                                Value::String(s) => s.clone(),
-                                other => other.to_string(),
-                            };
-                            api_messages.push(json!({
-                                "role": "tool",
-                                "tool_call_id": tool_call_id,
-                                "content": content_str
-                            }));
-                        }
-                    } else if image_parts > 0 {
+                    } else if parts.len() > text_parts.len() {
                         api_messages.push(json!({"role": "user", "content": parts}));
-                    } else {
+                    } else if !has_results || !text_parts.is_empty() {
                         api_messages
                             .push(json!({"role": "user", "content": text_parts.join("\n")}));
                     }
@@ -395,32 +428,25 @@ impl ChatAdapter {
             body[self.profile.chat_token_limit_field()] = json!(n);
         }
 
+        if let Some(tier) = &effective_options.service_tier {
+            body["service_tier"] = json!(tier);
+        }
         if effective_options.response_format == ResponseFormat::JsonObject {
             body["response_format"] = json!({"type": "json_object"});
         }
 
-        if !tools.is_empty() {
-            body["tools"] = Value::Array(
-                tools
-                    .iter()
-                    .map(|tool| {
-                        json!({
-                            "type": "function",
-                            "function": {
-                                "name": tool.name,
-                                "description": tool.description,
-                                "parameters": tool.input_schema
-                            }
-                        })
-                    })
-                    .collect(),
-            );
-        }
+        encode_tools(&mut body, tools);
 
         adjustments.extend(
             self.profile
                 .lower_options(&cx, effective_options, &mut body),
         );
+        crate::generation::apply(
+            crate::routing::Api::Chat,
+            effective_options,
+            tools,
+            &mut body,
+        )?;
         Ok((body, adjustments))
     }
 

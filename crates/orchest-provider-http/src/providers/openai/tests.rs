@@ -406,11 +406,20 @@ fn assert_content_block_drop(adjustments: &[crate::OptionAdjustment], kind: &str
 }
 
 #[test]
-fn user_multimodal_block_drop_records_adjustment() {
+fn user_multimodal_blocks_keep_order() {
     let adapter = make_adapter("http://localhost");
     let messages = vec![Message {
         role: Role::User,
-        content: vec![ContentBlock::Text("look".into()), image_block()],
+        content: vec![
+            ContentBlock::Text("look".into()),
+            image_block(),
+            ContentBlock::Audio {
+                source: MediaSource::Base64 {
+                    media_type: "audio/wav".into(),
+                    data: "YQ==".into(),
+                },
+            },
+        ],
     }];
 
     let (body, adjustments) = adapter
@@ -419,8 +428,11 @@ fn user_multimodal_block_drop_records_adjustment() {
 
     let api_msgs = body["messages"].as_array().unwrap();
     assert_eq!(api_msgs[0]["role"], "user");
-    assert_eq!(api_msgs[0]["content"], "look", "image is not on the wire");
-    assert_content_block_drop(&adjustments, "image");
+    assert_eq!(
+        api_msgs[0]["content"],
+        json!([{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"https://example.com/x.png"}},{"type":"input_audio","input_audio":{"data":"YQ==","format":"wav"}}])
+    );
+    assert!(adjustments.is_empty());
 }
 
 #[test]
@@ -458,7 +470,7 @@ fn assistant_multimodal_block_drop_records_adjustment() {
 }
 
 #[test]
-fn user_text_alongside_tool_result_drop_records_adjustment() {
+fn user_text_after_tool_result_is_preserved() {
     let adapter = make_adapter("http://localhost");
     let messages = vec![Message {
         role: Role::User,
@@ -476,10 +488,11 @@ fn user_text_alongside_tool_result_drop_records_adjustment() {
         .expect("body");
 
     let api_msgs = body["messages"].as_array().unwrap();
-    assert_eq!(api_msgs.len(), 1, "only the wire tool message survives");
+    assert_eq!(api_msgs.len(), 2);
+    assert_eq!(api_msgs[1], json!({"role":"user","content":"extra note"}));
     assert_eq!(api_msgs[0]["role"], "tool");
     assert_eq!(api_msgs[0]["tool_call_id"], "call_1");
-    assert_content_block_drop(&adjustments, "text");
+    assert!(adjustments.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -575,9 +588,7 @@ fn unlisted_model_has_no_window_or_price() {
 }
 
 #[tokio::test]
-async fn strict_image_request_still_drops_without_error() {
-    // Hotfix 2026-10-01 #319: the default `chat_image_input` keeps the C5 drop
-    // semantics for non-DeepSeek Chat providers — no Strict rejection.
+async fn strict_image_request_retains_user_image() {
     let api_url = serve_sse_once(
         r#"data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}
 
@@ -600,7 +611,7 @@ data: [DONE]
         .complete(&messages, &[], &opts, None)
         .await
         .expect("strict does not reject images for the default profile");
-    assert_content_block_drop(&response.option_adjustments, "image");
+    assert!(response.option_adjustments.is_empty());
 }
 
 #[test]

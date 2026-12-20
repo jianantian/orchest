@@ -1,5 +1,7 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
+mod turn;
+
 #[cfg(feature = "session-evidence")]
 use crate::session::evidence::{
     AttemptObservation, AttemptOutcome, AttemptPurpose, CompactionObservation, EvidenceField,
@@ -2001,6 +2003,16 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
+    if !turn::valid(state, &response.stop_reason, &tool_uses) {
+        emit_run_failed(
+            state,
+            &subs,
+            "invalid or incomplete tool calls",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
     match &response.stop_reason {
         StopReason::EndTurn | StopReason::MaxTokens if tool_uses.is_empty() => {
             let output = json!(text_parts.join(""));
@@ -2437,6 +2449,18 @@ async fn run_tool_and_handoff_phase(
             input: tool_input.clone(),
         };
 
+        if (continuing || effective_call.input != tool_call.input)
+            && !turn::accepts_input(tool.input_schema(), &effective_call.input)
+        {
+            emit_run_failed(
+                state,
+                subs,
+                "invalid tool input before dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return false;
+        }
         let decision = decide_permission(state, tool.as_ref(), &effective_call);
         emit(
             subs,

@@ -57,6 +57,9 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
+      - name: Replay tool turns through local and MCP dispatch
+        run: bash scripts/protocol-audit/run.sh
+
       - name: Check optional Session evidence
         run: |
           cargo clippy -p orchest --features session-evidence --all-targets -- -D warnings
