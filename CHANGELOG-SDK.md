@@ -13,6 +13,16 @@ from.
 
 ## [Unreleased]
 
+## [0.3.0]
+
+Built with Rust workspace 0.3.0. See the [upgrade steps](docs/guide/migration-0.3.0.md), [Python guide](docs/guide/sdk-python.md) and [TypeScript guide](docs/guide/sdk-typescript.md).
+
+- Stream async runs, cancel and reply per run, inspect and resume local SQLite sessions, and opt into authorized evidence queries. Node adds agent and file-writing tools.
+- Share stricter stream validation and tool continuation across the three generation protocols. Protocol discovery and native generation controls remain Rust APIs.
+- Add voice discovery, usage and TTS. Duplex behavior is fixture-tested. See the migration guide for live-service limits.
+- Fix a Node GC crash when starting or resuming a session with evidence enabled (#443). Upgrade from RC.4 or earlier.
+- **Breaking:** Upgrade session readers first. Approval reuse requires matching domain, policy and tool revisions. Refresh stale observations before resuming. Invalid model arguments can now fail a whole tool batch before dispatch.
+
 ## [0.3.0-rc.5]
 
 Built with Rust workspace 0.3.0-rc.5. Node users who enable session evidence should upgrade from RC.4.

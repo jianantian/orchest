@@ -1,6 +1,6 @@
-# 三种生成协议 · 0.3.0-rc.4
+# 三种生成协议 · 0.3.0
 
-先按[模型发现与协议选择](model-protocols.md)确认部署、模型和当前请求可以共用一条路由。下表说明 Rust 适配器如何编码请求。具体模型接受哪些字段，由部署和服务端决定。RC4 沿用现有目录和选路优先级。
+先按[模型发现与协议选择](model-protocols.md)确认部署、模型和当前请求可以共用一条路由。下表说明 Rust 适配器如何编码请求。具体模型接受哪些字段，由部署和服务端决定。
 
 | 行为 | [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) | [Messages](https://platform.claude.com/docs/en/api/http/messages) |
 | --- | --- | --- | --- |

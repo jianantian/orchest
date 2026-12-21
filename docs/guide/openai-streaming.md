@@ -1,6 +1,6 @@
-# OpenAI 流式函数与推理（Rust 0.3.0-rc.2）
+# OpenAI 流式函数与推理（Rust 0.3.0）
 
-依赖 `orchest-provider`（开启 `llm`）和 `orchest-protocol`，版本均为 `=0.3.0-rc.2`。使用 `OPENAI_API_KEY`。以下预检只读取配置和内置能力表，无需凭证或网络。
+依赖 `orchest-provider`（开启 `llm`）和 `orchest-protocol`，版本均为 `=0.3.0`。使用 `OPENAI_API_KEY`。以下预检只读取配置和内置能力表，无需凭证或网络。
 
 ```rust
 use orchest_provider::{create_adapter_from_config, reasoning, ProviderRuntimeConfig};

@@ -1565,7 +1565,7 @@ dependencies = [
 
 [[package]]
 name = "orchest"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1598,7 +1598,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-node"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-protocol"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1646,7 +1646,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-core"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1669,7 +1669,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-http"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1690,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-stream"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-visual"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-py"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-storage"
-version = "0.3.0-rc.5"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1800,9 +1800,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"

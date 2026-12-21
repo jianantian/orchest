@@ -91,10 +91,8 @@ jobs:
 
       - name: TypeScript typecheck
         run: |
-          # Node 22 bundles npm 10, whose `npm ci` accepts a lockfile without the
-          # unpublished platform packages; npm 11 does not (WORKFLOW.md
-          # "Releasing the SDKs").
-          npm ci
+          # Platform packages become resolvable after publication. Match sdk.yml.
+          npm install --no-audit --no-fund
           npm run typecheck
 
       # js/index.d.ts and js/load-native.d.ts are generated from the JSDoc in
