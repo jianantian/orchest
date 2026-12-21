@@ -73,6 +73,7 @@ jobs:
       - name: ASR contract tests (fixture replay) and fixture recorder
         run: |
           cargo test -p orchest-provider-stream --test asr_contract
+          cargo test -p orchest-provider-stream --features record-fixtures --example record_asr_fixture
           cargo clippy -p orchest-provider-stream --features record-fixtures --examples -- -D warnings
 
       - name: Python binding package tests

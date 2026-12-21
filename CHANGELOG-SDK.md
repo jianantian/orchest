@@ -13,6 +13,11 @@ from.
 
 ## [Unreleased]
 
+### Fixed
+
+- Volcengine streaming ASR now accepts metadata-only acknowledgements and
+  utterances with an omitted zero start time without terminating the stream.
+
 ## [0.3.0]
 
 Built with Rust workspace 0.3.0. See the [upgrade steps](docs/guide/migration-0.3.0.md), [Python guide](docs/guide/sdk-python.md) and [TypeScript guide](docs/guide/sdk-typescript.md).

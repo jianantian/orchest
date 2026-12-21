@@ -1703,6 +1703,7 @@ dependencies = [
  "orchest-provider-core",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "uuid",
 ]

@@ -32,13 +32,18 @@ use crate::transport::{ByteDuplex, WsFrame};
 /// Downlink object keys whose values are replaced with `"redacted"`: request
 /// and session identifiers that tie a fixture to an account.
 pub const REDACTED_KEYS: &[&str] = &[
+    "access_key",
+    "access_token",
     "api_key",
+    "authorization",
     "log_id",
     "logid",
     "request_id",
     "session_id",
     "sha256",
     "task_id",
+    "task_uuid",
+    "token",
 ];
 
 /// One line of a fixture.
@@ -159,7 +164,10 @@ pub fn redact(value: &mut Value) {
     match value {
         Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
-                if REDACTED_KEYS.contains(&key.as_str()) {
+                if REDACTED_KEYS
+                    .iter()
+                    .any(|field| key.eq_ignore_ascii_case(field))
+                {
                     *inner = Value::String("redacted".into());
                 } else {
                     redact(inner);
@@ -500,11 +508,12 @@ mod tests {
 
     #[test]
     fn redaction_reaches_nested_identifiers() {
-        let mut value =
-            json!({"header": {"task_id": "t-1", "event": "x"}, "items": [{"request_id": 7}]});
+        let mut value = json!({"header": {"task_id": "t-1", "event": "x", "task_uuid":"private", "Authorization":"secret"}, "items": [{"request_id": 7}]});
         redact(&mut value);
         assert_eq!(value["header"]["task_id"], "redacted");
         assert_eq!(value["header"]["event"], "x");
+        assert_eq!(value["header"]["task_uuid"], "redacted");
+        assert_eq!(value["header"]["Authorization"], "redacted");
         assert_eq!(value["items"][0]["request_id"], "redacted");
     }
 

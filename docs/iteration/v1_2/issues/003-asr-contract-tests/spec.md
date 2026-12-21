@@ -12,10 +12,10 @@ GitHub issue: #344
 
 ## Acceptance Criteria
 
-- [ ] 断言集：同段 Draft 全是 Snapshot；Stable 之后不再有同段 Draft；每个 Turn 指向一个已出现的 Stable；每个 Stable 都被某个 Turn 结束；Finalize 之后恰好一个结果：一个 Turn，或一个 `operation = "finalize"` 的非致命错误，且会话仍可继续收发；`client_finalize = false` 的方言只能是 `UnsupportedOption`，`true` 的方言在正常 fixture 下必须是 Turn。
-- [ ] 五个方言各有至少一份录制 fixture（同一段录音），测试在无网络下通过。（未完成：五份 fixture 目前是手写的，`meta.source = "hand-written"`，等 owner 提供 key 后录制替换。）
-- [ ] 有录制脚本：给定 key 与录音，重新生成 fixture；fixture 中不含 key 与可识别的个人信息。
-- [ ] CI 跑契约测试。
+- [x] 断言集：同段 Draft 全是 Snapshot；Stable 之后不再有同段 Draft；每个 Turn 指向一个已出现的 Stable；每个 Stable 都被某个 Turn 结束；Finalize 之后恰好一个结果：一个 Turn，或一个 `operation = "finalize"` 的非致命错误，且会话仍可继续收发；`client_finalize = false` 的方言只能是 `UnsupportedOption`，`true` 的方言在正常 fixture 下必须是 Turn。
+- [ ] 五个方言各有至少一份录制 fixture（同一段录音），测试在无网络下通过。（未完成：阿里云、火山引擎已完成，Deepgram、ElevenLabs、Soniox 待录制。）
+- [x] 有录制脚本：给定 key 与录音，重新生成 fixture；fixture 中不含 key 与可识别的个人信息。
+- [x] CI 跑契约测试。
 
 ## Blocked by
 
@@ -24,3 +24,11 @@ GitHub issue: #344
 ## Notes
 
 - 录 fixture 需要 owner 提供五个方言的 key；缺 key 的方言先用手写 fixture，并在 PRD 风险里标注。
+
+## #353 真实服务回放
+
+- [ ] 保留五组手写边界用例。各方言另存真实下行，使用同一份 16 kHz 单声道 PCM16LE 和相同的两句话。CI 核对来源、PCM 摘要、字节数和 Finalize 位置，逐个跑真实会话循环。
+- [x] 两轮文本只忽略大小写、标点和空白差异。第一句后发一次 Finalize，继续输入第二句并收到第二个有文本的 Turn。按能力检查回执，正常录制不豁免超时或错误。
+- [x] 录制工具校验音频、限制等待时间，拒绝不完整会话、未解码帧或未脱敏数据。候选文件先通过离线回放再原子替换。密钥只从环境读取。
+- [x] 火山引擎仅含 result.additions 的启动帧不产出转写或错误，后续有效语音正常处理。错误类型的 text 仍应拒绝。
+- [x] 首段省略 start_time 时保留零起点，后续显式时间段独立收束。

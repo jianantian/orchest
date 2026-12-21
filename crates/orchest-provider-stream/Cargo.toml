@@ -37,6 +37,7 @@ tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "fs", "test-util"] }
 
 [lints]
