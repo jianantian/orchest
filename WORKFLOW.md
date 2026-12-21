@@ -283,7 +283,7 @@ section (a prerelease for `-rc.N`), then installs the published version
 from PyPI and npm on each platform and runs the SDK tests.
 
 The platform packages in `optionalDependencies` may be missing for a version
-that has not yet been published. The SDK build jobs use `npm install` with
+that has not yet been published. Use `npm install --no-audit --no-fund` in source checkouts and CI. After publication, `npm ci` can reject the lockfile generated before the platform packages existed. The SDK build jobs use `npm install` with
 the committed lockfile so that missing optional packages do not block the
 build. The test jobs install and test the newly built tarballs together.
 

@@ -5,8 +5,8 @@
 > Python / TypeScript 用户请看 [SDK · Python](./sdk-python.md) 和 [SDK · TypeScript](./sdk-typescript.md)。
 > 高风险 tool、延迟发现和并行执行请看 [Tool Surface Patterns](./tool-surface.md)。
 
-> Rust 自动选路见[模型发现与协议选择](model-protocols.md)。RC4 的生成选项和原生接口见[三种生成协议](protocol-conformance.md)。
-> RC2 的 OpenAI 调用见 [流式函数与推理](openai-streaming.md)。
+> Rust 自动选路见[模型发现与协议选择](model-protocols.md)。生成选项和原生接口见[三种生成协议](protocol-conformance.md)。
+> OpenAI 调用见 [流式函数与推理](openai-streaming.md)。
 
 ## 1. 前置条件
 
@@ -23,14 +23,14 @@
 
 ```toml
 [dependencies]
-orchest = "0.2"
-orchest-provider = { version = "0.2", features = ["llm"] }
+orchest = "0.3"
+orchest-provider = { version = "0.3", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde_json = "1"
 ```
 
-> Rust `0.2.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.2.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
+> Rust `0.3.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.3.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
 
 ## 3. 配置 provider
 

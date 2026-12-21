@@ -14,6 +14,17 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0]
+
+Rust, Python and Node now share version 0.3.0. See the [migration guide and voice verification matrix](docs/guide/migration-0.3.0.md) before upgrading.
+
+- Inspect and resume SQLite sessions, guard approvals, deliver reliable input and opt into per-attempt evidence.
+- Discover deployment protocols, preflight capabilities on a single route and preserve that route for a run. Rust adds generation controls and native clients for Chat Completions, Responses and Messages.
+- Validate streamed calls and complete tool batches before local or MCP dispatch. Preserve reasoning signatures and assistant phases across tool turns.
+- Discover voice capabilities and usage. Duplex TTS for CosyVoice, Volcengine and MiniMax has protocol fixture coverage. Live synthesis, word alignment and recorded ASR fixtures remain incomplete.
+- **Breaking:** Update full `RequestOptions` literals with `generation`, handle `ContentBlock::AssistantPhase` and include duplex context in `StreamEvent::AudioDelta`. Duplex startup accepts voice and format and returns a typed input handle.
+- **Breaking:** Resume checks approval domain, policy and tool revisions. Upgrade log readers before writers. Tool arguments must satisfy self-contained schemas.
+
 ## [0.3.0-rc.5]
 
 This lockstep release accompanies the Node SDK fix for crashes during session evidence collection (#443). The published Rust crates have no API changes.
@@ -581,7 +592,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.5...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0
 [0.3.0-rc.5]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.4...v0.3.0-rc.5
 [0.3.0-rc.4]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.3...v0.3.0-rc.4
 [0.3.0-rc.3]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.2...v0.3.0-rc.3

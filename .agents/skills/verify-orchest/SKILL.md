@@ -21,8 +21,8 @@ there is no mock fallback or automatic switch to a different provider.
 
 Requirements: Git checkout, Unix/macOS, Rust/Cargo (MSRV 1.87), Python 3.11+ for bindings (`.venv/bin/python`
 if available, otherwise `python3`), `uv`, `maturin`, Node >=18, npm, and the repo's
-TypeScript dev dependencies (`npx --yes npm@10 ci --ignore-scripts` if
-`node_modules/.bin/tsc` is missing; npm 11 rejects the unpublished optional-platform lock entries).
+TypeScript dev dependencies (`npm install --ignore-scripts --no-audit --no-fund` if
+`node_modules/.bin/tsc` is missing; platform packages can appear after the lockfile is generated).
 The basic examples alone require Python 3.9+ for the control helper. Builds can
 fetch dependencies from crates.io/PyPI; npm installation of the local archive
 uses offline mode. No server, port, test account, or manual database seed is needed.

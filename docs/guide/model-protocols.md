@@ -1,6 +1,6 @@
 # Rust 模型发现与协议选择
 
-从 0.3.0-rc.3 起，使用 `orchest-provider` 的 `llm` feature 和同版本的
+从 0.3.0 起，使用 `orchest-provider` 的 `llm` feature 和同版本的
 `orchest-protocol`。按凭据和服务根地址各建一个 Deployment，每次运行单独预检。
 以下代码放在返回 `Result<(), Box<dyn std::error::Error>>` 的异步函数中。
 

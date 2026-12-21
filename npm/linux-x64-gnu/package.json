@@ -1,6 +1,6 @@
 {
   "name": "orchest-sdk-linux-x64-gnu",
-  "version": "0.3.0-rc.5",
+  "version": "0.3.0",
   "cpu": [
     "x64"
   ],
