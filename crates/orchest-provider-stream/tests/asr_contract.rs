@@ -44,13 +44,17 @@ use tokio::sync::{mpsc, oneshot};
 /// What the client did and what the session emitted, in order.
 #[derive(Debug)]
 enum Observed {
-    Audio,
+    Audio(usize),
     Finalize,
     Event(StreamEvent),
 }
 
 /// The Stable text of each Turn every fixture records.
 const EXPECTED_TURNS: [&str; 2] = ["hello world", "how are you"];
+
+#[path = "asr_contract/recordings.rs"]
+mod recordings;
+use recordings::{fixtures, validate_recording, words};
 
 /// One replayed session: what was observed, any uplink frames the fixture did
 /// not expect, and the fixture's `meta` line (`Null` without one).
@@ -75,6 +79,12 @@ where
             _ => None,
         })
         .unwrap_or_default();
+    let (dialect, name) = fixture.split_once('/').unwrap();
+    if name != "hello.jsonl" {
+        validate_recording(dialect, &lines);
+    } else {
+        assert_eq!(meta["source"], "hand-written");
+    }
     let (duplex, mut inputs) = replay(lines);
     let violations = duplex.violations();
     let (input_tx, input_rx) = mpsc::channel(32);
@@ -98,7 +108,7 @@ where
                 let Some(tx) = input.as_ref() else { break };
                 let message = match next {
                     FixtureInput::Audio { bytes } => {
-                        log.lock().unwrap().push(Observed::Audio);
+                        log.lock().unwrap().push(Observed::Audio(bytes));
                         SessionInput::Audio(Bytes::from(vec![0; bytes]))
                     }
                     FixtureInput::Finalize => {
@@ -146,7 +156,7 @@ fn contract_breaches(client_finalize: bool, observed: &[Observed]) -> Vec<String
     let mut closed = false;
     for (index, item) in observed.iter().enumerate() {
         let event = match item {
-            Observed::Audio => {
+            Observed::Audio(_) => {
                 awaiting_audio = 0;
                 continue;
             }
@@ -354,8 +364,30 @@ fn assert_contract(dialect: &str, client_finalize: bool, (observed, violations, 
         breaches.is_empty(),
         "{dialect}: {breaches:#?}\nobserved: {observed:#?}"
     );
+    if meta["source"] == "recorded" {
+        // Require a new Stable and its Turn after the second utterance
+        // starts, not merely a successful write of silence after Finalize.
+        let mut bytes = 0;
+        let second = observed
+            .iter()
+            .position(|o| {
+                if let Observed::Audio(n) = o {
+                    bytes += n;
+                }
+                bytes > 4500 * 32
+            })
+            .expect("second utterance delivered");
+        let after = &observed[second..];
+        assert_eq!(
+            turn_texts(after).last().map(|t| words(t)).as_deref(),
+            Some(EXPECTED_TURNS[1])
+        );
+    }
     assert_eq!(
-        turn_texts(&observed),
+        turn_texts(&observed)
+            .iter()
+            .map(|text| words(text))
+            .collect::<Vec<_>>(),
         EXPECTED_TURNS,
         "{dialect}: {observed:#?}"
     );
@@ -363,78 +395,88 @@ fn assert_contract(dialect: &str, client_finalize: bool, (observed, violations, 
 
 #[tokio::test]
 async fn deepgram_meets_the_contract() {
-    let result = replay_session("deepgram/hello.jsonl", |duplex, input, events| {
-        deepgram::run_deepgram_stream(
-            duplex,
-            input,
-            events,
-            orchest_provider_stream::metering::VoiceMeter::default(),
-        )
-    })
-    .await;
-    assert_contract("deepgram", deepgram::CLIENT_FINALIZE, result);
+    for path in fixtures("deepgram") {
+        let result = replay_session(&path, |duplex, input, events| {
+            deepgram::run_deepgram_stream(
+                duplex,
+                input,
+                events,
+                orchest_provider_stream::metering::VoiceMeter::default(),
+            )
+        })
+        .await;
+        assert_contract("deepgram", deepgram::CLIENT_FINALIZE, result);
+    }
 }
 
 #[tokio::test]
 async fn elevenlabs_meets_the_contract() {
-    let result = replay_session("elevenlabs/hello.jsonl", |duplex, input, events| {
-        elevenlabs::run_elevenlabs_stream(
-            duplex,
-            16_000,
-            input,
-            events,
-            orchest_provider_stream::metering::VoiceMeter::default(),
-        )
-    })
-    .await;
-    assert_contract("elevenlabs", elevenlabs::CLIENT_FINALIZE, result);
+    for path in fixtures("elevenlabs") {
+        let result = replay_session(&path, |duplex, input, events| {
+            elevenlabs::run_elevenlabs_stream(
+                duplex,
+                16_000,
+                input,
+                events,
+                orchest_provider_stream::metering::VoiceMeter::default(),
+            )
+        })
+        .await;
+        assert_contract("elevenlabs", elevenlabs::CLIENT_FINALIZE, result);
+    }
 }
 
 #[tokio::test]
 async fn soniox_meets_the_contract() {
-    let result = replay_session("soniox/hello.jsonl", |duplex, input, events| {
-        soniox::run_soniox_stream(
-            duplex,
-            "{}".into(),
-            input,
-            events,
-            orchest_provider_stream::metering::VoiceMeter::default(),
-        )
-    })
-    .await;
-    assert_contract("soniox", soniox::CLIENT_FINALIZE, result);
+    for path in fixtures("soniox") {
+        let result = replay_session(&path, |duplex, input, events| {
+            soniox::run_soniox_stream(
+                duplex,
+                "{}".into(),
+                input,
+                events,
+                orchest_provider_stream::metering::VoiceMeter::default(),
+            )
+        })
+        .await;
+        assert_contract("soniox", soniox::CLIENT_FINALIZE, result);
+    }
 }
 
 #[tokio::test]
 async fn aliyun_meets_the_contract() {
-    let result = replay_session("aliyun/hello.jsonl", |duplex, input, events| {
-        let (ready, _ready_rx) = oneshot::channel();
-        aliyun::run_aliyun_stream(
-            duplex,
-            "run-task".into(),
-            "finish-task".into(),
-            input,
-            events,
-            ready,
-            orchest_provider_stream::metering::VoiceMeter::default(),
-        )
-    })
-    .await;
-    assert_contract("aliyun", aliyun::CLIENT_FINALIZE, result);
+    for path in fixtures("aliyun") {
+        let result = replay_session(&path, |duplex, input, events| {
+            let (ready, _ready_rx) = oneshot::channel();
+            aliyun::run_aliyun_stream(
+                duplex,
+                "run-task".into(),
+                "finish-task".into(),
+                input,
+                events,
+                ready,
+                orchest_provider_stream::metering::VoiceMeter::default(),
+            )
+        })
+        .await;
+        assert_contract("aliyun", aliyun::CLIENT_FINALIZE, result);
+    }
 }
 
 #[tokio::test]
 async fn volcengine_meets_the_contract() {
-    let result = replay_session("volcengine/hello.jsonl", |duplex, input, events| {
-        volcengine::run_asr_stream(
-            duplex,
-            input,
-            events,
-            orchest_provider_stream::metering::VoiceMeter::default(),
-        )
-    })
-    .await;
-    assert_contract("volcengine", volcengine::CLIENT_FINALIZE, result);
+    for path in fixtures("volcengine") {
+        let result = replay_session(&path, |duplex, input, events| {
+            volcengine::run_asr_stream(
+                duplex,
+                input,
+                events,
+                orchest_provider_stream::metering::VoiceMeter::default(),
+            )
+        })
+        .await;
+        assert_contract("volcengine", volcengine::CLIENT_FINALIZE, result);
+    }
 }
 
 /// The Finalize receipt rules: one tagged answer per Finalize, of the right
@@ -467,7 +509,7 @@ fn finalize_receipt_breaches_are_detected() {
                 Observed::Finalize,
                 finalize_error(ErrorCode::Timeout),
                 finalize_error(ErrorCode::Timeout),
-                Observed::Audio,
+                Observed::Audio(1),
                 closed(),
             ],
             "answers no Finalize",
@@ -476,7 +518,7 @@ fn finalize_receipt_breaches_are_detected() {
             true,
             vec![
                 Observed::Finalize,
-                Observed::Audio,
+                Observed::Audio(1),
                 bare_turn(),
                 bare_turn(),
                 closed(),
@@ -488,14 +530,14 @@ fn finalize_receipt_breaches_are_detected() {
             vec![
                 Observed::Finalize,
                 finalize_error(ErrorCode::Timeout),
-                Observed::Audio,
+                Observed::Audio(1),
                 closed(),
             ],
             "must answer UnsupportedOption",
         ),
         (
             false,
-            vec![Observed::Finalize, untagged, Observed::Audio, closed()],
+            vec![Observed::Finalize, untagged, Observed::Audio(1), closed()],
             "unexpected error",
         ),
         (
@@ -514,7 +556,7 @@ fn finalize_receipt_breaches_are_detected() {
     let ok = vec![
         Observed::Finalize,
         finalize_error(ErrorCode::UnsupportedOption),
-        Observed::Audio,
+        Observed::Audio(1),
         closed(),
     ];
     assert!(contract_breaches(false, &ok).is_empty());
@@ -541,7 +583,7 @@ fn finalize_receipt_breaches_are_detected() {
     timed_out.extend(stable_turn("final0"));
     timed_out.extend([
         finalize_error(ErrorCode::Timeout),
-        Observed::Audio,
+        Observed::Audio(1),
         closed(),
     ]);
     assert!(contract_breaches(true, &timed_out).is_empty());
@@ -549,7 +591,7 @@ fn finalize_receipt_breaches_are_detected() {
     // An ordinary Turn, then the segment-less Turn that answers the Finalize.
     let mut answered = vec![Observed::Finalize];
     answered.extend(stable_turn("final0"));
-    answered.extend([bare_turn(), Observed::Audio, closed()]);
+    answered.extend([bare_turn(), Observed::Audio(1), closed()]);
     assert!(contract_breaches(true, &answered).is_empty());
     assert!(normal_fixture_breaches(&answered).is_empty());
     // A fixture opts out of the normal-fixture rule in its meta line.

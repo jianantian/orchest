@@ -14,6 +14,11 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Fixed
+
+- Volcengine streaming ASR now accepts metadata-only acknowledgements and
+  utterances with an omitted zero start time without terminating the stream.
+
 ## [0.3.0]
 
 Rust, Python and Node now share version 0.3.0. See the [migration guide and voice verification matrix](docs/guide/migration-0.3.0.md) before upgrading.

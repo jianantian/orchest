@@ -104,6 +104,8 @@ pub struct VolcenginePayload {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VolcengineResult {
+    // The initial server acknowledgement may contain only result.additions.
+    #[serde(default)]
     pub text: String,
     pub utterances: Option<Vec<VolcengineUtterance>>,
 }
@@ -112,6 +114,8 @@ pub struct VolcengineResult {
 pub struct VolcengineUtterance {
     pub text: String,
     pub definite: bool,
+    // A segment starting at the beginning of the stream may omit zero.
+    #[serde(default)]
     pub start_time: i32,
     pub end_time: i32,
     pub words: Option<Vec<VolcengineWord>>,
@@ -708,6 +712,38 @@ mod tests {
         frame.extend_from_slice(&(compressed.len() as u32).to_be_bytes());
         frame.extend_from_slice(&compressed);
         frame
+    }
+
+    #[test]
+    fn metadata_only_ack_precedes_zero_start_utterance() {
+        let mut mapper = VolcengineMapper::new();
+        let frame = |result: Value| {
+            parse_response(&server_frame(
+                FLAG_NO_SEQUENCE,
+                None,
+                &json!({"result":result}),
+            ))
+        };
+        let ack = frame(json!({"additions":{"log_id":"redacted"}})).unwrap();
+        assert!(mapper.map(ack).is_empty());
+        let utterance = json!({"text": "hello", "end_time": 900, "definite": true});
+        let result = json!({"text": "hello", "utterances": [utterance]});
+        let events = mapper.map(frame(result).unwrap());
+        assert!(matches!(
+            &events[..],
+            [
+                StreamEvent::Transcript {
+                    segment: Some(s),
+                    stability: TranscriptStability::Committed,
+                    ..
+                },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(t) })
+            ] if s.segment_id.as_deref() == Some("utt0") && s == t
+        ));
+        assert!(frame(json!({"text":42})).is_err());
+        assert!(
+            frame(json!({"utterances":[{"start_time":0,"definite":true,"end_time":5}]})).is_err()
+        );
     }
 
     #[test]
