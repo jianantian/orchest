@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.3.0-rc.5]
+
+Built with Rust workspace 0.3.0-rc.5. Node users who enable session evidence should upgrade from RC.4.
+
 - Fix an intermittent Node.js crash during garbage collection when starting or resuming a session with an EvidenceStore (#443).
 
 ## [0.3.0-rc.4]

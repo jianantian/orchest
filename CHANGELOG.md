@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.0-rc.5]
+
+This lockstep release accompanies the Node SDK fix for crashes during session evidence collection (#443). The published Rust crates have no API changes.
+
 ## [0.3.0-rc.4]
 
 - Validate stream identities, request constraints and the entire tool batch before approval. Tool schemas must be self-contained. Preserve Responses phase per assistant message (#440).
@@ -577,7 +581,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.4...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.5...HEAD
+[0.3.0-rc.5]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.4...v0.3.0-rc.5
 [0.3.0-rc.4]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.3...v0.3.0-rc.4
 [0.3.0-rc.3]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.2...v0.3.0-rc.3
 [0.3.0-rc.2]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.1...v0.3.0-rc.2
