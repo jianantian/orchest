@@ -639,14 +639,14 @@ impl Agent {
         input: String,
         messages: Option<Vec<Value>>,
         session: Option<SessionOptions>,
-        evidence: Option<napi::bindgen_prelude::Reference<evidence::NativeEvidenceStore>>,
+        evidence: Option<evidence::NativeEvidenceStore>,
     ) -> napi::Result<NativeRun> {
         let reservation = self.run_slot.reserve().map_err(run_error)?;
         let session = session
             .map(SessionOptions::into_binding)
             .transpose()
             .map_err(run_error)?
-            .map(|options| options.with_evidence(evidence.as_ref().map(|store| store.0.clone())));
+            .map(|options| options.with_evidence(evidence.map(|store| store.0)));
         let agent = self.prepare_agent()?;
         let initial_messages = parse_messages(messages)?;
         let stream = reservation
@@ -663,7 +663,7 @@ impl Agent {
         &self,
         session: Option<SessionOptions>,
         input: Option<String>,
-        evidence: Option<napi::bindgen_prelude::Reference<evidence::NativeEvidenceStore>>,
+        evidence: Option<evidence::NativeEvidenceStore>,
     ) -> napi::Result<NativeRun> {
         let reservation = self.run_slot.reserve().map_err(run_error)?;
         let session = session
@@ -671,7 +671,7 @@ impl Agent {
         let session = session
             .into_binding()
             .map_err(run_error)?
-            .with_evidence(evidence.as_ref().map(|store| store.0.clone()));
+            .with_evidence(evidence.map(|store| store.0));
         let agent = self.prepare_agent()?;
         let stream = reservation
             .resume(agent, session, input.map(RunInput::text))
