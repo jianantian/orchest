@@ -113,6 +113,12 @@ jobs:
           npm run build:native
           npm test
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.24.0"
+      - name: Exercise shared evidence handles during young-generation GC
+        run: node --expose-gc --test js/tests/evidence-gc.test.cjs
+
       - name: cargo doc (deny warnings)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 

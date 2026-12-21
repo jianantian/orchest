@@ -1,3 +1,4 @@
+use napi::bindgen_prelude::{FromNapiValue, ValidateNapiValue};
 use napi_derive::napi;
 use orchest::bindings::session::BindingSessionOptions;
 use orchest::session::evidence::{AttemptReader, EvidenceError, EvidenceLimits, EvidenceStore};
@@ -6,6 +7,23 @@ use crate::run_stream::run_error;
 
 #[napi]
 pub struct NativeEvidenceStore(pub(crate) EvidenceStore);
+
+// Argument conversion runs on the JS thread. An owned napi::Reference would
+// call napi_reference_unref on the Tokio worker when its future is dropped.
+impl FromNapiValue for NativeEvidenceStore {
+    unsafe fn from_napi_value(
+        env: napi::sys::napi_env,
+        value: napi::sys::napi_value,
+    ) -> napi::Result<Self> {
+        // SAFETY: the callback roots value for this conversion. Check its class
+        // before unwrapping, then copy only the Rust handle out of the borrow.
+        unsafe {
+            <&Self>::validate(env, value)?;
+            let store = <&Self>::from_napi_value(env, value)?;
+            Ok(Self(store.0.clone()))
+        }
+    }
+}
 
 #[napi(js_name = "_openEvidenceStore")]
 pub async fn open_evidence_store(path: String) -> napi::Result<NativeEvidenceStore> {
