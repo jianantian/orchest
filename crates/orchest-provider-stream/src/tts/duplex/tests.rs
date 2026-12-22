@@ -1,3 +1,5 @@
+pub(super) mod recordings;
+
 use super::*;
 use crate::openspeech::{
     build_header, COMP_NONE, FLAG_WITH_EVENT, MSG_AUDIO_ONLY_RESPONSE, MSG_FULL_SERVER_RESPONSE,
@@ -160,6 +162,10 @@ impl Fixture {
         if restart && self.dialect != Dialect::Minimax {
             self.start().await;
         }
+        self.assert_text(text).await;
+    }
+
+    async fn assert_text(&mut self, text: &str) {
         let request = self
             .assert_command("continue-task", "task_continue", 200)
             .await
@@ -192,10 +198,18 @@ async fn open_fixture(
     dialect: Dialect,
     transport: FakeTransport,
 ) -> Result<TtsDuplexHandle, ProtocolError> {
+    open_with_format(dialect, transport, AudioFormat::Mp3).await
+}
+
+async fn open_with_format(
+    dialect: Dialect,
+    transport: FakeTransport,
+    format: AudioFormat,
+) -> Result<TtsDuplexHandle, ProtocolError> {
     let config = StreamConfig {
         provider: "fixture",
         model: "test",
-        format: AudioFormat::Mp3,
+        format,
         price: None,
     };
     match dialect {
@@ -392,4 +406,40 @@ async fn handshake_and_unconfirmed_close_fail_explicitly() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn disconnect_during_boundary_never_confirms_it() {
+    for dialect in [Dialect::Aliyun, Dialect::Volcengine] {
+        for command in [TtsInput::Flush, TtsInput::Cancel] {
+            timeout(Duration::from_secs(3), async {
+                let (mut fixture, TtsDuplexHandle { input, mut events }) =
+                    connected_fixture(dialect).await;
+                fixture.append(&input, "hello", false).await;
+                let flush = command == TtsInput::Flush;
+                input.send(command).await.unwrap();
+                fixture
+                    .assert_command("finish-task", "", if flush { 102 } else { 101 })
+                    .await;
+                drop(fixture.receive);
+                if flush {
+                    assert!(matches!(
+                        events.next().await,
+                        Some(StreamEvent::Tts(TtsEvent::FlushAccepted { .. }))
+                    ));
+                }
+                assert!(matches!(
+                    events.next().await,
+                    Some(StreamEvent::Error { fatal: true, .. })
+                ));
+                assert!(events.next().await.is_none());
+                assert_eq!(
+                    events.take_voice_usage().await.unwrap().outcome,
+                    orchest_protocol::VoiceOutcome::Failed
+                );
+            })
+            .await
+            .unwrap();
+        }
+    }
 }

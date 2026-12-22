@@ -35,4 +35,4 @@ Rust 双工 TTS 启动时传入声音和音频格式，使用返回的类型化�
 | Volcengine | 会话启动后追加，Flush 结束会话，同连接开启下一会话 | 等待取消确认并丢弃旧音频，关闭时等待连接结束 |
 | MiniMax | 任务启动后追加，Flush 确认位于当前音频之后 | 等待取消确认，关闭时等待任务完成 |
 
-上述双工行为按协议样本验收。三个服务的真实合成和词级对齐均未完成端到端验证，详见[方言矩阵](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md#方言验收矩阵)。五种流式 ASR 方言使用手写样本，真实录音回放跟踪于 [#353](https://github.com/jianantian/orchest/issues/353)。
+0.3.0 发布时双工行为按协议样本验收。后续[真实合成验收](../hotfix/2026-12-22/issues/001-tts-live/spec.md)覆盖阿里云和火山引擎的指定音色，MiniMax 待验。两家服务返回了原生字词时间戳，SDK 尚未提供统一的双工词级对齐事件。流式 ASR 真实录音回放由 [#353](https://github.com/jianantian/orchest/issues/353) 跟踪。

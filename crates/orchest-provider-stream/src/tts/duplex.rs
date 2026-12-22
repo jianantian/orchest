@@ -160,6 +160,8 @@ async fn receive(
         .recv()
         .await
         .ok_or_else(|| stream_error("TTS transport closed before confirmation"))?;
+    #[cfg(test)]
+    tests::recordings::capture(&frame);
     wire.decode(frame)
 }
 

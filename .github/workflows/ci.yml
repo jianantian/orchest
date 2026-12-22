@@ -70,6 +70,9 @@ jobs:
 
       # `cargo test --workspace` already runs these; the named step makes a
       # contract break visible on its own, and keeps the recorder compiling.
+      - name: Replay duplex TTS sessions and check word timing
+        run: cargo test -p orchest-provider-stream --lib tts::duplex
+
       - name: ASR contract tests (fixture replay) and fixture recorder
         run: |
           cargo test -p orchest-provider-stream --test asr_contract
