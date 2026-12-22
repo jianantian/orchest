@@ -21,7 +21,7 @@ npm install orchest-sdk
 
 ### 版本
 
-当前发布的 Node SDK 是 npm 上的 `orchest-sdk 0.3.0`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
+当前发布的 Node SDK 是 npm 上的 `orchest-sdk 0.3.1`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
 
 升级已有会话前请阅读[迁移说明](migration-0.3.0.md)。SDK 0.x 的 minor 版本可能改动 TypeScript API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本在 `next` dist-tag 下（`npm install orchest-sdk@next`）。
 
@@ -358,7 +358,7 @@ run_aborted
 
 ## Speech synthesis
 
-`orchest-sdk` 0.3.0 uses Rust Orchest 0.3.0 for TTS. Pass a provider,
+`orchest-sdk` 0.3.1 uses Rust Orchest 0.3.1 for TTS. Pass a provider,
 its voice ID, and an audio format. The provider's only catalog model is
 selected when `model` is omitted. For Volcengine, use
 `providerOptions: { resource_id: "seed-tts-2.0" }` with a compatible voice.

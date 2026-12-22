@@ -13,10 +13,20 @@ from.
 
 ## [Unreleased]
 
+## [0.3.1]
+
+Built with Rust workspace 0.3.1.
+
 ### Fixed
 
 - Volcengine streaming ASR now accepts metadata-only acknowledgements and
   utterances with an omitted zero start time without terminating the stream.
+
+### Testing
+
+- Added offline replay of real Aliyun and Volcengine streaming ASR and duplex
+  TTS sessions. Native timing checks cover selected voices. The SDK still
+  rejects requests requiring portable TTS word alignment.
 
 ## [0.3.0]
 
