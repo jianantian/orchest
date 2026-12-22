@@ -14,10 +14,18 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.3.1]
+
 ### Fixed
 
 - Volcengine streaming ASR now accepts metadata-only acknowledgements and
   utterances with an omitted zero start time without terminating the stream.
+
+### Testing
+
+- Added offline replay of real Aliyun and Volcengine streaming ASR and duplex
+  TTS sessions. Native timing checks cover selected voices. The SDK still
+  rejects requests requiring portable TTS word alignment.
 
 ## [0.3.0]
 
@@ -597,7 +605,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/jianantian/orchest/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0
 [0.3.0-rc.5]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.4...v0.3.0-rc.5
 [0.3.0-rc.4]: https://github.com/jianantian/orchest/compare/v0.3.0-rc.3...v0.3.0-rc.4
