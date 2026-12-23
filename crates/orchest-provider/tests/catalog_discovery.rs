@@ -253,3 +253,33 @@ async fn duplex_tts_rejects_unverified_alignment_before_connecting() {
         );
     }
 }
+
+#[cfg(feature = "stream")]
+#[test]
+fn volcengine_realtime_is_opt_in_and_model_pinned() {
+    use orchest_provider::{ProviderConfig, Registry};
+
+    let registry = Registry::with_builtin();
+    let defaults: Vec<_> = registry
+        .asr()
+        .provider("volcengine")
+        .list()
+        .into_iter()
+        .filter(|entry| entry.descriptor.default_for_provider)
+        .map(|entry| entry.descriptor.model.to_string())
+        .collect();
+    assert_eq!(defaults, ["bigmodel"]);
+    let config = ProviderConfig::new("volcengine", "bigmodel").with_api_key("test");
+    let adapter = registry
+        .asr()
+        .id("volcengine/seed-asr-realtime-2.0")
+        .build(&config)
+        .unwrap();
+    assert_eq!(adapter.model_name(), "seed-asr-realtime-2.0");
+    assert!(adapter.descriptor().client_finalize());
+    let legacy =
+        orchest_provider::asr::build(&config.with_api_url("wss://example.org"), Some("streaming"))
+            .unwrap();
+    assert_eq!(legacy.model_name(), "bigmodel");
+    assert!(!legacy.descriptor().client_finalize());
+}

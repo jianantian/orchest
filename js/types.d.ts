@@ -131,7 +131,8 @@ export interface AsrContextMessage {
   text: string;
 }
 
-export interface AsrStreamOptions extends TranscribeOptions {
+export interface AsrStreamOptions extends Omit<TranscribeOptions, "format"> {
+  format: TranscribeOptions["format"] | "ogg";
   sampleRate: number;
   context?: AsrContextMessage[];
 }

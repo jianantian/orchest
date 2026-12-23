@@ -28,6 +28,9 @@ use orchest_provider_core::registry::Entry;
 pub fn volcengine_streaming_asr(
     cfg: &orchest_provider_core::registry::ProviderConfig,
 ) -> Result<Box<dyn Asr>, ProtocolError> {
+    if cfg.model == asr::volcengine_realtime::MODEL {
+        return asr::volcengine_realtime::build(cfg);
+    }
     Ok(Box::new(asr::volcengine::from_provider_config(cfg)?))
 }
 
