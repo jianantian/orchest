@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::time::Instant;
 
+mod minimax;
 mod replay;
 mod timing;
 
@@ -15,7 +16,7 @@ const MORE: &str = "小鸟在唱歌。";
 const CANCEL: &str = "这段话会被取消，请不要继续朗读。";
 const LAST: &str = "再见，明天见。";
 
-// Only the two opt-in current-thread tests install a sink. No credentials,
+// Only the opt-in current-thread tests install a sink. No credentials,
 // uplink, vendor IDs or audio are serialized.
 thread_local! {
     static INBOUND: RefCell<Option<Vec<WsFrame>>> = const {RefCell::new(None)};
