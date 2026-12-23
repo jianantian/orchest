@@ -13,7 +13,7 @@ GitHub issue: #344
 ## Acceptance Criteria
 
 - [x] 断言集：同段 Draft 全是 Snapshot；Stable 之后不再有同段 Draft；每个 Turn 指向一个已出现的 Stable；每个 Stable 都被某个 Turn 结束；Finalize 之后恰好一个结果：一个 Turn，或一个 `operation = "finalize"` 的非致命错误，且会话仍可继续收发；`client_finalize = false` 的方言只能是 `UnsupportedOption`，`true` 的方言在正常 fixture 下必须是 Turn。
-- [ ] 五个方言各有至少一份录制 fixture（同一段录音），测试在无网络下通过。（未完成：阿里云、火山引擎已完成，Deepgram、ElevenLabs、Soniox 待录制。）
+- [ ] 五个方言各有至少一份录制 fixture（同一段录音），测试在无网络下通过。（未完成：阿里云、火山引擎、Deepgram、ElevenLabs 已完成，Soniox 待录制。）
 - [x] 有录制脚本：给定 key 与录音，重新生成 fixture；fixture 中不含 key 与可识别的个人信息。
 - [x] CI 跑契约测试。
 
@@ -32,3 +32,8 @@ GitHub issue: #344
 - [x] 录制工具校验音频、限制等待时间，拒绝不完整会话、未解码帧或未脱敏数据。候选文件先通过离线回放再原子替换。密钥只从环境读取。
 - [x] 火山引擎仅含 result.additions 的启动帧不产出转写或错误，后续有效语音正常处理。错误类型的 text 仍应拒绝。
 - [x] 首段省略 start_time 时保留零起点，后续显式时间段独立收束。
+
+### 2026-12-23 实测
+
+- Deepgram `nova-3` 和 ElevenLabs `scribe-v2-realtime` 使用相同的 6.5 秒合成音频。两者在 1300 ms 的 Finalize 后均返回首句 Turn，继续输入后收到第二句 Turn，录制文件通过离线契约测试。
+- Soniox `stt-rt-v5` 返回数字错误码 402，提示组织余额耗尽。当前解析器要求字符串错误码，对外只报 ProviderStreamError。没有生成成功样本，充值后仍需复测。
