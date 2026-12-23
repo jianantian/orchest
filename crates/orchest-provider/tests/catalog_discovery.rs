@@ -63,6 +63,17 @@ fn discovery_lists_aliyun_streaming_asr_with_descriptions() {
         ..Default::default()
     })
     .collect();
+    let default = rows.iter().find(|r| r.default_for_provider).unwrap();
+    assert_eq!(default.model, "qwen-audio-3.1-asr-flash-streaming");
+    assert!(default.voice_pricing.is_none());
+    let cfg = orchest_provider::ProviderConfig::new("aliyun", "").with_api_key("test");
+    let adapter = orchest_provider::Registry::with_builtin()
+        .asr()
+        .provider("aliyun")
+        .bidirectional()
+        .build(&cfg)
+        .unwrap();
+    assert_eq!(adapter.model_name(), default.model);
     // the deprecated Fun-ASR Realtime row is hidden from default discovery
     assert!(rows.iter().all(|r| r.model != "fun-asr-realtime"));
     assert!(rows

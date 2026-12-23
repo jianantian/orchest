@@ -2,7 +2,7 @@ use orchest_provider_stream::fixture::{FixtureInput, FixtureLine};
 
 // Both files are mandatory for each provider already captured. New recordings
 // are also discovered before their dialect is added to this list.
-const RECORDED: &[&str] = &["aliyun", "volcengine"];
+const RECORDED: &[&str] = &["aliyun", "volcengine", "deepgram", "elevenlabs"];
 
 pub(super) fn fixtures(dialect: &str) -> Vec<String> {
     let mut files = vec![format!("{dialect}/hello.jsonl")];

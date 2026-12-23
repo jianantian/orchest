@@ -45,6 +45,27 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
         // Same inference-WS dialect as Fun-ASR (run-task/finish-task). Not
         // Qwen-ASR Realtime (`qwen3-asr-flash-realtime` on /api-ws/v1/realtime).
         ModelRecord {
+            id: "aliyun/qwen-audio-3.1-asr-flash-streaming",
+            provider: "aliyun",
+            model: crate::asr::aliyun::DEFAULT_MODEL,
+            capability: Capability::Asr,
+            display_name: "Qwen-Audio 3.1 ASR Flash Streaming",
+            description:
+                "阿里云 DashScope Qwen-Audio 3.1 流式语音识别，inference WebSocket（run-task）方言",
+            input_modalities: vec![Modality::Audio],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            duplex: true,
+            interruptible: false,
+            tools: false,
+            thinking: false,
+            status: ModelStatus::Stable,
+            default_for_provider: true,
+            pricing: None,
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
+        },
+        ModelRecord {
             id: "aliyun/qwen-audio-3.0-asr-flash-streaming",
             provider: "aliyun",
             model: "qwen-audio-3.0-asr-flash-streaming",
@@ -60,7 +81,7 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             tools: false,
             thinking: false,
             status: ModelStatus::Stable,
-            default_for_provider: true,
+            default_for_provider: false,
             pricing: None,
             voice_pricing: Some(crate::asr::aliyun::QWEN_STREAM_PRICE),
             ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
