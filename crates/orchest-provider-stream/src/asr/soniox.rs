@@ -94,7 +94,11 @@ fn parse_message_with_usage(text: &str) -> Result<(SonioxMessage, Option<u64>), 
             format!("failed to parse Soniox message: {e}"),
         )
     })?;
-    if let Some(error_code) = message.error_code {
+    if let Some(code) = message.error_code {
+        let error_code = match code {
+            SonioxErrorCode::Text(text) => text,
+            SonioxErrorCode::Integer(value) => value.to_string(),
+        };
         let detail = message
             .error_message
             .unwrap_or_else(|| "stream error".into());
@@ -255,6 +259,15 @@ impl SonioxMapper {
     }
 }
 
+// Soniox returns both JSON integers and string codes. Preserve string codes
+// verbatim and normalize integers to the protocol's string representation.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum SonioxErrorCode {
+    Text(String),
+    Integer(i64),
+}
+
 #[derive(Debug, Deserialize)]
 struct RawMessage {
     total_audio_proc_ms: Option<u64>,
@@ -263,7 +276,7 @@ struct RawMessage {
     #[serde(default)]
     finished: bool,
     #[serde(default)]
-    error_code: Option<String>,
+    error_code: Option<SonioxErrorCode>,
     #[serde(default)]
     error_message: Option<String>,
 }
@@ -787,6 +800,89 @@ mod tests {
             parse_message(&json!({"tokens": []}).to_string()).unwrap(),
             SonioxMessage::Ignored
         );
+    }
+
+    // Redacted fields from the live #353 response, including the numeric code.
+    const BALANCE_ERROR: &str = r#"{
+        "tokens": [], "error_code": 402,
+        "error_message": "Organization balance exhausted. Please either add funds manually or enable autopay."
+    }"#;
+
+    #[test]
+    fn numeric_code_preserves_the_provider_error() {
+        let SonioxMessage::Error(error) = parse_message(BALANCE_ERROR).unwrap() else {
+            panic!("expected Soniox error");
+        };
+        assert_eq!(error.code.as_deref(), Some("402"));
+        assert!(error.message.contains("Organization balance exhausted"));
+    }
+
+    #[test]
+    fn null_code_is_absent_but_invalid_types_fail_parsing() {
+        assert_eq!(
+            parse_message(r#"{"error_code":null}"#).unwrap(),
+            SonioxMessage::Ignored
+        );
+        for code in [json!(false), json!(402.5), json!([]), json!({})] {
+            let raw = json!({"error_code":code}).to_string();
+            assert_eq!(
+                parse_message(&raw).unwrap_err().code,
+                ErrorCode::ProviderStreamError
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn numeric_error_answers_each_pending_finalize_before_fatal() {
+        let (out, mut sent) = mpsc::channel(8);
+        let (in_tx, inbound) = mpsc::channel(8);
+        let (input, input_rx) = mpsc::channel(8);
+        let (events_tx, mut events) = mpsc::channel(8);
+        let handle = tokio::spawn(run_soniox_stream(
+            ChannelDuplex { out, inbound },
+            "{}".into(),
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
+        sent.recv().await.unwrap(); // config
+        for _ in 0..2 {
+            input.send(SessionInput::Finalize).await.unwrap();
+            assert_eq!(
+                sent.recv().await.unwrap(),
+                WsFrame::Text(FINALIZE_FRAME.into())
+            );
+        }
+        in_tx
+            .send(WsFrame::Text(BALANCE_ERROR.into()))
+            .await
+            .unwrap();
+        drop(in_tx);
+        for terminal in [false, false, true] {
+            let event = events.recv().await.unwrap();
+            if !terminal {
+                crate::asr::assert_finalize_error(&event, ErrorCode::ProviderTaskFailed);
+            }
+            let StreamEvent::Error { error, fatal } = event else {
+                panic!("expected error");
+            };
+            assert_eq!(fatal, terminal);
+            assert_eq!(error.code, ErrorCode::ProviderTaskFailed);
+            assert_eq!(error.provider.as_deref(), Some("soniox"));
+            assert_eq!(
+                error.diagnostic_metadata.get("operation").is_none(),
+                terminal
+            );
+            let upstream = error.upstream.unwrap();
+            assert_eq!(upstream.code.as_deref(), Some("402"));
+            assert!(upstream
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("Organization balance exhausted"));
+        }
+        assert!(events.recv().await.is_none());
+        handle.await.unwrap();
     }
 
     #[test]

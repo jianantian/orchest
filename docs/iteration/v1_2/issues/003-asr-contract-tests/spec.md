@@ -36,4 +36,9 @@ GitHub issue: #344
 ### 2026-12-23 实测
 
 - Deepgram `nova-3` 和 ElevenLabs `scribe-v2-realtime` 使用相同的 6.5 秒合成音频。两者在 1300 ms 的 Finalize 后均返回首句 Turn，继续输入后收到第二句 Turn，录制文件通过离线契约测试。
-- Soniox `stt-rt-v5` 返回数字错误码 402，提示组织余额耗尽。当前解析器要求字符串错误码，对外只报 ProviderStreamError。没有生成成功样本，充值后仍需复测。
+- Soniox `stt-rt-v5` 返回数字错误码 402，提示组织余额耗尽。修复前解析器要求字符串错误码，对外只报 ProviderStreamError。没有生成成功样本，充值后仍需复测。
+
+### #353 Soniox 错误回归
+
+- [x] 整数和字符串错误码均保留上游码与原因。缺失或 null 仍按正常消息处理，其他类型继续报解析错误。
+- [x] 有待处理的 Finalize 时，每次请求先收到携带相同上游详情的非致命回执，最后只发一次致命错误，不生成成功关闭事件。

@@ -14,6 +14,16 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Fixed
+
+- Soniox streaming ASR preserves numeric upstream error codes and messages
+  in session errors and pending finalize receipts.
+
+### Testing
+
+- Added offline replay of live Deepgram and ElevenLabs ASR sessions and
+  MiniMax duplex TTS audio and control events.
+
 ## [0.3.1]
 
 ### Fixed
