@@ -15,7 +15,7 @@ change the bytes. Reuse the original PCM in that case. Audio stays local.
 ```sh
 scripts/make-asr-audio.sh /tmp/standard.pcm
 # Export DASHSCOPE_API_KEY and VOLCENGINE_API_KEY in the calling shell.
-scripts/record-asr-fixture.sh aliyun /tmp/standard.pcm
+scripts/record-asr-fixture.sh aliyun /tmp/standard.pcm --model qwen-audio-3.0-asr-flash-streaming
 # Export DEEPGRAM_API_KEY and ELEVENLABS_API_KEY for these two recordings.
 scripts/record-asr-fixture.sh deepgram /tmp/standard.pcm
 scripts/record-asr-fixture.sh elevenlabs /tmp/standard.pcm

@@ -323,7 +323,7 @@ fn with_builtin_registers_aliyun_asr_dialect() {
         .expect("aliyun streaming ASR is registered under the stream feature");
     assert_eq!(
         picked.descriptor.model.as_ref(),
-        "qwen-audio-3.0-asr-flash-streaming"
+        "qwen-audio-3.1-asr-flash-streaming"
     );
 }
 
@@ -405,7 +405,7 @@ fn with_builtin_registers_aliyun_one_shot_asr_without_replacing_stream_default()
         let default = reg.asr().provider("aliyun").select().unwrap();
         assert_eq!(
             default.descriptor.model.as_ref(),
-            "qwen-audio-3.0-asr-flash-streaming"
+            "qwen-audio-3.1-asr-flash-streaming"
         );
         assert!(default.descriptor.default_for_provider);
     }
@@ -541,7 +541,13 @@ fn aliyun_asr_lists_multiple_catalog_models() {
     let models: Vec<_> = list.iter().map(|e| e.descriptor.model.as_ref()).collect();
     assert!(models.contains(&"fun-asr-realtime"));
     assert!(models.contains(&"qwen-audio-3.0-asr-flash-streaming"));
-    assert!(list.len() >= 2);
+    assert!(models.contains(&"qwen-audio-3.1-asr-flash-streaming"));
+    assert_eq!(
+        list.iter()
+            .filter(|e| e.descriptor.default_for_provider)
+            .count(),
+        1
+    );
 }
 
 #[cfg(feature = "stream")]
@@ -551,7 +557,7 @@ fn aliyun_asr_provider_select_returns_qwen_streaming_default() {
     let picked = reg.asr().provider("aliyun").select().unwrap();
     assert_eq!(
         picked.descriptor.model.as_ref(),
-        "qwen-audio-3.0-asr-flash-streaming"
+        "qwen-audio-3.1-asr-flash-streaming"
     );
     assert!(picked.descriptor.default_for_provider);
     // the retiring Fun-ASR Realtime row still resolves by id

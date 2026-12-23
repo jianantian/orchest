@@ -14,6 +14,11 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Changed
+
+- Aliyun streaming ASR now defaults to `qwen-audio-3.1-asr-flash-streaming`.
+  Explicit 3.0 requests and batch recognition are unchanged.
+
 ### Fixed
 
 - Soniox streaming ASR preserves numeric upstream error codes and messages

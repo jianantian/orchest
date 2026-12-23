@@ -37,7 +37,7 @@ pub(crate) const QWEN_STREAM_PRICE: orchest_provider_core::voice::VoicePrice =
     };
 
 const DEFAULT_WS_URL: &str = "wss://dashscope.aliyuncs.com/api-ws/v1/inference/";
-const DEFAULT_MODEL: &str = "qwen-audio-3.0-asr-flash-streaming";
+pub(crate) const DEFAULT_MODEL: &str = "qwen-audio-3.1-asr-flash-streaming";
 
 /// Whether this dialect honours `SessionInput::Finalize`. The DashScope
 /// realtime ASR protocol only has `run-task` / `continue-task` /
