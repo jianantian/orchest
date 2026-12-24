@@ -134,6 +134,7 @@ async function synthesize(text, options) {
   }
 }
 
+/** @template {import("./types").TtsDuplexEvent} [E=import("./types").TtsStreamEvent] */
 class TtsStream {
   /** @type {import("./native").NativeTtsStream} */ #stream;
 
@@ -142,13 +143,14 @@ class TtsStream {
     this.#stream = stream;
   }
 
-  /** @returns {AsyncGenerator<import("./types").TtsStreamEvent, void, unknown>} */
+  /** @returns {AsyncGenerator<E, void, unknown>} */
   async *[Symbol.asyncIterator]() {
     try {
       for (;;) {
         const event = await this.#stream.nextEvent();
         if (event === null) return;
-        yield event;
+        // The native driver emits words only for an explicit duplex request.
+        yield /** @type {E} */ (event);
       }
     } catch (error) {
       throw normalizeProviderError(error);
@@ -168,6 +170,10 @@ class TtsStream {
   }
 }
 
+/**
+ * @template {import("./types").TtsDuplexEvent} [E=import("./types").TtsStreamEvent]
+ * @extends {TtsStream<E>}
+ */
 class TtsDuplexStream extends TtsStream {
   /** @type {import("./native").NativeTtsStream} */ #input;
 
@@ -212,6 +218,21 @@ async function streamSynthesize(text, options) {
   }
 }
 
+/**
+ * @overload
+ * @param {import("./types").TtsOptions & {options: {require_capabilities: readonly ("duplex"|"flush"|"cancel"|"close")[]}}} options
+ * @returns {Promise<TtsDuplexStream>}
+ */
+/**
+ * @overload
+ * @param {import("./types").TtsOptions & {options: {require_capabilities: readonly string[]}}} options
+ * @returns {Promise<TtsDuplexStream<import("./types").TtsDuplexEvent>>}
+ */
+/**
+ * @overload
+ * @param {import("./types").TtsOptions} options
+ * @returns {Promise<TtsDuplexStream>}
+ */
 /** @param {import("./types").TtsOptions} options */
 async function startTtsDuplex(options) {
   try {
@@ -290,7 +311,7 @@ class AsrStream {
  * Open a realtime ASR session. Resolves once the provider acknowledges the
  * start; `onEvent` must be synchronous and return void.
  *
- * @param {import("./types").AsrStreamOptions} options
+ * @param {import("./types").AsrStreamInput} options
  * @param {(event: import("./types").AsrStreamEvent) => void} onEvent
  * @returns {Promise<AsrStream>}
  */

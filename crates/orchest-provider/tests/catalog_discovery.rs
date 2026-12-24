@@ -291,3 +291,20 @@ fn volcengine_realtime_is_opt_in_and_model_pinned() {
     assert_eq!(legacy.model_name(), "bigmodel");
     assert!(!legacy.descriptor().client_finalize());
 }
+
+#[cfg(feature = "stream")]
+#[test]
+fn duplex_validator_preserves_the_unit_result_and_consumes_requirements() {
+    use orchest_provider::catalog::{CatalogExt, TtsCatalogExt};
+    use serde_json::json;
+    let row = find_model_for("minimax/speech-2.8-hd", Capability::Tts).unwrap();
+    let CatalogExt::Tts(ext) = &row.ext else {
+        panic!("missing TTS catalog extension")
+    };
+    let ext: &TtsCatalogExt = ext;
+    let mut options = json!({"require_capabilities":["words"],"speed":1});
+    let () = ext.validate_duplex_options(&mut options).unwrap();
+    assert_eq!(options, json!({"speed":1}));
+    let mut unknown = json!({"require_capabilities":["unsupported"]});
+    assert!(ext.validate_duplex_options(&mut unknown).is_err());
+}

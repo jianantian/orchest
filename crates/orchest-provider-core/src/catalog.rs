@@ -110,7 +110,14 @@ impl TtsCatalogExt {
     }
 
     #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
-    pub fn validate_duplex_options(&self, options: &mut Value) -> Result<bool, ProtocolError> {
+    pub fn validate_duplex_options(&self, options: &mut Value) -> Result<(), ProtocolError> {
+        self.take_duplex_word_request(options).map(|_| ())
+    }
+
+    /// Internal adapter entry point. Consume the requirements exactly once.
+    #[doc(hidden)]
+    #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
+    pub fn take_duplex_word_request(&self, options: &mut Value) -> Result<bool, ProtocolError> {
         if !options.is_null() && !options.is_object() {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
