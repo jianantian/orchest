@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.4.0]
+
+Rust, Python and Node share version 0.4.0. See the [upgrade guide](docs/releases/0.4.0.md).
+
 ### Added
 
 - Duplex TTS can emit [native word timestamps](docs/guide/tts-words.md) for Aliyun, Volcengine and MiniMax Speech 2.8 HD and Turbo with `require_capabilities: ["words"]` (#456).
@@ -26,10 +30,20 @@ from.
 - Aliyun streaming ASR now defaults to `qwen-audio-3.1-asr-flash-streaming`.
   Explicit 3.0 requests and batch recognition are unchanged.
 
+- Aliyun streaming ASR 3.1 and MiniMax Turbo have no built-in price. Missing cost means unknown.
+
 ### Fixed
+
+- Release SQLite writer locks when the owning lease ends, preventing spurious
+  Busy errors during concurrent process creation ([#458](https://github.com/jianantian/orchest/issues/458)).
 
 - Soniox streaming ASR preserves numeric upstream error codes and messages
   in session errors and pending finalize receipts.
+
+### Compatibility
+
+- Keep the Rust duplex validator result and existing TypeScript ASR options and TTS events compatible with 0.3.1.
+  Use `AsrStreamInput` for Ogg streaming and `TtsDuplexEvent` for word-aware consumers.
 
 ### Testing
 

@@ -158,7 +158,7 @@ impl MinimaxTts {
     ) -> Result<TtsDuplexHandle, ProtocolError> {
         let words = self
             .capabilities_for_model()
-            .validate_duplex_options(&mut request.options)?;
+            .take_duplex_word_request(&mut request.options)?;
         if !matches!(
             request.format,
             AudioFormat::Mp3 | AudioFormat::Pcm | AudioFormat::Pcm16Le | AudioFormat::Flac

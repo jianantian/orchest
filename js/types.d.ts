@@ -131,8 +131,12 @@ export interface AsrContextMessage {
   text: string;
 }
 
-export interface AsrStreamOptions extends Omit<TranscribeOptions, "format"> {
-  format: TranscribeOptions["format"] | "ogg";
+/** Streaming accepts Ogg in addition to the shared transcription formats. */
+export type AsrStreamInput = Omit<AsrStreamOptions, "format"> & {
+  format: AsrStreamOptions["format"] | "ogg";
+};
+
+export interface AsrStreamOptions extends TranscribeOptions {
   sampleRate: number;
   context?: AsrContextMessage[];
 }
@@ -605,8 +609,18 @@ export interface TtsWord {
   end_ms: number;
 }
 
+export interface TtsWordsEvent {
+  kind: "words";
+  context_id: number;
+  flush_id: number | null;
+  audio_start_sequence: number;
+  words: TtsWord[];
+}
+
+/** An explicitly capability-aware duplex stream may include native word timing. */
+export type TtsDuplexEvent = TtsStreamEvent | TtsWordsEvent;
+
 export type TtsStreamEvent =
-  | { kind: "words"; context_id: number; flush_id: number | null; audio_start_sequence: number; words: TtsWord[] }
   | { kind: "audio"; audio: Uint8Array; format: TtsAudioFormat; sequence: number; context_id: number | null; flush_id: number | null }
   | { kind: "flush_accepted" | "flushed"; context_id: number; flush_id: number }
   | { kind: "cancelled" | "context_ended"; context_id: number }

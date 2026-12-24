@@ -69,18 +69,23 @@ declare function transcribe(audio: Uint8Array, options: import("./types").Transc
  * @returns {Promise<import("./types").TtsResult>}
  */
 declare function synthesize(text: string, options: import("./types").TtsOptions): Promise<import("./types").TtsResult>;
-declare class TtsStream {
+/** @template {import("./types").TtsDuplexEvent} [E=import("./types").TtsStreamEvent] */
+declare class TtsStream<E extends import("./types").TtsDuplexEvent = import("./types").TtsStreamEvent> {
     #private;
     /** @param {import("./native").NativeTtsStream} stream */
     constructor(stream: import("./native").NativeTtsStream);
-    /** @returns {AsyncGenerator<import("./types").TtsStreamEvent, void, unknown>} */
-    [Symbol.asyncIterator](): AsyncGenerator<import("./types").TtsStreamEvent, void, unknown>;
+    /** @returns {AsyncGenerator<E, void, unknown>} */
+    [Symbol.asyncIterator](): AsyncGenerator<E, void, unknown>;
     /** Read the settlement after draining the stream. */
     usage(): Promise<import("./types").VoiceUsage | null>;
     /** Release the stream immediately without waiting for more audio. */
     abort(): Promise<void>;
 }
-declare class TtsDuplexStream extends TtsStream {
+/**
+ * @template {import("./types").TtsDuplexEvent} [E=import("./types").TtsStreamEvent]
+ * @extends {TtsStream<E>}
+ */
+declare class TtsDuplexStream<E extends import("./types").TtsDuplexEvent = import("./types").TtsStreamEvent> extends TtsStream<E> {
     #private;
     /** @param {import("./native").NativeTtsStream} stream */
     constructor(stream: import("./native").NativeTtsStream);
@@ -98,8 +103,17 @@ declare class TtsDuplexStream extends TtsStream {
  * @param {string} text
  * @param {import("./types").TtsOptions} options
  */
-declare function streamSynthesize(text: string, options: import("./types").TtsOptions): Promise<TtsStream>;
-/** @param {import("./types").TtsOptions} options */
+declare function streamSynthesize(text: string, options: import("./types").TtsOptions): Promise<TtsStream<import("./types").TtsStreamEvent>>;
+declare function startTtsDuplex(options: import("./types").TtsOptions & {
+    options: {
+        require_capabilities: readonly ("duplex" | "flush" | "cancel" | "close")[];
+    };
+}): Promise<TtsDuplexStream>;
+declare function startTtsDuplex(options: import("./types").TtsOptions & {
+    options: {
+        require_capabilities: readonly string[];
+    };
+}): Promise<TtsDuplexStream<import("./types").TtsDuplexEvent>>;
 declare function startTtsDuplex(options: import("./types").TtsOptions): Promise<TtsDuplexStream>;
 /**
  * Realtime ASR session: audio in, events out. `finalize()` asks the provider
@@ -137,11 +151,11 @@ declare class AsrStream {
  * Open a realtime ASR session. Resolves once the provider acknowledges the
  * start; `onEvent` must be synchronous and return void.
  *
- * @param {import("./types").AsrStreamOptions} options
+ * @param {import("./types").AsrStreamInput} options
  * @param {(event: import("./types").AsrStreamEvent) => void} onEvent
  * @returns {Promise<AsrStream>}
  */
-declare function startAsrStream(options: import("./types").AsrStreamOptions, onEvent: (event: import("./types").AsrStreamEvent) => void): Promise<AsrStream>;
+declare function startAsrStream(options: import("./types").AsrStreamInput, onEvent: (event: import("./types").AsrStreamEvent) => void): Promise<AsrStream>;
 /** A lifecycle error with a stable SDK code. */
 declare class RunError extends Error {
     code: string;

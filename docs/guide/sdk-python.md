@@ -23,9 +23,9 @@ Linux wheel 静态链接 OpenSSL，不依赖系统的 `libssl` / `libcrypto`，�
 
 ### 版本
 
-当前发布的 Python SDK 是 PyPI 上的 `orchest-py 0.3.1`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
+当前发布的 Python SDK 是 PyPI 上的 `orchest-py 0.4.0`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
 
-升级已有会话前请阅读[迁移说明](migration-0.3.0.md)。SDK 0.x 的 minor 版本可能改动 Python API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本（如 `0.2.0rc1`）需要显式指定版本或加 `--pre`。
+从 0.3.1 升级请参阅 [0.4.0 语音和审批恢复变更](../releases/0.4.0.md)。升级已有会话前请阅读[迁移说明](migration-0.3.0.md)。SDK 0.x 的 minor 版本可能改动 Python API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本（如 `0.2.0rc1`）需要显式指定版本或加 `--pre`。
 
 ### 从源码构建（贡献者）
 
@@ -329,9 +329,10 @@ run_failed
 
 ## Speech synthesis
 
-`orchest-py` 0.3.1 uses Rust Orchest 0.3.1 for TTS. Pass a provider,
-its voice ID, and an audio format. The provider's only catalog model is
-selected when `model` is omitted. For Volcengine, use
+`orchest-py` 0.4.0 uses Rust Orchest 0.4.0 for TTS. Pass a provider,
+its voice ID, and an audio format. Omit `model` to use the provider default.
+MiniMax defaults to `speech-2.8-hd`. Select `speech-2.8-turbo` explicitly for Turbo.
+For Volcengine, use
 `provider_options={"resource_id": "seed-tts-2.0"}` with a compatible voice.
 
 ```python

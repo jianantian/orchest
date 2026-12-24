@@ -9,7 +9,7 @@ import type {
   AgentOptions,
   AttemptPage,
   AsrStreamEvent,
-  AsrStreamOptions,
+  AsrStreamInput,
   CancelReason,
   Capabilities,
   CompletionOptions,
@@ -39,7 +39,7 @@ export class NativeAsrStream {
 }
 
 export function _startAsrStream(
-  options: AsrStreamOptions,
+  options: AsrStreamInput,
   onEvent: (event: AsrStreamEvent) => void,
 ): Promise<NativeAsrStream>;
 
@@ -158,7 +158,7 @@ export class Agent {
 }
 
 export class NativeTtsStream {
-  nextEvent(): Promise<import("./types").TtsStreamEvent | null>;
+  nextEvent(): Promise<import("./types").TtsDuplexEvent | null>;
   command(action: string, text?: string): Promise<void>;
   usage(): Promise<import("./types").VoiceUsage | null>;
   abort(): Promise<void>;

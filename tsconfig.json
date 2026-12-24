@@ -19,6 +19,7 @@
   "include": [
     "js/**/*.d.ts",
     "js/index.js",
+    "js/tests/voice-compat.ts",
     "examples/typescript/**/*.ts"
   ]
 }
