@@ -75,4 +75,4 @@ pub use voice::{
     VoiceUsageSource,
 };
 
-pub use tts::{TtsAudioContext, TtsDuplexHandle, TtsDuplexRequest, TtsEvent, TtsInput};
+pub use tts::{TtsAudioContext, TtsDuplexHandle, TtsDuplexRequest, TtsEvent, TtsInput, TtsWord};

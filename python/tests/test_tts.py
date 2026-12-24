@@ -91,8 +91,21 @@ def test_tts_from_installed_native_package():
 
             close_ms = (time.perf_counter() - closing) * 1000
 
+            async with await start_tts_duplex(
+                **options, model="speech-2.8-turbo", options={"require_capabilities": ["words"]}
+            ) as aligned:
+                await aligned.append("Hello.")
+                await aligned.close()
+                output = [event async for event in aligned]
+                assert [e["kind"] for e in output] == ["audio", "words", "context_ended", "session_closed"]
+                assert output[1] == {
+                    "kind": "words", "context_id": 1, "flush_id": None, "audio_start_sequence": 1,
+                    "words": [{"text": "Hello.", "start_ms": 0.25, "end_ms": 112}],
+                }
+            assert await process.stdout.readline() == b"closed\n"
+
             with pytest.raises(ModelError) as unsupported:
-                await start_tts_duplex(**options, options={"require_capabilities": ["words"]})
+                await start_tts_duplex(**options, model="private", options={"require_capabilities": ["words"]})
             assert unsupported.value.code == "unsupported_option"
 
             with pytest.raises(ModelError) as fatal:

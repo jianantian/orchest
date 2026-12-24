@@ -68,6 +68,20 @@ class TtsAudioEvent(TypedDict):
     flush_id: int | None
 
 
+class TtsWord(TypedDict):
+    text: str
+    start_ms: float
+    end_ms: float
+
+
+class TtsWordsEvent(TypedDict):
+    kind: Literal["words"]
+    context_id: int
+    flush_id: int | None
+    audio_start_sequence: int
+    words: list[TtsWord]
+
+
 class TtsFlushEvent(TypedDict):
     kind: Literal["flush_accepted", "flushed"]
     context_id: int
@@ -92,7 +106,7 @@ class TtsErrorEvent(TypedDict):
 
 
 TtsStreamEvent: TypeAlias = (
-    TtsAudioEvent | TtsFlushEvent | TtsContextEvent | TtsEndEvent | TtsErrorEvent
+    TtsAudioEvent | TtsWordsEvent | TtsFlushEvent | TtsContextEvent | TtsEndEvent | TtsErrorEvent
 )
 
 _WIRE_NAMES = {

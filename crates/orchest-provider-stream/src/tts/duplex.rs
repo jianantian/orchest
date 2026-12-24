@@ -31,6 +31,7 @@ pub(super) enum Signal {
     Flushed,
     Cancelled,
     Closed,
+    SentenceStart,
     Audio(Bytes),
     Rejected(Box<ProtocolError>),
     Ignored,
@@ -38,6 +39,7 @@ pub(super) enum Signal {
 
 pub(super) struct Reply {
     pub signal: Signal,
+    pub words: Vec<orchest_protocol::TtsWord>,
     /// Latest cumulative billable characters within a provider context.
     pub billed_characters: Option<u64>,
 }
@@ -46,6 +48,7 @@ impl From<Signal> for Reply {
     fn from(signal: Signal) -> Self {
         Self {
             signal,
+            words: Vec::new(),
             billed_characters: None,
         }
     }
@@ -106,6 +109,7 @@ pub(super) async fn open(
         format: config.format,
         context_id: 1,
         sequence: 0,
+        audio_start_sequence: 1,
         context_open: true,
         has_text: false,
         context_billed: None,
@@ -174,6 +178,7 @@ struct Driver<T, W> {
     format: AudioFormat,
     context_id: u64,
     sequence: u64,
+    audio_start_sequence: u64,
     context_open: bool,
     has_text: bool,
     context_billed: Option<u64>,
@@ -198,7 +203,7 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
                 reply = receive(&mut self.transport, &mut self.wire) => {
                     let reply = reply?;
                     match reply.signal {
-                        Signal::Audio(_) | Signal::Ignored | Signal::Rejected(_) => self.publish_reply(reply, None).await?,
+                        Signal::SentenceStart | Signal::Audio(_) | Signal::Ignored | Signal::Rejected(_) => self.publish_reply(reply, None).await?,
                         _ => return Err(stream_error(format!("unexpected TTS event: {:?}", reply.signal))),
                     }
                 }
@@ -243,6 +248,7 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
         }
         self.settle_context();
         self.has_text = false;
+        self.audio_start_sequence = self.sequence.saturating_add(1);
         self.context_id = self.context_id.saturating_add(1);
         let event = match operation {
             Boundary::Flush => TtsEvent::Flushed {
@@ -273,7 +279,7 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
             }
             match reply.signal {
                 Signal::Rejected(_) => self.publish_reply(reply, None).await?,
-                Signal::Audio(_) | Signal::Ignored => {
+                Signal::SentenceStart | Signal::Audio(_) | Signal::Ignored => {
                     if operation != Boundary::Cancel {
                         let flush_id = (operation == Boundary::Flush).then_some(self.context_id);
                         self.publish_reply(reply, flush_id).await?;
@@ -310,6 +316,10 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
     ) -> Result<(), ProtocolError> {
         self.update_usage(reply.billed_characters);
         match reply.signal {
+            Signal::SentenceStart if self.context_open && self.has_text => {
+                // MiniMax restarts its timebase at each sentence within one task.
+                self.audio_start_sequence = self.sequence.saturating_add(1);
+            }
             Signal::Audio(data) if self.context_open && self.has_text && !data.is_empty() => {
                 self.sequence = self.sequence.saturating_add(1);
                 self.publish(StreamEvent::AudioDelta {
@@ -331,6 +341,15 @@ impl<T: ByteDuplex, W: Wire> Driver<T, W> {
                 .await?;
             }
             _ => {}
+        }
+        if self.context_open && self.has_text && !reply.words.is_empty() {
+            self.publish(StreamEvent::TtsWords {
+                context_id: self.context_id,
+                flush_id,
+                audio_start_sequence: self.audio_start_sequence,
+                words: reply.words,
+            })
+            .await?;
         }
         Ok(())
     }
@@ -365,3 +384,5 @@ pub(super) fn stream_error(message: impl Into<String>) -> ProtocolError {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) mod words;

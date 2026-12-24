@@ -22,6 +22,8 @@ from .orchest_py import (
 from ._gen import GenerationAsset, GenerationOptions, GenerationResult, generate
 from ._tts import (
     TtsAudioEvent,
+    TtsWord,
+    TtsWordsEvent,
     TtsAudioFormat,
     TtsContextEvent,
     TtsDuplexStream,
@@ -524,6 +526,8 @@ async def start_asr_stream(
 
 __all__ = [
     "TtsAudioEvent",
+    "TtsWord",
+    "TtsWordsEvent",
     "TtsAudioFormat",
     "TtsContextEvent",
     "TtsDuplexStream",

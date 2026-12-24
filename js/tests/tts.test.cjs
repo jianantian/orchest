@@ -73,8 +73,22 @@ test("TTS through the installed native package", { timeout: 25000 }, async () =>
 
     const closeMs = performance.now() - closing;
 
+    const aligned = await startTtsDuplex({
+      ...options, model: "speech-2.8-turbo", options: { require_capabilities: ["words"] },
+    });
+    await aligned.append("Hello.");
+    await aligned.close();
+    const output = [];
+    for await (const event of aligned) output.push(event);
+    assert.deepEqual(output.map(e => e.kind), ["audio", "words", "context_ended", "session_closed"]);
+    assert.deepEqual(output[1], {
+      kind: "words", context_id: 1, flush_id: null, audio_start_sequence: 1,
+      words: [{ text: "Hello.", start_ms: 0.25, end_ms: 112 }],
+    });
+    await waitClosed();
+
     await assert.rejects(startTtsDuplex({
-      ...options, options: { require_capabilities: ["words"] },
+      ...options, model: "private", options: { require_capabilities: ["words"] },
     }), error => error instanceof ProviderError && error.code === "unsupported_option");
 
     await assert.rejects(async () => {

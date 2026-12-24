@@ -174,6 +174,15 @@ fn project_event(event: StreamEvent) -> Option<TtsEvent> {
                 audio: Some(data),
             });
         }
+        StreamEvent::TtsWords {
+            context_id,
+            flush_id,
+            audio_start_sequence,
+            words,
+        } => json!({
+            "kind":"words", "context_id":context_id, "flush_id":flush_id,
+            "audio_start_sequence":audio_start_sequence, "words":words,
+        }),
         StreamEvent::Tts(event) => serde_json::to_value(event).ok()?,
         StreamEvent::Lifecycle(LifecycleEvent::SessionClosed) => json!({"kind": "session_closed"}),
         StreamEvent::Done { .. } => json!({"kind": "done"}),

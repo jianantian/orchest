@@ -182,7 +182,7 @@ async fn live_aliyun() {
         "aliyun",
         "DASHSCOPE_API_KEY",
         "longxiaochun_v2",
-        json!({"word_timestamp_enabled":true}),
+        json!({"require_capabilities":["words"]}),
     )
     .await;
 }
@@ -195,7 +195,7 @@ async fn live_volcengine() {
         "volcengine",
         "VOLCENGINE_API_KEY",
         "zh_female_vv_uranus_bigtts",
-        json!({"audio_params":{"sample_rate":24000,"enable_subtitle":true}}),
+        json!({"require_capabilities":["words"]}),
     )
     .await;
 }
@@ -218,7 +218,7 @@ async fn run(dialect: Dialect, name: &str, key: &str, voice: &str, options: Valu
             })
             .await
             .unwrap();
-        exercise(handle, Some(name)).await
+        exercise(handle, Some(name), Some(24000)).await
     })
     .await
     .expect("duplex timed out");
@@ -250,7 +250,10 @@ async fn run(dialect: Dialect, name: &str, key: &str, voice: &str, options: Valu
     }
 }
 
-async fn exercise(mut h: TtsDuplexHandle, live: Option<&str>) -> [Vec<u8>; 3] {
+async fn exercise(mut h: TtsDuplexHandle, live: Option<&str>, rate: Option<u64>) -> [Vec<u8>; 3] {
+    let mut timed_text = [String::new(), String::new(), String::new()];
+    let mut starts = Vec::new();
+    let mut ends = [0.0_f64; 3];
     let mut id = 1;
     let mut accepted = false;
     let mut ended = false;
@@ -273,6 +276,7 @@ async fn exercise(mut h: TtsDuplexHandle, live: Option<&str>) -> [Vec<u8>; 3] {
                 assert_eq!(ctx.context_id, id);
                 assert_eq!(ctx.flush_id, accepted.then_some(1));
                 let buffer = &mut audio[id as usize - 1];
+                starts.push((id, buffer.len()));
                 if buffer.is_empty() {
                     if id == 1 {
                         if let Some(name) = live {
@@ -285,6 +289,24 @@ async fn exercise(mut h: TtsDuplexHandle, live: Option<&str>) -> [Vec<u8>; 3] {
                     }
                 }
                 buffer.extend_from_slice(&data);
+            }
+            StreamEvent::TtsWords {
+                context_id,
+                flush_id,
+                audio_start_sequence,
+                words,
+            } => {
+                assert_eq!(context_id, id);
+                assert_eq!(flush_id, accepted.then_some(1));
+                let idx = id as usize - 1;
+                let (owner, offset) = starts[(audio_start_sequence - 1) as usize];
+                assert_eq!(owner, id);
+                let base_ms = offset as f64 * 500.0 / rate.unwrap() as f64;
+                for word in words {
+                    assert!(word.start_ms + base_ms >= ends[idx]);
+                    ends[idx] = word.end_ms + base_ms;
+                    timed_text[idx].push_str(&word.text);
+                }
             }
             StreamEvent::Tts(TtsEvent::FlushAccepted {
                 context_id: 1,
@@ -309,6 +331,15 @@ async fn exercise(mut h: TtsDuplexHandle, live: Option<&str>) -> [Vec<u8>; 3] {
             StreamEvent::Lifecycle(LifecycleEvent::SessionClosed) if ended => {
                 assert!(h.events.next().await.is_none());
                 assert!(audio.iter().all(|pcm| !pcm.is_empty()));
+                if let Some(rate) = rate {
+                    assert_eq!(timed_text[0], format!("{FIRST}{MORE}"));
+                    assert_eq!(timed_text[2], LAST);
+                    for i in [0, 2] {
+                        assert!(
+                            ends[i] > 0.0 && ends[i] <= audio[i].len() as f64 * 500.0 / rate as f64
+                        );
+                    }
+                }
                 return audio;
             }
             other => panic!("unexpected event {other:?}"),

@@ -87,6 +87,11 @@ def serve(stream):
     while message := read_frame(stream):
         action = message["event"]
         if action == "task_start":
+            words = message.get("subtitle_enable", False)
+            if words:
+                assert message["subtitle_type"] == "word"
+                assert "subtitle_enable" not in message["voice_setting"]
+                assert "subtitle_type" not in message["voice_setting"]
             send_event(stream, "task_started")
         elif action == "task_continue":
             if message["text"] == "benchmark":
@@ -110,7 +115,12 @@ def serve(stream):
                 return
             if duplex:
                 send_event(stream, "sentence_start")
-            send_event(stream, "task_continued", data={"audio": "0061ff"}, is_final=True,
+            data = {"audio": "0061ff"}
+            if words:
+                data["subtitle"] = {"timestamped_words": [
+                    {"word": message["text"], "time_begin": 0.25, "time_end": 112}
+                ]}
+            send_event(stream, "task_continued", data=data, is_final=True,
                        extra_info={"usage_characters": 6, "audio_length": 125})
             if duplex:
                 send_event(stream, "sentence_end")

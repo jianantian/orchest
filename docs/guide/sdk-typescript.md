@@ -392,9 +392,9 @@ throwing from a `for await` loop releases the stream. Fatal errors reject with
 | Volcengine | Yes | Yes | Yes |
 | MiniMax | Yes | Yes | Yes |
 
-The table reflects the protocol and offline contract tests. See the
-[Rust acceptance matrix](../archive/iteration/voice-capabilities/issues/003-tts-duplex/plan.md)
-for live coverage and alignment limitations.
+For [native word timestamps](tts-words.md), pass `{"require_capabilities":["words"]}`
+in the duplex request options. The optional `words` event identifies the audio
+chunk that starts its timeline.
 
 Read `usage` on the result or call `await stream.usage()` after draining.
 Provider-reported amounts take precedence. Locally counted characters are

@@ -136,8 +136,8 @@ fn voice_catalog_and_registry_offer_the_same_capabilities() {
     assert_eq!(speaker.descriptor.source, CapabilitySource::Static);
 
     let tts = registry.tts().streaming().list();
-    assert_eq!(tts.len(), 3);
-    assert_eq!(registry.tts().bidirectional().list().len(), 3);
+    assert_eq!(tts.len(), 4);
+    assert_eq!(registry.tts().bidirectional().list().len(), 4);
     for entry in tts {
         let descriptor = &entry.descriptor;
         let id = format!("{}/{}", descriptor.provider, descriptor.model);
@@ -231,7 +231,7 @@ async fn voice_capabilities_are_checked_before_connecting() {
 
 #[cfg(feature = "stream")]
 #[tokio::test]
-async fn duplex_tts_rejects_unverified_alignment_before_connecting() {
+async fn duplex_tts_rejects_conflicting_alignment_options_before_connecting() {
     use orchest_protocol::{AudioFormat, ErrorCode, TtsDuplexRequest};
     use orchest_provider::{ProviderConfig, Registry};
     use serde_json::json;
@@ -242,10 +242,18 @@ async fn duplex_tts_rejects_unverified_alignment_before_connecting() {
         .with_api_url("invalid-transport");
     for entry in registry.tts().bidirectional().list() {
         let adapter = entry.instantiate(&config).unwrap();
+        assert_eq!(adapter.model_name(), entry.descriptor.model.as_ref());
+        let mut options = json!({"require_capabilities":["words"]});
+        match adapter.provider_name() {
+            "aliyun" => options["word_timestamp_enabled"] = json!(false),
+            "volcengine" => options["audio_params"] = json!({"enable_subtitle":false}),
+            "minimax" => options["subtitle_type"] = json!("sentence"),
+            _ => panic!("unverified TTS model"),
+        }
         let request = TtsDuplexRequest {
             voice: "test".into(),
             format: AudioFormat::Mp3,
-            options: json!({"require_capabilities": ["words"]}),
+            options,
         };
         assert_eq!(
             adapter.start_duplex_stream(request).await.unwrap_err().code,

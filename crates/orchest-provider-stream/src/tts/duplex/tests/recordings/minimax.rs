@@ -1,5 +1,4 @@
-//! MiniMax keeps one task across all three contexts. Unlike the other two
-//! captures this endpoint supplied no word spans, so only replay the audio path.
+//! MiniMax reuses one task but restarts native timestamps on each sentence.
 use super::*;
 use crate::tts::minimax::{decode_hex_audio, from_provider_config, InboundFrame};
 
@@ -13,12 +12,19 @@ struct Packet {
     is_final: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sample_rate: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    words: Option<Vec<Value>>,
 }
 
 #[tokio::test]
 #[ignore = "paid MiniMax synthesis"]
 async fn live_minimax() {
-    let cfg = ProviderConfig::new("minimax", "speech-2.8-hd")
+    for model in ["speech-2.8-hd", "speech-2.8-turbo"] {
+        record(model).await;
+    }
+}
+async fn record(model: &str) {
+    let cfg = ProviderConfig::new("minimax", model)
         .with_api_key(std::env::var("MINIMAX_API_KEY").unwrap());
     let adapter = from_provider_config(&cfg).unwrap();
     INBOUND.set(Some(Vec::new()));
@@ -27,11 +33,11 @@ async fn live_minimax() {
             .start_duplex_stream(TtsDuplexRequest {
                 voice: "male-qn-qingse".into(),
                 format: AudioFormat::Pcm16Le,
-                options: json!({}),
+                options: json!({"require_capabilities":["words"]}),
             })
             .await
             .unwrap();
-        exercise(handle, Some("minimax")).await
+        exercise(handle, Some(model), Some(32000)).await
     })
     .await
     .unwrap();
@@ -70,6 +76,11 @@ async fn live_minimax() {
         }
         let continued = v.event == "task_continued";
         packets.push(Packet {
+            words: v
+                .data
+                .as_ref()
+                .and_then(|data| data.subtitle.as_ref())
+                .map(|s| words(&s["timestamped_words"], &["word", "time_begin", "time_end"])),
             event: v.event,
             bytes: continued.then_some(data.len()),
             is_final: continued.then_some(v.is_final),
@@ -80,7 +91,7 @@ async fn live_minimax() {
     assert!(received.is_empty());
     verify(&packets).await;
     if let Some(dir) = std::env::var_os("ORCHEST_TTS_CAPTURE_DIR") {
-        let path = std::path::PathBuf::from(dir).join("minimax.jsonl");
+        let path = std::path::PathBuf::from(dir).join(format!("minimax-{model}.jsonl"));
         let mut file = std::fs::File::create_new(path).unwrap();
         for packet in packets {
             use std::io::Write;
@@ -103,11 +114,12 @@ async fn replay_minimax() {
 
 async fn verify(frames: &[Packet]) {
     let (mut server, transport) = Fixture::new(Dialect::Minimax);
+    let aligned = frames.iter().any(|p| p.words.is_some());
     let client = async {
-        let h = open_with_format(Dialect::Minimax, transport, AudioFormat::Pcm16Le)
+        let h = open_fixture_options(Dialect::Minimax, transport, AudioFormat::Pcm16Le, aligned)
             .await
             .unwrap();
-        exercise(h, None).await
+        exercise(h, None, aligned.then_some(32000)).await
     };
     let serve = async {
         let mut context = 0;
@@ -125,6 +137,9 @@ async fn verify(frames: &[Packet]) {
                 assert_eq!(n % 2, 0);
                 totals[context] += n;
                 reply["data"] = json!({"audio":hex::encode(vec![context as u8+1;n])});
+                if let Some(words) = &packet.words {
+                    reply["data"]["subtitle"] = json!({"timestamped_words":words});
+                }
                 reply["is_final"] = json!(packet.is_final.unwrap());
                 if packet.is_final == Some(true) {
                     assert_eq!(packet.sample_rate, Some(32000));
@@ -171,5 +186,26 @@ async fn verify(frames: &[Packet]) {
         } else {
             assert_eq!(pcm.len(), totals[i]);
         }
+    }
+}
+
+#[tokio::test]
+async fn replay_minimax_words() {
+    for recording in [
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/tts/minimax-speech-2.8-hd.jsonl"
+        )),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/tts/minimax-speech-2.8-turbo.jsonl"
+        )),
+    ] {
+        let frames: Vec<Packet> = recording
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert!(frames.iter().any(|p| p.words.is_some()));
+        verify(&frames).await;
     }
 }

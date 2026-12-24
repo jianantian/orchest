@@ -599,7 +599,14 @@ export interface TtsResult {
   usage: VoiceUsage | null;
 }
 
+export interface TtsWord {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+}
+
 export type TtsStreamEvent =
+  | { kind: "words"; context_id: number; flush_id: number | null; audio_start_sequence: number; words: TtsWord[] }
   | { kind: "audio"; audio: Uint8Array; format: TtsAudioFormat; sequence: number; context_id: number | null; flush_id: number | null }
   | { kind: "flush_accepted" | "flushed"; context_id: number; flush_id: number }
   | { kind: "cancelled" | "context_ended"; context_id: number }

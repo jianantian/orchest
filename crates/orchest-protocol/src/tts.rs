@@ -5,6 +5,15 @@ use serde_json::Value;
 
 use crate::{AudioFormat, EventStream};
 
+/// A provider token, including punctuation when supplied. Times are relative
+/// to the first audio chunk identified by TtsWords.audio_start_sequence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TtsWord {
+    pub text: String,
+    pub start_ms: f64,
+    pub end_ms: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsDuplexRequest {
     pub voice: String,
