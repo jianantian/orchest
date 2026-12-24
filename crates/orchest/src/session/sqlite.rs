@@ -46,7 +46,24 @@ impl ReaderFile {
 
 /// An exclusive OS lock for one SDK session writer.
 pub(crate) struct SqliteSessionWriter {
-    _lock: File,
+    lock: File,
+    #[cfg(unix)]
+    owner_pid: u32,
+}
+
+impl Drop for SqliteSessionWriter {
+    fn drop(&mut self) {
+        // After fork a child must not release the parent's shared flock.
+        #[cfg(unix)]
+        if self.owner_pid != std::process::id() {
+            return;
+        }
+        // A concurrent spawn can hold a duplicate until exec, even with
+        // CLOEXEC. End the lock with the last lease, not the last descriptor.
+        if let Err(error) = fs2::FileExt::unlock(&self.lock) {
+            tracing::warn!(%error, "session writer unlock failed, falling back to close");
+        }
+    }
 }
 
 fn storage(e: impl std::fmt::Display) -> SessionError {
@@ -234,7 +251,11 @@ fn lock_session_writer(path: &Path, session_id: &str) -> Result<SqliteSessionWri
             storage(error)
         }
     })?;
-    Ok(SqliteSessionWriter { _lock: lock })
+    Ok(SqliteSessionWriter {
+        lock,
+        #[cfg(unix)]
+        owner_pid: std::process::id(),
+    })
 }
 
 #[async_trait]
@@ -476,6 +497,34 @@ mod tests {
     use super::*;
     use crate::model::{ContentBlock, MediaSource, Message, Role};
     use crate::session::log::{SessionEventKind, SessionProjection};
+
+    #[cfg(unix)]
+    #[test]
+    fn writer_handoff_ignores_duplicate_descriptors_but_respects_live_leases() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.db");
+        File::create(&path).unwrap();
+        let acquire = || lock_session_writer(&path, "s");
+        let lease = Arc::new(acquire().unwrap());
+        let last = Arc::clone(&lease);
+        // Like the descriptor held between fork and exec, this shares the
+        // open file description but is not an owner of the Rust lease.
+        let inherited = lease.lock.try_clone().unwrap();
+        // Dropping a forked copy must not unlock the live owner's lease.
+        drop(SqliteSessionWriter {
+            lock: inherited.try_clone().unwrap(),
+            owner_pid: lease.owner_pid.wrapping_add(1),
+        });
+        drop(lease);
+        assert!(matches!(acquire(), Err(SessionError::WriterConflict(_))));
+        drop(last);
+
+        let next = acquire().unwrap();
+        drop(inherited);
+        assert!(matches!(acquire(), Err(SessionError::WriterConflict(_))));
+        drop(next);
+        assert!(acquire().is_ok());
+    }
 
     fn user_event(seq: u64, text: &str) -> SessionEvent {
         SessionEvent {
