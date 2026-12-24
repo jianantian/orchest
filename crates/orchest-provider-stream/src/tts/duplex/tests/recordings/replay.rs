@@ -36,10 +36,10 @@ async fn replay(dialect: Dialect, text: &str) {
 pub(super) async fn verify(dialect: Dialect, frames: &[Frame]) {
     let (fixture, transport) = Fixture::new(dialect);
     let client = async {
-        let handle = open_with_format(dialect, transport, AudioFormat::Pcm16Le)
+        let handle = open_fixture_options(dialect, transport, AudioFormat::Pcm16Le, true)
             .await
             .unwrap();
-        exercise(handle, None).await
+        exercise(handle, None, Some(24000)).await
     };
     let (audio, expected) = timeout(Duration::from_secs(3), async {
         tokio::join!(client, serve(fixture, frames))

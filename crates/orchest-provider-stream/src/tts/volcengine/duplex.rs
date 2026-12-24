@@ -2,6 +2,7 @@ use orchest_protocol::{TtsDuplexHandle, TtsDuplexRequest};
 use serde_json::json;
 
 use super::*;
+use crate::tts::duplex::words::{self, Format};
 use crate::tts::duplex::{self, Boundary, Reply, Signal, StreamConfig, Wire};
 
 const DEFAULT_DUPLEX_URL: &str = "wss://openspeech.bytedance.com/api/v3/tts/bidirection";
@@ -9,6 +10,7 @@ const EVENT_FINISH_CONNECTION: i32 = 2;
 const EVENT_SESSION_CANCELLED: i32 = 151;
 
 pub(in crate::tts) struct VolcengineWire {
+    pub(in crate::tts) words: bool,
     setup: Value,
     session_id: String,
 }
@@ -21,6 +23,7 @@ impl VolcengineWire {
             params.remove("text");
         }
         Self {
+            words: false,
             setup,
             session_id: String::new(),
         }
@@ -115,7 +118,13 @@ impl Wire for VolcengineWire {
                     }
                     _ => Signal::Ignored,
                 };
+                let words = if self.words && event == 364 && !payload["words"].is_null() {
+                    words::parse(&payload["words"], Format::Seed)?
+                } else {
+                    Vec::new()
+                };
                 Ok(Reply {
+                    words,
                     signal,
                     billed_characters: payload.pointer("/usage/text_words").and_then(Value::as_u64),
                 })
@@ -129,7 +138,8 @@ impl VolcengineTts {
         &self,
         mut request: TtsDuplexRequest,
     ) -> Result<TtsDuplexHandle, ProtocolError> {
-        self.capabilities_for_model()
+        let words = self
+            .capabilities_for_model()
             .validate_duplex_options(&mut request.options)?;
         if !matches!(
             request.format,
@@ -171,6 +181,15 @@ impl VolcengineTts {
         let (mut setup, format) = build_synthesis_payload(&request, voice, true)?;
         setup["req_params"]["speaker"] = json!(voice);
 
+        if words {
+            words::enable(
+                &mut setup["req_params"]["audio_params"],
+                "enable_subtitle",
+                json!(true),
+            )?;
+        }
+        let mut wire = VolcengineWire::new(setup);
+        wire.words = words;
         let socket = self
             .connector
             .connect(self.websocket_request(url, resource_id)?)
@@ -178,7 +197,7 @@ impl VolcengineTts {
             .map_err(|error| duplex::stream_error(format!("Volcengine duplex connect: {error}")))?;
         duplex::open(
             WsDuplex::new(socket),
-            VolcengineWire::new(setup),
+            wire,
             StreamConfig {
                 provider: "volcengine",
                 model: resource_id,

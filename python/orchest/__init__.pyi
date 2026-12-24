@@ -6,6 +6,8 @@ from ._gen import (
 )
 from ._tts import (
     TtsAudioEvent as TtsAudioEvent,
+    TtsWord as TtsWord,
+    TtsWordsEvent as TtsWordsEvent,
     TtsAudioFormat as TtsAudioFormat,
     TtsContextEvent as TtsContextEvent,
     TtsDuplexStream as TtsDuplexStream,

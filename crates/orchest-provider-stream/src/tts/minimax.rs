@@ -96,6 +96,8 @@ pub struct InboundFrame {
 #[derive(Debug, Clone, Deserialize)]
 pub struct InboundData {
     #[serde(default)]
+    pub subtitle: Option<Value>,
+    #[serde(default)]
     pub audio: Option<String>,
     /// Per-frame status (1=in-progress, 2=final). The frame `event` discriminant
     /// + `is_final` cover terminal detection; kept as part of the protocol.
@@ -353,7 +355,13 @@ pub struct MinimaxTts {
 
 impl MinimaxTts {
     fn capabilities_for_model(&self) -> TtsCatalogExt {
-        super::model_capabilities(CATALOG_EXT, self.config.model == DEFAULT_MODEL)
+        super::model_capabilities(
+            CATALOG_EXT,
+            matches!(
+                self.config.model.as_str(),
+                DEFAULT_MODEL | "speech-2.8-turbo"
+            ),
+        )
     }
 
     pub fn new(config: MinimaxTtsConfig) -> Self {
@@ -446,7 +454,7 @@ const DEFAULT_MODEL: &str = "speech-2.8-hd";
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "minimax_tts_ws",
-    words: false,
+    words: true,
     duplex: true,
     flush: true,
     cancel: true,

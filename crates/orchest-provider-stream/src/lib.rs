@@ -98,6 +98,10 @@ pub fn tts_entries() -> Vec<Entry<Box<dyn Tts>>> {
         .iter()
         .map(|rec| {
             Entry::new(rec.to_descriptor(), move |cfg| {
+                let mut pinned = cfg.clone();
+                pinned.provider = rec.provider.into();
+                pinned.model = rec.model.into();
+                let cfg = &pinned;
                 let handle: Box<dyn Tts> = match rec.provider {
                     "volcengine" => Box::new(tts::volcengine::from_provider_config(cfg)?),
                     "minimax" => Box::new(tts::minimax::from_provider_config(cfg)?),

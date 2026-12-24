@@ -206,6 +206,15 @@ async fn open_with_format(
     transport: FakeTransport,
     format: AudioFormat,
 ) -> Result<TtsDuplexHandle, ProtocolError> {
+    open_fixture_options(dialect, transport, format, false).await
+}
+
+async fn open_fixture_options(
+    dialect: Dialect,
+    transport: FakeTransport,
+    format: AudioFormat,
+    words: bool,
+) -> Result<TtsDuplexHandle, ProtocolError> {
     let config = StreamConfig {
         provider: "fixture",
         model: "test",
@@ -216,7 +225,11 @@ async fn open_with_format(
         Dialect::Aliyun => {
             open(
                 transport,
-                AliyunWire::new(json!({"header":{"action":"run-task"}})),
+                {
+                    let mut wire = AliyunWire::new(json!({"header":{"action":"run-task"}}));
+                    wire.words = words;
+                    wire
+                },
                 config,
             )
             .await
@@ -224,7 +237,11 @@ async fn open_with_format(
         Dialect::Minimax => {
             open(
                 transport,
-                MinimaxWire::new(json!({"event":"task_start"})),
+                {
+                    let mut wire = MinimaxWire::new(json!({"event":"task_start"}));
+                    wire.words = words;
+                    wire
+                },
                 config,
             )
             .await
@@ -232,7 +249,11 @@ async fn open_with_format(
         Dialect::Volcengine => {
             open(
                 transport,
-                VolcengineWire::new(json!({"user":{},"req_params":{}})),
+                {
+                    let mut wire = VolcengineWire::new(json!({"user":{},"req_params":{}}));
+                    wire.words = words;
+                    wire
+                },
                 config,
             )
             .await
@@ -242,7 +263,12 @@ async fn open_with_format(
 
 async fn connected_fixture(dialect: Dialect) -> (Fixture, TtsDuplexHandle) {
     let (mut fixture, transport) = Fixture::new(dialect);
-    let opening = tokio::spawn(open_fixture(dialect, transport));
+    let opening = tokio::spawn(open_fixture_options(
+        dialect,
+        transport,
+        AudioFormat::Mp3,
+        dialect == Dialect::Minimax,
+    ));
     match dialect {
         Dialect::Aliyun => {}
         Dialect::Minimax => fixture.event("", "connected_success", 0).await,
@@ -320,6 +346,13 @@ async fn check_contract(dialect: Dialect) {
         assert_eq!(command.unwrap()["payload"]["input"]["directive"], "cancel");
     }
     let old_context = fixture.id.clone();
+    let stale_words = WsFrame::Text(json!({
+        "event":"task_continued","base_resp":{"status_code":0},
+        "data":{"audio":"09","subtitle":{"timestamped_words":[{"word":"old","time_begin":0,"time_end":1}]}}
+    }).to_string());
+    if dialect == Dialect::Minimax {
+        fixture.send(stale_words.clone()).await;
+    }
     fixture.audio(9).await;
     fixture.event("task-finished", "task_canceled", 151).await;
     assert_eq!(
@@ -335,7 +368,7 @@ async fn check_contract(dialect: Dialect) {
                 .await
         }
         Dialect::Minimax => {
-            fixture.audio(9).await;
+            fixture.send(stale_words).await;
             fixture.event("", "sentence_start", 0).await;
         }
         Dialect::Aliyun => {}
@@ -410,7 +443,7 @@ async fn handshake_and_unconfirmed_close_fail_explicitly() {
 
 #[tokio::test]
 async fn disconnect_during_boundary_never_confirms_it() {
-    for dialect in [Dialect::Aliyun, Dialect::Volcengine] {
+    for dialect in [Dialect::Aliyun, Dialect::Minimax, Dialect::Volcengine] {
         for command in [TtsInput::Flush, TtsInput::Cancel] {
             timeout(Duration::from_secs(3), async {
                 let (mut fixture, TtsDuplexHandle { input, mut events }) =
@@ -419,7 +452,11 @@ async fn disconnect_during_boundary_never_confirms_it() {
                 let flush = command == TtsInput::Flush;
                 input.send(command).await.unwrap();
                 fixture
-                    .assert_command("finish-task", "", if flush { 102 } else { 101 })
+                    .assert_command(
+                        "finish-task",
+                        if flush { "task_flush" } else { "task_cancel" },
+                        if flush { 102 } else { 101 },
+                    )
                     .await;
                 drop(fixture.receive);
                 if flush {

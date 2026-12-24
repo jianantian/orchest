@@ -524,7 +524,7 @@ const DEFAULT_MODEL: &str = "tts";
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "openspeech_tts_ws",
-    words: false,
+    words: true,
     duplex: true,
     flush: true,
     cancel: true,

@@ -1,12 +1,14 @@
 use orchest_protocol::{TtsDuplexHandle, TtsDuplexRequest};
 
 use super::*;
+use crate::tts::duplex::words::{self, Format};
 use crate::tts::duplex::{self, Boundary, Reply, Signal, StreamConfig, Wire};
 
 const GLOBAL_DUPLEX_URL: &str = "wss://api.minimax.io/ws/v1/t2a_v2_bidi";
 const CHINA_DUPLEX_URL: &str = "wss://api.minimaxi.com/ws/v1/t2a_v2_bidi";
 
 pub(in crate::tts) struct MinimaxWire {
+    pub(in crate::tts) words: bool,
     setup: Option<Value>,
     sentence_started: bool,
     billed: Option<u64>,
@@ -16,6 +18,7 @@ impl MinimaxWire {
     pub(in crate::tts) fn new(mut setup: Value) -> Self {
         setup["session_id"] = json!(uuid::Uuid::new_v4().to_string());
         Self {
+            words: false,
             setup: Some(setup),
             sentence_started: false,
             billed: Some(0),
@@ -71,18 +74,25 @@ impl Wire for MinimaxWire {
             }
             return Err(error);
         }
+        let mut words = Vec::new();
         let signal = match inbound.event.as_str() {
             "connected_success" => Signal::Connected,
             "task_started" => Signal::Started,
             "sentence_start" => {
                 self.sentence_started = true;
-                Signal::Ignored
+                Signal::SentenceStart
             }
             "sentence_end" => {
                 self.sentence_started = false;
                 Signal::Ignored
             }
             "task_continued" if self.sentence_started => {
+                if self.words {
+                    if let Some(subtitle) = inbound.data.as_ref().and_then(|d| d.subtitle.as_ref())
+                    {
+                        words = words::parse(&subtitle["timestamped_words"], Format::MiniMax)?;
+                    }
+                }
                 if inbound.is_final {
                     let characters = inbound
                         .extra_info
@@ -118,6 +128,7 @@ impl Wire for MinimaxWire {
             }
         }
         Ok(Reply {
+            words,
             signal,
             billed_characters,
         })
@@ -145,7 +156,8 @@ impl MinimaxTts {
         &self,
         mut request: TtsDuplexRequest,
     ) -> Result<TtsDuplexHandle, ProtocolError> {
-        self.capabilities_for_model()
+        let words = self
+            .capabilities_for_model()
             .validate_duplex_options(&mut request.options)?;
         if !matches!(
             request.format,
@@ -175,6 +187,21 @@ impl MinimaxTts {
             &request.options,
         );
         setup["voice_setting"]["voice_id"] = json!(request.voice);
+        // Subtitle controls belong to task_start, not voice_setting.
+        for key in ["subtitle_enable", "subtitle_type"] {
+            if let Some(value) = setup["voice_setting"]
+                .as_object_mut()
+                .and_then(|v| v.remove(key))
+            {
+                setup[key] = value;
+            }
+        }
+        if words {
+            words::enable(&mut setup, "subtitle_enable", json!(true))?;
+            words::enable(&mut setup, "subtitle_type", json!("word"))?;
+        }
+        let mut wire = MinimaxWire::new(setup);
+        wire.words = words;
         let socket = self
             .connector
             .connect(self.websocket_request(url)?)
@@ -182,7 +209,7 @@ impl MinimaxTts {
             .map_err(connection_error)?;
         duplex::open(
             WsDuplex::new(socket),
-            MinimaxWire::new(setup),
+            wire,
             StreamConfig {
                 provider: "minimax",
                 model: &self.config.model,

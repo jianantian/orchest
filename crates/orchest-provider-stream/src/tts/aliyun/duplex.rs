@@ -1,9 +1,11 @@
 use orchest_protocol::{TtsDuplexHandle, TtsDuplexRequest};
 
 use super::*;
+use crate::tts::duplex::words::{self, Format};
 use crate::tts::duplex::{self, Boundary, Reply, Signal, StreamConfig, Wire};
 
 pub(in crate::tts) struct AliyunWire {
+    pub(in crate::tts) words: bool,
     setup: Value,
     task_id: String,
 }
@@ -11,6 +13,7 @@ pub(in crate::tts) struct AliyunWire {
 impl AliyunWire {
     pub(in crate::tts) fn new(setup: Value) -> Self {
         Self {
+            words: false,
             setup,
             task_id: String::new(),
         }
@@ -66,7 +69,18 @@ impl Wire for AliyunWire {
             }
             _ => Signal::Ignored,
         };
+        let output = &value["payload"]["output"];
+        let words = if self.words
+            && value["header"]["event"] == "result-generated"
+            && output["type"] == "sentence-end"
+            && !output["sentence"]["words"].is_null()
+        {
+            words::parse(&output["sentence"]["words"], Format::CosyVoice)?
+        } else {
+            Vec::new()
+        };
         Ok(Reply {
+            words,
             signal,
             billed_characters: value
                 .pointer("/payload/usage/characters")
@@ -80,7 +94,8 @@ impl AliyunTts {
         &self,
         mut request: TtsDuplexRequest,
     ) -> Result<TtsDuplexHandle, ProtocolError> {
-        self.capabilities_for_model()
+        let words = self
+            .capabilities_for_model()
             .validate_duplex_options(&mut request.options)?;
         if !matches!(
             request.format,
@@ -116,7 +131,15 @@ impl AliyunTts {
         );
         setup["payload"]["parameters"]["voice"] = json!(request.voice);
         setup["payload"]["parameters"]["format"] = json!(format_name(&request.format));
-        let wire = AliyunWire::new(setup);
+        if words {
+            words::enable(
+                &mut setup["payload"]["parameters"],
+                "word_timestamp_enabled",
+                json!(true),
+            )?;
+        }
+        let mut wire = AliyunWire::new(setup);
+        wire.words = words;
         let socket = self
             .connector
             .connect(self.websocket_request(&self.config.ws_url)?)

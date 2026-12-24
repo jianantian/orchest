@@ -15,6 +15,8 @@ from.
 
 ### Added
 
+- Duplex TTS can emit [native word timestamps](docs/guide/tts-words.md) for Aliyun, Volcengine and MiniMax Speech 2.8 HD and Turbo with `require_capabilities: ["words"]` (#456).
+
 - Volcengine streaming ASR supports the opt-in `seed-asr-realtime-2.0`
   JSON WebSocket API with manual commits, server VAD, word timestamps and
   speaker metadata. The default remains `bigmodel` ([#452](https://github.com/jianantian/orchest/issues/452)).

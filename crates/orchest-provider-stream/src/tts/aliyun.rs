@@ -330,7 +330,7 @@ const DEFAULT_MODEL: &str = "cosyvoice-v2";
 pub(crate) const CATALOG_EXT: TtsCatalogExt = TtsCatalogExt {
     source: VoiceSource::Direct,
     protocol: "dashscope_tts_ws",
-    words: false,
+    words: true,
     duplex: true,
     flush: true,
     cancel: true,

@@ -170,6 +170,13 @@ pub enum StreamEvent {
     },
 
     Tts(crate::TtsEvent),
+    /// Final native word spans relative to the start of the indicated AudioDelta.
+    TtsWords {
+        context_id: u64,
+        flush_id: Option<u64>,
+        audio_start_sequence: u64,
+        words: Vec<crate::TtsWord>,
+    },
 
     // --- transcript (asr / omni) ---
     /// A transcript fragment. `segment` identifies the sentence/segment this

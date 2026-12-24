@@ -105,11 +105,12 @@ pub struct TtsCatalogExt {
 impl TtsCatalogExt {
     #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
     pub fn validate_options(&self, options: &mut Value) -> Result<(), ProtocolError> {
-        take_required_capabilities(options, |name| name == "words" && self.words).map(|_| ())
+        // One-shot and unidirectional synthesis do not emit duplex word events.
+        take_required_capabilities(options, |_| false).map(|_| ())
     }
 
     #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
-    pub fn validate_duplex_options(&self, options: &mut Value) -> Result<(), ProtocolError> {
+    pub fn validate_duplex_options(&self, options: &mut Value) -> Result<bool, ProtocolError> {
         if !options.is_null() && !options.is_object() {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -123,7 +124,7 @@ impl TtsCatalogExt {
             "words" => self.words,
             _ => false,
         })
-        .map(|_| ())
+        .map(|requested| requested.iter().any(|name| name == "words"))
     }
 
     pub fn to_descriptor_ext(&self) -> CapabilityExt {
