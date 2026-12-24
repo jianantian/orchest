@@ -75,6 +75,7 @@
 | 可靠输入 | 功能 | 会话恢复第三阶段。Rust、Python 和 Node 支持按实例和提交 ID 判重、查询及撤回。更正在工具组闭合后纳入，后续输入按持久终态逐项推进。[PR #414](https://github.com/jianantian/orchest/pull/414) · [PRD](../archive/iteration/reliable-input/prd.md) · [验收报告](../archive/iteration/reliable-input/verification.md) |
 | 持久审批 | 功能 | 会话恢复第四阶段。显式启用后可跨进程检查、答复和继续首次工具审批。派发标记已落盘但结果缺失时，交由宿主核对，禁止自动重派。[PR #423](https://github.com/jianantian/orchest/pull/423) · [PRD](../archive/iteration/durable-approval/prd.md) · [验收报告](../archive/iteration/durable-approval/verification.md) · [四阶段复查](../review/session-recovery.md) |
 | 会话恢复端到端回归 | 测试 | 同一 SQLite 实例串联两次压缩、只读检查、可靠更正和持久审批。SDK CI 已覆盖 Rust 发起、Python 答复和 Node 接管。[PR #425](https://github.com/jianantian/orchest/pull/425) · [验收与复现](../archive/iteration/session-recovery-e2e/prd.md) |
+| Qwen4 Chat 接入 | 功能 | Aliyun Qwen4 Chat provider：`aliyun/qwen4-max`、`aliyun/qwen4-35b-a3b` 经 provider wall 身份选择可调用（`enable_thinking`/`thinking_budget` 方言、`reasoning_content` SSE、1M 上下文目录、CNY 定价）；两模型 live 思考流式 + 工具两轮回填验证通过。[PRD](./qwen4-chat/prd.md) · [#462](https://github.com/jianantian/orchest/issues/462) |
 
 ## 迭代编号约定
 

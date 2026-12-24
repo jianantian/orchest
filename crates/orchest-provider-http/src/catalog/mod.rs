@@ -471,6 +471,69 @@ fn deepseek_models() -> LlmProviderInfo {
         models: LlmModelList::Known(models),
     }
 }
+fn aliyun_models() -> LlmProviderInfo {
+    // Source: https://www.qianwenai.com/models/qwen4-max and /models/qwen4-35b-a3b
+    // (2026-12-25, region=cn-beijing, service-site=asia-pacific-china). Anchor:
+    // docs/external/aliyun/qwen4-chat.md. Pricing: CNY realtime list price
+    // (Batch is half and not expressible in ModelPricing). max_input_tokens:
+    // vendor publishes 991K (983K in thinking mode); max_output_tokens is the
+    // non-thinking cap (thinking mode allows 256K, the thinking chain cap).
+    // Video input exists upstream but the shared Chat envelope cannot encode
+    // it, so rows declare Text + Image only.
+    let models = vec![
+        LlmModelEntry {
+            model_id: "aliyun/qwen4-max",
+            provider: "aliyun",
+            display_name: "Qwen4-Max",
+            description:
+                "旗舰多模态模型，文本/图像理解，思考/非思考双模式，工具调用与结构化输出，1M 上下文",
+            context_window: 1_000_000,
+            max_input_tokens: Some(991_000),
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: Some(256_000),
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[
+                ModelScene::General,
+                ModelScene::Coding,
+                ModelScene::Agent,
+                ModelScene::Reasoning,
+            ],
+            pricing: Some(ModelPricing::single_tier(
+                "CNY",
+                PricingRates::text(10.0, 30.0).with_cache(Some(0.5), None),
+            )),
+        },
+        LlmModelEntry {
+            model_id: "aliyun/qwen4-35b-a3b",
+            provider: "aliyun",
+            display_name: "Qwen4-35B-A3B",
+            description:
+                "开源稀疏 MoE（35B 总参 / 约 3B 激活），文本/图像理解，思考/非思考双模式，1M 上下文",
+            context_window: 1_000_000,
+            max_input_tokens: Some(991_000),
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: Some(256_000),
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[ModelScene::General, ModelScene::Coding, ModelScene::Agent],
+            pricing: Some(ModelPricing::single_tier(
+                "CNY",
+                PricingRates::text(0.4, 2.4).with_cache(Some(0.02), None),
+            )),
+        },
+    ];
+
+    LlmProviderInfo {
+        provider_id: "aliyun",
+        display_name: "Aliyun Qwen (通义千问)",
+        models: LlmModelList::Known(models),
+    }
+}
 
 fn doubao_seed_2_1_models() -> Vec<LlmModelEntry> {
     // Sources (Volcengine 火山方舟控制台 → 模型详情):
@@ -886,12 +949,18 @@ pub(crate) fn deployment_model(
     static DEEPSEEK: LazyLock<LlmProviderInfo> = LazyLock::new(deepseek_models);
     static VOLCENGINE: LazyLock<LlmProviderInfo> = LazyLock::new(volcengine_models);
     static MINIMAX: LazyLock<LlmProviderInfo> = LazyLock::new(minimax_models);
+    static ALIYUN: LazyLock<LlmProviderInfo> = LazyLock::new(aliyun_models);
     let service = match (provider, protocol, endpoint) {
         ("anthropic", Messages, defaults::anthropic::API_URL) => &ANTHROPIC,
         ("openai", Chat, defaults::openai::API_URL) => &OPENAI,
         ("deepseek", Chat, "https://api.deepseek.com/v1/chat/completions") => &DEEPSEEK,
         ("volcengine", Chat, defaults::volcengine::API_URL) => &VOLCENGINE,
         ("minimax", Messages, defaults::minimax::API_URL) => &MINIMAX,
+        (
+            "aliyun",
+            Chat,
+            "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",
+        ) => &ALIYUN,
         _ => return (false, None),
     };
     let LlmModelList::Known(rows) = &service.models else {
@@ -908,6 +977,7 @@ fn build_catalog() -> Vec<LlmProviderInfo> {
         anthropic_models(),
         openai_models(),
         deepseek_models(),
+        aliyun_models(),
         volcengine_models(),
         minimax_models(),
         openrouter_provider(),

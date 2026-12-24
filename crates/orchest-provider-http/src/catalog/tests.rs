@@ -3,8 +3,51 @@ use orchest_provider_core::catalog::ModelStatus;
 
 #[test]
 fn catalog_has_expected_provider_count() {
-    // 6 model providers + the Elss dual-protocol gateway (slice 010) + Vercel + Fireworks.
-    assert_eq!(list_providers().len(), 9);
+    // 6 model providers + the Elss dual-protocol gateway (slice 010) + Vercel
+    // + Fireworks + Aliyun Qwen (issue #462).
+    assert_eq!(list_providers().len(), 10);
+}
+
+#[test]
+fn aliyun_qwen4_models_present() {
+    let models: Vec<_> = list_models().filter(|m| m.provider == "aliyun").collect();
+    let ids: Vec<_> = models.iter().map(|m| m.model_id).collect();
+    assert_eq!(ids, ["aliyun/qwen4-max", "aliyun/qwen4-35b-a3b"]);
+    for m in &models {
+        assert_eq!(m.context_window, 1_000_000);
+        assert_eq!(m.max_input_tokens, Some(991_000));
+        assert_eq!(m.max_output_tokens, Some(128_000));
+        assert_eq!(
+            m.thinking,
+            Some(ThinkingSpec {
+                max_thinking_tokens: Some(256_000)
+            })
+        );
+        assert_eq!(m.input_modalities, &[Modality::Text, Modality::Image]);
+        assert_eq!(m.output_modalities, &[Modality::Text]);
+        assert_eq!(m.pricing.as_ref().map(|p| p.currency.as_str()), Some("CNY"));
+    }
+}
+
+#[test]
+fn aliyun_deployment_facts_anchor_default_endpoint() {
+    let (direct, row) = deployment_model(
+        "aliyun",
+        crate::protocol::Protocol::Chat,
+        "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",
+        "qwen4-max",
+    );
+    assert!(direct);
+    assert_eq!(row.map(|r| r.model_id), Some("aliyun/qwen4-max"));
+    // Custom endpoints (e.g. the legacy DashScope domain) do not inherit facts.
+    let (direct, row) = deployment_model(
+        "aliyun",
+        crate::protocol::Protocol::Chat,
+        "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        "qwen4-max",
+    );
+    assert!(!direct);
+    assert!(row.is_none());
 }
 
 #[test]
