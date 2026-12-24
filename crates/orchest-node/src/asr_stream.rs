@@ -9,7 +9,8 @@ use orchest::bindings::asr::{
     enqueue_finalize, finalize_unsupported, sdk_asr_event, select_asr_model, AsrMode,
 };
 use orchest_protocol::{
-    ErrorCode, Language, ProtocolError, SessionInput, StreamEvent, StreamingTranscribeRequest,
+    AudioFormat, ErrorCode, Language, ProtocolError, SessionInput, StreamEvent,
+    StreamingTranscribeRequest,
 };
 use orchest_provider::{ProviderConfig, Registry};
 use tokio::sync::Notify;
@@ -177,7 +178,10 @@ async fn start(
     }
     let realtime = handle
         .start_stream(StreamingTranscribeRequest {
-            format: super::asr::parse_audio_format(&input.format)?,
+            format: match input.format.as_str() {
+                "ogg" => AudioFormat::Ogg,
+                other => super::asr::parse_audio_format(other)?,
+            },
             language: input.language.map(Language),
             options,
         })

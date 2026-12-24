@@ -159,7 +159,7 @@ agent.registerTool({
 
 ## 4. 原子下游 API
 
-使用已有协议的新部署时，给 `transcribe` 或 `startAsrStream` 同时传入 `provider` 和 `model`。例如将下方流式识别的模型换成账号下的 `private/team-a/vNext`，无需先更新本地目录。省略 `model` 仍使用原默认值。火山流式识别只接受 `bigmodel`。
+使用已有协议的新部署时，给 `transcribe` 或 `startAsrStream` 同时传入 `provider` 和 `model`。例如将下方流式识别的模型换成账号下的 `private/team-a/vNext`，无需先更新本地目录。省略 `model` 仍使用原默认值。火山流式识别默认沿用 `bigmodel`，也可指定 [`seed-asr-realtime-2.0` 使用新版 JSON 接口](volcengine-realtime-asr.md)。
 
 completion、结构化判断、一次性 ASR 和 realtime ASR 都可绕过 agent loop 直接调用：
 

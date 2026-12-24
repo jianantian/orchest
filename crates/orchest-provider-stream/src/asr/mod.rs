@@ -10,6 +10,7 @@ pub mod deepgram;
 pub mod elevenlabs;
 pub mod soniox;
 pub mod volcengine;
+pub(crate) mod volcengine_realtime;
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -113,6 +114,13 @@ impl UpstreamError {
     /// The fatal event for this error: the upstreams close the socket after
     /// sending one. The upstream code is kept in `ProtocolError.upstream`.
     pub(crate) fn into_event(self, dialect: &str) -> StreamEvent {
+        StreamEvent::Error {
+            error: self.into_error(dialect),
+            fatal: true,
+        }
+    }
+
+    fn into_error(self, dialect: &str) -> ProtocolError {
         let mut error = ProtocolError::new(ErrorCode::ProviderTaskFailed, self.message.clone())
             .with_provider(dialect);
         error.upstream = Some(Arc::new(UpstreamErrorDetail {
@@ -120,7 +128,7 @@ impl UpstreamError {
             message: Some(self.message),
             body: None,
         }));
-        StreamEvent::Error { error, fatal: true }
+        error
     }
 }
 

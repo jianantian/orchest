@@ -5,7 +5,8 @@ use orchest::bindings::asr::{
     enqueue_finalize, finalize_unsupported, sdk_asr_event, select_asr_model, AsrMode,
 };
 use orchest_protocol::{
-    ErrorCode, Language, ProtocolError, SessionInput, StreamEvent, StreamingTranscribeRequest,
+    AudioFormat, ErrorCode, Language, ProtocolError, SessionInput, StreamEvent,
+    StreamingTranscribeRequest,
 };
 use orchest_provider::{ProviderConfig, Registry};
 use pyo3::exceptions::PyRuntimeError;
@@ -134,7 +135,10 @@ pub fn start_asr_stream<'py>(
     context: Option<Bound<'_, PyAny>>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let format = super::asr::parse_audio_format(format)?;
+    let format = match format {
+        "ogg" => AudioFormat::Ogg,
+        other => super::asr::parse_audio_format(other)?,
+    };
     let mut options = super::asr::py_dict_value(options)?;
     if options.is_null() {
         options = serde_json::json!({});

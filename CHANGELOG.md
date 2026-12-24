@@ -14,6 +14,12 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Volcengine streaming ASR supports the opt-in `seed-asr-realtime-2.0`
+  JSON WebSocket API with manual commits, server VAD, word timestamps and
+  speaker metadata. The default remains `bigmodel` ([#452](https://github.com/jianantian/orchest/issues/452)).
+
 ### Changed
 
 - Aliyun streaming ASR now defaults to `qwen-audio-3.1-asr-flash-streaming`.
