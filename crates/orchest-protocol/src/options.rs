@@ -102,43 +102,6 @@ impl Default for RequestOptions {
     }
 }
 
-#[cfg(test)]
-mod request_option_tests {
-    use super::*;
-
-    #[test]
-    fn request_options_without_response_format_defaults_to_text() {
-        let value = serde_json::to_value(RequestOptions::default()).expect("serialize defaults");
-        let options: RequestOptions = serde_json::from_value(value).expect("deserialize defaults");
-
-        assert_eq!(options.response_format, ResponseFormat::Text);
-    }
-
-    #[test]
-    fn text_response_format_is_omitted_from_json() {
-        let value = serde_json::to_value(RequestOptions::default()).expect("serialize defaults");
-
-        assert!(value.get("response_format").is_none());
-    }
-
-    #[test]
-    fn json_object_response_format_round_trips() {
-        let options = RequestOptions {
-            response_format: ResponseFormat::JsonObject,
-            ..RequestOptions::default()
-        };
-
-        let value = serde_json::to_value(&options).expect("serialize json mode");
-        assert_eq!(value["response_format"], "JsonObject");
-        assert_eq!(
-            serde_json::from_value::<RequestOptions>(value)
-                .expect("deserialize json mode")
-                .response_format,
-            ResponseFormat::JsonObject
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Capability metadata
 // ---------------------------------------------------------------------------
@@ -326,4 +289,41 @@ pub struct CacheCapability {
     pub supported: bool,
     pub explicit_breakpoints: bool,
     pub long_ttl: bool,
+}
+
+#[cfg(test)]
+mod request_option_tests {
+    use super::*;
+
+    #[test]
+    fn request_options_without_response_format_defaults_to_text() {
+        let value = serde_json::to_value(RequestOptions::default()).expect("serialize defaults");
+        let options: RequestOptions = serde_json::from_value(value).expect("deserialize defaults");
+
+        assert_eq!(options.response_format, ResponseFormat::Text);
+    }
+
+    #[test]
+    fn text_response_format_is_omitted_from_json() {
+        let value = serde_json::to_value(RequestOptions::default()).expect("serialize defaults");
+
+        assert!(value.get("response_format").is_none());
+    }
+
+    #[test]
+    fn json_object_response_format_round_trips() {
+        let options = RequestOptions {
+            response_format: ResponseFormat::JsonObject,
+            ..RequestOptions::default()
+        };
+
+        let value = serde_json::to_value(&options).expect("serialize json mode");
+        assert_eq!(value["response_format"], "JsonObject");
+        assert_eq!(
+            serde_json::from_value::<RequestOptions>(value)
+                .expect("deserialize json mode")
+                .response_format,
+            ResponseFormat::JsonObject
+        );
+    }
 }
