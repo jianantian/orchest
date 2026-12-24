@@ -18,6 +18,7 @@ use orchest_protocol::ProtocolError;
 use orchest_provider_core::registry::ProviderConfig;
 
 use crate::catalog::LlmModelEntry;
+use crate::pricing::check_output_limit;
 use crate::protocol::{
     normalize_chat_stop_reason, resolve_chat_content_preflight, resolve_chat_preflight,
     resolve_headers, ImageInputSupport, Protocol, ProviderEntry, ProviderProfile, ResolvedModel,
@@ -26,8 +27,8 @@ use crate::protocol::{
 use crate::role_compat::{downgrade_minimax_role, CompatibleRole};
 use crate::{
     telemetry, ContentBlock, MediaSource, Message, ModelAdapter, ModelCapabilities, ModelError,
-    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ToolDef,
-    UpstreamErrorDetail,
+    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ThinkingLevel,
+    ToolDef, UpstreamErrorDetail,
 };
 
 /// Stable kind label for a [`ContentBlock`], used in drop diagnostics.
@@ -43,6 +44,20 @@ fn content_block_kind(block: &ContentBlock) -> &'static str {
         ContentBlock::MidConvSystem(_) => "mid_conv_system",
         _ => "unknown",
     }
+}
+
+/// The catalog's thinking-mode output cap, honored only when the deployment
+/// has not overridden `max_output_tokens` facts — an explicit override governs
+/// both modes. `None` = no separate thinking-mode ceiling.
+pub(crate) fn thinking_output_cap(
+    facts: &crate::ChatModelFacts,
+    row: Option<&LlmModelEntry>,
+) -> Option<u32> {
+    let row = row?;
+    if facts.max_output_tokens != row.max_output_tokens {
+        return None;
+    }
+    row.thinking.and_then(|t| t.max_output_tokens)
 }
 
 /// Record a content block the Chat wire envelope cannot represent as an
@@ -164,9 +179,12 @@ impl ChatAdapter {
             resolved.model,
         );
         let facts = resolved.facts.with_catalog(catalog);
-        facts
-            .check_output(config.max_tokens)
-            .map_err(ProtocolError::from)?;
+        // Construction validates against the absolute ceiling across thinking
+        // modes; each request re-validates against its effective mode's cap.
+        let ceiling = facts
+            .max_output_tokens
+            .max(thinking_output_cap(&facts, catalog));
+        check_output_limit(config.max_tokens, ceiling).map_err(ProtocolError::from)?;
         Ok(ChatAdapter {
             target,
             model: resolved.model.to_string(),
@@ -412,7 +430,12 @@ impl ChatAdapter {
         }
 
         let requested = effective_options.max_tokens.or(self.max_tokens);
-        self.facts.check_output(requested)?;
+        let ceiling = if effective_options.thinking != ThinkingLevel::Off {
+            thinking_output_cap(&self.facts, self.catalog).or(self.facts.max_output_tokens)
+        } else {
+            self.facts.max_output_tokens
+        };
+        check_output_limit(requested, ceiling)?;
         let mut body = json!({
             "model": self.model,
             "messages": api_messages,

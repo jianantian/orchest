@@ -27,10 +27,12 @@ Qwen4-Max（旗舰多模态）与 Qwen4-35B-A3B（开源稀疏 MoE，35B 总参 
 - [x] `CachePolicy::Long` 降级为 Auto 并记录 `aliyun_cache_automatic` adjustment。
 - [x] `include_thinking: false` + Strict → `unsupported_reasoning_output_exclusion` 错误；Coerce → 关闭思考并记录 adjustment。
 - [x] SSE `reasoning_content` 增量映射为 Thinking 事件；usage `reasoning_tokens` / `cache_read_tokens` 正确，`cache_write_tokens` 恒 0。
-- [x] catalog 两行：1M 上下文、991K 最大输入、128K 最大输出、256K 思维链上限、Text+Image 输入、CNY 定价（10/30 与 0.4/2.4，缓存命中 0.5 / 0.02）。
+- [x] catalog 两行：1M 上下文、991K 最大输入、128K 最大输出（思考模式 256K，`ThinkingSpec.max_output_tokens`）、256K 思维链上限、Text+Image 输入、CNY 定价（10/30 与 0.4/2.4，缓存命中 0.5 / 0.02）。
 - [x] `deployment_model` 在默认端点命中两行；自定义端点不继承能力事实。
 - [x] `Registry::with_builtin().chat().id("aliyun/qwen4-max").build(..)` 真实完成思考流式推理（Thinking 事件非空、`reasoning_tokens > 0`、答案正确）与工具两轮回填（`ToolUse` stop → 回填 → `EndTurn` 终答引用工具结果）。`aliyun/qwen4-35b-a3b` 同样通过。
 - [x] `cargo test -p orchest-provider-http`、`cargo test -p orchest-provider --features llm`、`cargo clippy -p orchest-provider-http -p orchest-provider --all-targets -- -D warnings`、`cargo fmt --check` 通过。
+- [x] 输出上限按思考模式区分（review P2）：构造按跨模式绝对上限（256K）校验，请求按当前模式上限（非思考 128K / 思考 256K）校验；deployment facts 覆盖优先于 catalog 思考上限；边界测试覆盖 128K/128_001/160K/256K/256_001 与覆盖场景。
+- [x] live 测试并发消费事件通道（`tokio::join!`，review P2），无背压死锁；答案断言为 `trim()` 后精确等于 `9.9`（review P3）。
 
 ## Notes
 

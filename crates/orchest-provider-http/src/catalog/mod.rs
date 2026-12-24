@@ -80,6 +80,10 @@ pub struct ThinkingSpec {
     /// Maximum tokens the model can spend on thinking content.
     /// `None` = vendor did not publish a specific cap.
     pub max_thinking_tokens: Option<u32>,
+    /// Output-token ceiling while thinking is enabled. `None` = same as the
+    /// row's `max_output_tokens`. Qwen4 publishes 128K non-thinking / 256K
+    /// thinking (`docs/external/aliyun/qwen4-chat.md`).
+    pub max_output_tokens: Option<u32>,
 }
 
 /// How a provider exposes its model list.
@@ -130,6 +134,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -154,6 +159,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -173,6 +179,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -193,6 +200,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -217,6 +225,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -241,6 +250,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -275,6 +285,7 @@ fn openai_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -305,6 +316,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -323,6 +335,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -341,6 +354,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -359,6 +373,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -397,6 +412,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             // Vision guide: https://api-docs.deepseek.com/guides/vision
             input_modalities: &[Modality::Text, Modality::Image],
@@ -421,6 +437,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text],
             output_modalities: &[Modality::Text],
@@ -450,6 +467,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text],
             output_modalities: &[Modality::Text],
@@ -477,7 +495,8 @@ fn aliyun_models() -> LlmProviderInfo {
     // docs/external/aliyun/qwen4-chat.md. Pricing: CNY realtime list price
     // (Batch is half and not expressible in ModelPricing). max_input_tokens:
     // vendor publishes 991K (983K in thinking mode); max_output_tokens is the
-    // non-thinking cap (thinking mode allows 256K, the thinking chain cap).
+    // non-thinking cap and ThinkingSpec.max_output_tokens the thinking-mode
+    // cap (256K, equal to the thinking chain cap).
     // Video input exists upstream but the shared Chat envelope cannot encode
     // it, so rows declare Text + Image only.
     let models = vec![
@@ -492,6 +511,7 @@ fn aliyun_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: Some(256_000),
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -517,6 +537,7 @@ fn aliyun_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: Some(256_000),
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -567,6 +588,7 @@ fn doubao_seed_2_1_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(256_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -586,6 +608,7 @@ fn doubao_seed_2_1_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(256_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -652,6 +675,7 @@ fn doubao_seed_2_0_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(128_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -685,6 +709,7 @@ fn doubao_seed_2_0_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(128_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -746,6 +771,7 @@ fn minimax_models() -> LlmProviderInfo {
     ];
     let thinking_open = Some(ThinkingSpec {
         max_thinking_tokens: None,
+        max_output_tokens: None,
     });
 
     let models = vec![
@@ -1072,7 +1098,11 @@ impl CatalogEntry for LlmModelEntry {
             .with_output_modalities(map_modalities(self.output_modalities))
             .with_source(CapabilitySource::Static)
             .with_ext(CapabilityExt::Chat(ChatCapabilityExt {
-                max_output_tokens: self.max_output_tokens,
+                // Absolute ceiling across thinking modes; per-request checks
+                // enforce the effective mode's cap.
+                max_output_tokens: self
+                    .max_output_tokens
+                    .max(self.thinking.and_then(|t| t.max_output_tokens)),
                 context_window_size: Some(self.context_window),
                 pricing: self.pricing.clone(),
                 ..Default::default()

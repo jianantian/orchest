@@ -37,6 +37,9 @@
 - 采样（temperature / top_p）在思考与非思考模式下均可传。
 - 工具调用 / 结构化输出为标准 OpenAI 形状（`tools` / `response_format`）。
 - 上下文缓存为隐式自动缓存；显式缓存经独立 API，不在 Chat 请求内表达。
+- 输出上限由 SDK 按模式强制：非思考 128K、思考 256K（目录
+  `ThinkingSpec.max_output_tokens`）；构造期按跨模式绝对上限校验，请求期按
+  当前思考模式校验；显式 `max_output_tokens` facts 覆盖优先。
 - 视频输入上游支持，但共享 Chat 信封无法编码 Video block —— SDK 目录只声明
   Text + Image 输入。
 

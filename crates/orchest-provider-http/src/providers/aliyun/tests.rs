@@ -255,9 +255,108 @@ fn capabilities_from_catalog() {
     assert!(caps.prompt_cache.supported);
     assert!(!caps.prompt_cache.explicit_breakpoints);
     assert_eq!(caps.context_window_size, Some(1_000_000));
-    assert_eq!(caps.max_output_tokens, Some(128_000));
+    // Capabilities report the absolute ceiling across thinking modes.
+    assert_eq!(caps.max_output_tokens, Some(256_000));
     assert_eq!(
         caps.pricing.as_ref().map(|p| p.currency.as_str()),
         Some("CNY")
     );
+}
+#[test]
+fn thinking_mode_raises_output_ceiling() {
+    let adapter = make_adapter("http://localhost");
+    // Thinking: up to the vendor thinking-mode cap (256K).
+    for n in [160_000, 256_000] {
+        let opts = RequestOptions {
+            thinking: ThinkingLevel::Medium,
+            max_tokens: Some(n),
+            ..Default::default()
+        };
+        adapter
+            .request_body_for_test(&[], &[], &opts)
+            .unwrap_or_else(|e| panic!("thinking {n}: {e:?}"));
+    }
+    let opts = RequestOptions {
+        thinking: ThinkingLevel::Medium,
+        max_tokens: Some(256_001),
+        ..Default::default()
+    };
+    let err = adapter
+        .request_body_for_test(&[], &[], &opts)
+        .expect_err("above thinking cap");
+    assert_eq!(err.code.as_deref(), Some("invalid_max_tokens"));
+
+    // Non-thinking: capped at 128K.
+    let opts = RequestOptions {
+        thinking: ThinkingLevel::Off,
+        max_tokens: Some(128_000),
+        ..Default::default()
+    };
+    adapter
+        .request_body_for_test(&[], &[], &opts)
+        .expect("non-thinking at cap");
+    for n in [128_001, 160_000] {
+        let opts = RequestOptions {
+            thinking: ThinkingLevel::Off,
+            max_tokens: Some(n),
+            ..Default::default()
+        };
+        let err = adapter
+            .request_body_for_test(&[], &[], &opts)
+            .expect_err("non-thinking above cap");
+        assert_eq!(err.code.as_deref(), Some("invalid_max_tokens"));
+    }
+}
+
+#[test]
+fn construction_accepts_thinking_mode_default() {
+    let entry = crate::protocol::provider_entry("aliyun").expect("entry");
+    let facts = crate::ChatModelFacts::default();
+    let resolved = crate::protocol::ResolvedModel {
+        provider: entry,
+        protocol: crate::protocol::Protocol::Chat,
+        model: "qwen4-max",
+        catalog: crate::catalog::find_model("aliyun/qwen4-max"),
+        direct: true,
+        facts: &facts,
+    };
+    // A thinking-mode default above the non-thinking cap constructs fine.
+    let config = orchest_provider_core::registry::ProviderConfig::new("aliyun", "qwen4-max")
+        .with_api_key("sk-test")
+        .with_max_tokens(160_000);
+    super::build_chat_adapter(&config, &resolved).expect("thinking-mode default constructs");
+
+    // Above the absolute ceiling fails at construction.
+    let config = config.with_max_tokens(256_001);
+    assert!(super::build_chat_adapter(&config, &resolved).is_err());
+}
+
+#[test]
+fn deployment_override_governs_both_modes() {
+    let row = crate::catalog::find_model("aliyun/qwen4-max");
+    let overridden = crate::ChatModelFacts {
+        max_output_tokens: Some(64_000),
+        ..Default::default()
+    };
+    assert_eq!(crate::chat::thinking_output_cap(&overridden, row), None);
+    let catalog_facts = crate::ChatModelFacts::default().with_catalog(row);
+    assert_eq!(
+        crate::chat::thinking_output_cap(&catalog_facts, row),
+        Some(256_000)
+    );
+
+    // Construction respects the override, not the catalog thinking cap.
+    let entry = crate::protocol::provider_entry("aliyun").expect("entry");
+    let resolved = crate::protocol::ResolvedModel {
+        provider: entry,
+        protocol: crate::protocol::Protocol::Chat,
+        model: "qwen4-max",
+        catalog: row,
+        direct: true,
+        facts: &overridden,
+    };
+    let config = orchest_provider_core::registry::ProviderConfig::new("aliyun", "qwen4-max")
+        .with_api_key("sk-test")
+        .with_max_tokens(160_000);
+    assert!(super::build_chat_adapter(&config, &resolved).is_err());
 }

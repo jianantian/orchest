@@ -47,13 +47,31 @@ async fn exercise(model_id: &str) {
         thinking: ThinkingLevel::Medium,
         ..Default::default()
     };
-    let messages = [user("9.11 和 9.9 哪个大？简短回答。")];
+    let messages = [user(
+        "9.11 和 9.9 哪个大？只输出较大的那个数字，不要输出任何其他内容。",
+    )];
     let (tx, mut rx) = mpsc::channel(256);
-    let response =
-        tokio::time::timeout(DEADLINE, adapter.complete(&messages, &[], &opts, Some(tx)))
-            .await
-            .expect("thinking completion timed out")
-            .expect("thinking completion");
+    // Drain concurrently: the SSE core applies bounded backpressure
+    // (`send().await`), so awaiting `complete` before consuming can deadlock
+    // on long streams. Dropping the timed-out future closes the channel.
+    let (response, (thinking, text)) = tokio::join!(
+        tokio::time::timeout(DEADLINE, adapter.complete(&messages, &[], &opts, Some(tx))),
+        async {
+            let mut thinking = String::new();
+            let mut text = String::new();
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    StreamEvent::Thinking { delta } => thinking.push_str(&delta),
+                    StreamEvent::Text { delta } => text.push_str(&delta),
+                    _ => {}
+                }
+            }
+            (thinking, text)
+        }
+    );
+    let response = response
+        .expect("thinking completion timed out")
+        .expect("thinking completion");
     assert_eq!(response.stop_reason, StopReason::EndTurn);
     assert!(response.usage.input_tokens > 0);
     assert!(response.usage.output_tokens > 0);
@@ -62,17 +80,12 @@ async fn exercise(model_id: &str) {
         "reasoning tokens reported: {:?}",
         response.usage
     );
-    let mut thinking = String::new();
-    let mut text = String::new();
-    while let Ok(ev) = rx.try_recv() {
-        match ev {
-            StreamEvent::Thinking { delta } => thinking.push_str(&delta),
-            StreamEvent::Text { delta } => text.push_str(&delta),
-            _ => {}
-        }
-    }
     assert!(!thinking.is_empty(), "thinking deltas streamed");
-    assert!(text.contains("9.9"), "answer mentions 9.9: {text}");
+    assert_eq!(
+        text.trim(),
+        "9.9",
+        "model must output only the larger number"
+    );
 
     // 2. Tool-call round trip: real tool_use stop, then a second completion
     //    that consumes the replayed tool result.

@@ -178,7 +178,11 @@ impl ProviderProfile for AliyunProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: cx.facts.max_output_tokens,
+            // Hard ceiling across modes: the thinking-mode cap when declared.
+            max_output_tokens: cx
+                .facts
+                .max_output_tokens
+                .max(crate::chat::thinking_output_cap(cx.facts, cx.catalog)),
             context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
             pricing: cx.facts.pricing.clone(),

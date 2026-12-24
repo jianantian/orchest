@@ -20,7 +20,8 @@ fn aliyun_qwen4_models_present() {
         assert_eq!(
             m.thinking,
             Some(ThinkingSpec {
-                max_thinking_tokens: Some(256_000)
+                max_thinking_tokens: Some(256_000),
+                max_output_tokens: Some(256_000),
             })
         );
         assert_eq!(m.input_modalities, &[Modality::Text, Modality::Image]);
