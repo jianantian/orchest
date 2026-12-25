@@ -790,6 +790,19 @@ static VOLCENGINE_ENTRY: ProviderEntry = ProviderEntry {
     )],
     build_adapter: crate::providers::volcengine::build_chat_adapter,
 };
+static ALIYUN_ENTRY: ProviderEntry = ProviderEntry {
+    name: "aliyun",
+    default_base_url: crate::defaults::aliyun_chat::API_URL,
+    default_api_key_env: crate::defaults::aliyun_chat::API_KEY_ENV,
+    protocols: &[Protocol::Chat],
+    protocol_aliases: &[],
+    path_overrides: &[],
+    extra_headers: &[],
+    // Qwen: OpenAI-compatible Chat with a binary enable_thinking dialect
+    // (+ thinking_budget) and reasoning_content SSE deltas.
+    profiles: &[(Protocol::Chat, &crate::providers::aliyun::ALIYUN_PROFILE)],
+    build_adapter: crate::providers::aliyun::build_chat_adapter,
+};
 
 static OPENROUTER_ENTRY: ProviderEntry = ProviderEntry {
     name: "openrouter",
@@ -920,6 +933,7 @@ static ALL_ENTRIES: &[&ProviderEntry] = &[
     &OPENAI_ENTRY,
     &DEEPSEEK_ENTRY,
     &VOLCENGINE_ENTRY,
+    &ALIYUN_ENTRY,
     &OPENROUTER_ENTRY,
     &GO_ENTRY,
     &VERCEL_ENTRY,

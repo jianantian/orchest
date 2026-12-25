@@ -18,6 +18,7 @@ use orchest_protocol::ProtocolError;
 use orchest_provider_core::registry::ProviderConfig;
 
 use crate::catalog::LlmModelEntry;
+use crate::pricing::check_output_limit;
 use crate::protocol::{
     normalize_chat_stop_reason, resolve_chat_content_preflight, resolve_chat_preflight,
     resolve_headers, ImageInputSupport, Protocol, ProviderEntry, ProviderProfile, ResolvedModel,
@@ -26,8 +27,8 @@ use crate::protocol::{
 use crate::role_compat::{downgrade_minimax_role, CompatibleRole};
 use crate::{
     telemetry, ContentBlock, MediaSource, Message, ModelAdapter, ModelCapabilities, ModelError,
-    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ToolDef,
-    UpstreamErrorDetail,
+    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ThinkingLevel,
+    ToolDef, UpstreamErrorDetail,
 };
 
 /// Stable kind label for a [`ContentBlock`], used in drop diagnostics.
@@ -43,6 +44,21 @@ fn content_block_kind(block: &ContentBlock) -> &'static str {
         ContentBlock::MidConvSystem(_) => "mid_conv_system",
         _ => "unknown",
     }
+}
+
+/// The catalog's thinking-mode output cap, honored only when the deployment
+/// has not explicitly overridden `max_output_tokens` facts. `output_override`
+/// is captured **before** `with_catalog` merges, so an override whose value
+/// equals the catalog default still governs both modes — value equality cannot
+/// distinguish inherited from explicit. `None` = no separate thinking ceiling.
+pub(crate) fn thinking_output_cap(
+    output_override: bool,
+    row: Option<&LlmModelEntry>,
+) -> Option<u32> {
+    if output_override {
+        return None;
+    }
+    row?.thinking.and_then(|t| t.max_output_tokens)
 }
 
 /// Record a content block the Chat wire envelope cannot represent as an
@@ -92,6 +108,9 @@ pub struct ChatAdapter {
     max_tokens: Option<u32>,
     direct: bool,
     facts: crate::ChatModelFacts,
+    /// Whether the deployment explicitly set `max_output_tokens` before the
+    /// catalog merge; an explicit override governs both thinking modes.
+    output_override: bool,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
@@ -163,16 +182,23 @@ impl ChatAdapter {
             api_url,
             resolved.model,
         );
+        // Capture explicit-override provenance before the catalog merge fills
+        // `max_output_tokens`; post-merge value equality cannot recover it.
+        let output_override = resolved.facts.max_output_tokens.is_some();
         let facts = resolved.facts.with_catalog(catalog);
-        facts
-            .check_output(config.max_tokens)
-            .map_err(ProtocolError::from)?;
+        // Construction validates against the absolute ceiling across thinking
+        // modes; each request re-validates against its effective mode's cap.
+        let ceiling = facts
+            .max_output_tokens
+            .max(thinking_output_cap(output_override, catalog));
+        check_output_limit(config.max_tokens, ceiling).map_err(ProtocolError::from)?;
         Ok(ChatAdapter {
             target,
             model: resolved.model.to_string(),
             max_tokens: config.max_tokens,
             direct,
             facts,
+            output_override,
             entry: resolved.provider,
             catalog,
             profile,
@@ -190,6 +216,8 @@ impl ChatAdapter {
             model: cx.model.into(),
             max_tokens: None,
             direct: cx.direct,
+            // Routed facts are never catalog-merged, so `Some` is explicit.
+            output_override: cx.facts.max_output_tokens.is_some(),
             facts: cx.facts.clone(),
             entry: cx.provider,
             catalog: cx.catalog,
@@ -211,8 +239,29 @@ impl ChatAdapter {
     /// the per-provider request/response assertion suites.
     #[cfg(test)]
     pub(crate) fn for_test(provider: &str, model: &str, api_url: &str, max_tokens: u32) -> Self {
+        Self::for_test_with_facts(
+            provider,
+            model,
+            api_url,
+            max_tokens,
+            crate::ChatModelFacts::default(),
+        )
+    }
+
+    /// [`for_test`](Self::for_test) with explicit deployment facts, so override
+    /// provenance (including values equal to the catalog default) is testable.
+    #[cfg(test)]
+    pub(crate) fn for_test_with_facts(
+        provider: &str,
+        model: &str,
+        api_url: &str,
+        max_tokens: u32,
+        facts: crate::ChatModelFacts,
+    ) -> Self {
         let entry = crate::protocol::provider_entry(provider).expect("provider entry");
         let profile = entry.profile_for(Protocol::Chat).unwrap_or(&CANONICAL_CHAT);
+        let catalog = crate::catalog::find_model(model);
+        let output_override = facts.max_output_tokens.is_some();
         ChatAdapter {
             target: crate::routing::Target::shared(api_url.into(), {
                 let mut h = resolve_headers(entry);
@@ -222,9 +271,10 @@ impl ChatAdapter {
             model: model.to_string(),
             max_tokens: Some(max_tokens),
             direct: true,
-            facts: crate::ChatModelFacts::default().with_catalog(crate::catalog::find_model(model)),
+            facts: facts.with_catalog(catalog),
+            output_override,
             entry,
-            catalog: crate::catalog::find_model(model),
+            catalog,
             profile,
         }
     }
@@ -412,7 +462,12 @@ impl ChatAdapter {
         }
 
         let requested = effective_options.max_tokens.or(self.max_tokens);
-        self.facts.check_output(requested)?;
+        let ceiling = if effective_options.thinking != ThinkingLevel::Off {
+            thinking_output_cap(self.output_override, self.catalog).or(self.facts.max_output_tokens)
+        } else {
+            self.facts.max_output_tokens
+        };
+        check_output_limit(requested, ceiling)?;
         let mut body = json!({
             "model": self.model,
             "messages": api_messages,
@@ -480,7 +535,14 @@ impl ModelAdapter for ChatAdapter {
     }
 
     fn capabilities(&self) -> ModelCapabilities {
-        self.profile.capabilities(&self.cx())
+        let mut caps = self.profile.capabilities(&self.cx());
+        // Absolute ceiling across thinking modes: the catalog thinking cap when
+        // declared and not explicitly overridden. Data-driven — rows without a
+        // thinking cap (every non-Qwen4 model today) leave the report unchanged.
+        caps.max_output_tokens = caps
+            .max_output_tokens
+            .max(thinking_output_cap(self.output_override, self.catalog));
+        caps
     }
 
     async fn complete(

@@ -4,6 +4,7 @@
 //! Anthropic, a shared `test_util.rs` mock-server helper reused by the other
 //! providers' tests).
 
+pub mod aliyun;
 pub mod anthropic;
 pub mod deepseek;
 pub mod elss;

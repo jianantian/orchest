@@ -13,6 +13,22 @@ pub struct ChatModelFacts {
     pub pricing: Option<ModelPricing>,
 }
 
+/// Validate a requested completion length against an explicit output ceiling.
+pub(crate) fn check_output_limit(
+    requested: Option<u32>,
+    ceiling: Option<u32>,
+) -> Result<(), ModelError> {
+    if let Some(n) = requested {
+        if n == 0 || ceiling.is_some_and(|limit| n > limit) {
+            return Err(ModelError::internal(
+                "max_tokens must be positive and within max_output_tokens",
+                "invalid_max_tokens",
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl ChatModelFacts {
     #[cfg(test)]
     pub(crate) const UNKNOWN: Self = Self {
@@ -82,15 +98,7 @@ impl ChatModelFacts {
     }
 
     pub(crate) fn check_output(&self, requested: Option<u32>) -> Result<(), ModelError> {
-        if let Some(n) = requested {
-            if n == 0 || self.max_output_tokens.is_some_and(|limit| n > limit) {
-                return Err(ModelError::internal(
-                    "max_tokens must be positive and within max_output_tokens",
-                    "invalid_max_tokens",
-                ));
-            }
-        }
-        Ok(())
+        check_output_limit(requested, self.max_output_tokens)
     }
 
     pub(crate) fn cost_usd(&self, usage: &TokenUsage) -> Option<f64> {
