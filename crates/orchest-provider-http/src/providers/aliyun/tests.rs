@@ -338,12 +338,8 @@ fn deployment_override_governs_both_modes() {
         max_output_tokens: Some(64_000),
         ..Default::default()
     };
-    assert_eq!(crate::chat::thinking_output_cap(&overridden, row), None);
-    let catalog_facts = crate::ChatModelFacts::default().with_catalog(row);
-    assert_eq!(
-        crate::chat::thinking_output_cap(&catalog_facts, row),
-        Some(256_000)
-    );
+    assert_eq!(crate::chat::thinking_output_cap(true, row), None);
+    assert_eq!(crate::chat::thinking_output_cap(false, row), Some(256_000));
 
     // Construction respects the override, not the catalog thinking cap.
     let entry = crate::protocol::provider_entry("aliyun").expect("entry");
@@ -354,6 +350,73 @@ fn deployment_override_governs_both_modes() {
         catalog: row,
         direct: true,
         facts: &overridden,
+    };
+    let config = orchest_provider_core::registry::ProviderConfig::new("aliyun", "qwen4-max")
+        .with_api_key("sk-test")
+        .with_max_tokens(160_000);
+    assert!(super::build_chat_adapter(&config, &resolved).is_err());
+}
+
+#[test]
+fn equal_value_override_still_governs_both_modes() {
+    let row = crate::catalog::find_model("aliyun/qwen4-max");
+    // Explicit override whose value equals the catalog non-thinking default.
+    let facts = crate::ChatModelFacts {
+        max_output_tokens: Some(128_000),
+        ..Default::default()
+    };
+    // Provenance, not value equality, suppresses the thinking-mode cap.
+    assert_eq!(crate::chat::thinking_output_cap(true, row), None);
+
+    let adapter =
+        ChatAdapter::for_test_with_facts("aliyun", "qwen4-max", "http://localhost", 4096, facts);
+    // Capabilities report the override, not the 256K thinking ceiling.
+    assert_eq!(adapter.capabilities().max_output_tokens, Some(128_000));
+
+    // Thinking + 160K is rejected even though 128K == the catalog default.
+    let opts = RequestOptions {
+        thinking: ThinkingLevel::Medium,
+        max_tokens: Some(160_000),
+        ..Default::default()
+    };
+    let err = adapter
+        .request_body_for_test(&[], &[], &opts)
+        .expect_err("equal-value override must govern thinking mode");
+    assert_eq!(err.code.as_deref(), Some("invalid_max_tokens"));
+
+    // At the override cap both modes pass; above it both fail.
+    for thinking in [ThinkingLevel::Medium, ThinkingLevel::Off] {
+        let opts = RequestOptions {
+            thinking,
+            max_tokens: Some(128_000),
+            ..Default::default()
+        };
+        adapter
+            .request_body_for_test(&[], &[], &opts)
+            .expect("at override cap");
+        let opts = RequestOptions {
+            thinking,
+            max_tokens: Some(128_001),
+            ..Default::default()
+        };
+        let err = adapter
+            .request_body_for_test(&[], &[], &opts)
+            .expect_err("above override cap");
+        assert_eq!(err.code.as_deref(), Some("invalid_max_tokens"));
+    }
+
+    // Construction honors the equal-value override too.
+    let entry = crate::protocol::provider_entry("aliyun").expect("entry");
+    let resolved = crate::protocol::ResolvedModel {
+        provider: entry,
+        protocol: crate::protocol::Protocol::Chat,
+        model: "qwen4-max",
+        catalog: row,
+        direct: true,
+        facts: &crate::ChatModelFacts {
+            max_output_tokens: Some(128_000),
+            ..Default::default()
+        },
     };
     let config = orchest_provider_core::registry::ProviderConfig::new("aliyun", "qwen4-max")
         .with_api_key("sk-test")
