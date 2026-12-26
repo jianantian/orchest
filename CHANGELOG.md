@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Fixed
+
+- Agent-as-tool Fork excludes open calls, partial tool groups and parent system instructions. Pass required constraints explicitly in the child input (#467).
+
 ## [0.4.0]
 
 Rust, Python and Node share version 0.4.0. See the [upgrade guide](docs/releases/0.4.0.md).
