@@ -1,0 +1,118 @@
+[
+  {
+    "calls": [
+      {
+        "bytes": 4044,
+        "cl100k": 1126,
+        "hash": "5b670345a99dbbf7a8faacb382a574c36743a9dee0487b8530a6240cd078796c",
+        "receipts": 0,
+        "stop": "ToolUse"
+      },
+      {
+        "bytes": 22473,
+        "cl100k": 6303,
+        "hash": "cade13b1312bf090f55d31afb30f46de0baa5a99c6e03b8028a79f1cc85b651d",
+        "receipts": 0,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "headers",
+    "dry": true,
+    "managed": true,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 0
+  },
+  {
+    "calls": [
+      {
+        "bytes": 4044,
+        "cl100k": 1126,
+        "hash": "5b670345a99dbbf7a8faacb382a574c36743a9dee0487b8530a6240cd078796c",
+        "receipts": 0,
+        "stop": "ToolUse"
+      },
+      {
+        "bytes": 22473,
+        "cl100k": 6303,
+        "hash": "cade13b1312bf090f55d31afb30f46de0baa5a99c6e03b8028a79f1cc85b651d",
+        "receipts": 0,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "headers",
+    "dry": true,
+    "managed": false,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 1
+  },
+  {
+    "calls": [
+      {
+        "bytes": 8656,
+        "cl100k": 2381,
+        "hash": "e9488a25cd52edfccbf8e9fb09517e520f49d47f69c4b9d7450cfbae0b6f92cf",
+        "receipts": 0,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "timeout",
+    "dry": true,
+    "managed": false,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 0
+  },
+  {
+    "calls": [
+      {
+        "bytes": 8656,
+        "cl100k": 2381,
+        "hash": "e9488a25cd52edfccbf8e9fb09517e520f49d47f69c4b9d7450cfbae0b6f92cf",
+        "receipts": 0,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "timeout",
+    "dry": true,
+    "managed": true,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 1
+  },
+  {
+    "calls": [
+      {
+        "bytes": 189725,
+        "cl100k": 61385,
+        "hash": "f1f12a107ef95b4200e04a4b2af680a319270299c4e20c20fc55547cceb7785d",
+        "receipts": 1,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "guide",
+    "dry": true,
+    "managed": true,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 0
+  },
+  {
+    "calls": [
+      {
+        "bytes": 205997,
+        "cl100k": 65538,
+        "hash": "d7f491ab2fe926d6b64fd791496d771b3e5898b37a243f518cb669facb7d9d27",
+        "receipts": 0,
+        "stop": "EndTurn"
+      }
+    ],
+    "case": "guide",
+    "dry": true,
+    "managed": false,
+    "model": "deepseek/deepseek-v4-flash",
+    "ok": true,
+    "position": 1
+  }
+]
