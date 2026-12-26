@@ -234,7 +234,7 @@ impl ModelAdapter for Bench {
         "llama.cpp"
     }
     fn model_name(&self) -> &str {
-        "qwen2.5-1.5b-instruct-q4_k_m"
+        "qwen3-4b-instruct-2507-q4_k_m"
     }
     fn capabilities(&self) -> ModelCapabilities {
         Default::default()
