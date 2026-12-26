@@ -21,6 +21,7 @@ pub(super) struct Selection {
     pub denied: BTreeSet<Slot>,
     pub required: BTreeSet<Resource>,
     pub current: BTreeSet<Resource>,
+    pub supplied: BTreeSet<Resource>,
     pub require_current: BTreeSet<Resource>,
     // Only a trusted source can establish replacement or partial invalidation.
     pub superseded: BTreeMap<Resource, Resource>,
@@ -38,8 +39,6 @@ pub(super) struct RequestPlan {
     pub retired: BTreeSet<Slot>,
     pub annotated: BTreeSet<Slot>,
     pub optional_timeouts: usize,
-    pub before: u64,
-    pub after: u64,
 }
 
 impl Facts {
@@ -51,7 +50,7 @@ impl Facts {
         }
         let present: BTreeSet<_> = self.observations.values().collect();
         for r in selection.required.iter().chain(&selection.require_current) {
-            if !present.contains(r) {
+            if !present.contains(r) && !selection.supplied.contains(r) {
                 return Err(Gap::Unavailable);
             }
         }
@@ -169,8 +168,6 @@ impl Facts {
             retired,
             annotated,
             optional_timeouts: selection.optional_timeouts.len(),
-            before: tokens(&self.messages),
-            after: tokens(&messages),
             messages,
             receipts,
             stale,

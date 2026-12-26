@@ -136,6 +136,7 @@ fn test_config() -> AgentConfig {
         session_writer: Default::default(),
         resume_condition: None,
         execution_description: Default::default(),
+        context: None,
         session_store: None,
         session_id: None,
         #[cfg(feature = "session-evidence")]

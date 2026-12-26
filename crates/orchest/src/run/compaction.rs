@@ -193,6 +193,13 @@ pub(super) async fn prepare(
         token_count: used.min(u32::MAX as u64) as u32,
     };
     let action = crate::hook::runner::run_before_compact(&config.hooks, &mut ctx, tx).await;
+    if config
+        .context
+        .as_ref()
+        .is_some_and(|c| !c.granted() || !c.allow_summary || ctx.messages != history)
+    {
+        return Err(Rejection::HookBlocked);
+    }
     let messages = ctx.messages;
     let system = |m: &&Message| m.role == Role::System;
     let pending = &history[protected_start(history)..];
@@ -474,6 +481,7 @@ mod tests {
             session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
+            context: None,
             session_store: None,
             session_id: None,
             #[cfg(feature = "session-evidence")]
@@ -560,6 +568,7 @@ mod tests {
             session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
+            context: None,
             session_store: None,
             session_id: None,
             #[cfg(feature = "session-evidence")]

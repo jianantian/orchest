@@ -171,13 +171,42 @@ async fn optional_input_can_be_removed_without_summary() {
 
 #[tokio::test]
 async fn preflight_reuses_validated_projection_on_retry() {
+    retry(false).await;
+    retry(true).await;
+}
+
+fn managed(mut cfg: AgentConfig) -> AgentConfig {
+    let mut context = context::ContextConfig::authorized();
+    context.allow_summary = true;
+    cfg.context = Some(context);
+    cfg.execution_description.authorization_domain = Some("org".into());
+    cfg.execution_description.policy_revision = Some("1".into());
+    cfg
+}
+
+#[derive(Default)]
+struct Attempts(std::sync::atomic::AtomicUsize);
+#[async_trait::async_trait]
+impl Hook for Attempts {
+    async fn before_model(&self, _: &mut ModelHookContext) -> ModelHookAction {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        ModelHookAction::Continue
+    }
+}
+
+async fn retry(use_context: bool) {
     let store = Arc::new(InMemorySessionStore::new());
     let model = Arc::new(FakeModel {
         timeout: true,
         ..Default::default()
     });
+    let attempts = Arc::new(Attempts::default());
+    let mut cfg = config(store.clone());
+    if use_context {
+        cfg = managed(cfg).with_hook(attempts.clone());
+    }
     let events = drain(AgentRun::start_with_messages(
-        config(store.clone()),
+        cfg,
         history(),
         correction().into(),
         model.clone(),
@@ -209,6 +238,9 @@ async fn preflight_reuses_validated_projection_on_retry() {
         calls.iter().map(|c| c.0).collect::<Vec<_>>(),
         [true, false, false]
     );
+    if use_context {
+        assert_eq!(attempts.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
     assert_eq!(calls[1], calls[2]);
     assert_eq!(calls[1].1.last(), Some(&msg(Role::User, &correction())));
     assert!(!serde_json::to_string(&calls[0])
@@ -293,12 +325,21 @@ async fn rejected_candidates_and_provider_errors_are_terminal() {
 
 #[tokio::test]
 async fn cancellation_during_summary_does_not_dispatch() {
+    cancel_summary(false).await;
+    cancel_summary(true).await;
+}
+
+async fn cancel_summary(use_context: bool) {
     let model = Arc::new(FakeModel {
         block: true,
         ..Default::default()
     });
+    let mut cfg = config(Arc::new(InMemorySessionStore::new()));
+    if use_context {
+        cfg = managed(cfg);
+    }
     let (run, rx) = AgentRun::start_with_messages(
-        config(Arc::new(InMemorySessionStore::new())),
+        cfg,
         history(),
         correction().into(),
         model.clone(),

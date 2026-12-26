@@ -127,6 +127,9 @@ impl From<&str> for RunInput {
 #[derive(Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AgentConfig {
+    /// Explicit per-session context policy. Rebind on every start or resume.
+    #[serde(skip)]
+    pub context: Option<super::context::ContextConfig>,
     #[serde(skip)]
     pub durable_approval: Option<crate::session::approval::Options>,
     #[serde(skip)]
@@ -593,6 +596,7 @@ impl AgentConfig {
             session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
+            context: None,
             name: name.into(),
             system_prompt: String::new(),
             model,
@@ -948,6 +952,7 @@ impl AgentConfigBuilder {
             session_writer: Default::default(),
             resume_condition: None,
             execution_description: Default::default(),
+            context: None,
             name: self.name,
             system_prompt: self.system_prompt,
             model: self.model,

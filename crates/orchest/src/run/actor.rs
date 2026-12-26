@@ -269,8 +269,12 @@ impl Actor for WorkerActor {
             }
             _ => false,
         };
-        if parked || unsupported {
-            let reason = if parked {
+        let invalid_context =
+            !super::context::check_history(&config, resume.as_ref().map(|r| &r.log));
+        if parked || unsupported || invalid_context {
+            let reason = if invalid_context {
+                "context authorization missing or changed"
+            } else if parked {
                 "approval_required"
             } else {
                 "durable_approval_unsupported"
@@ -396,6 +400,15 @@ impl Actor for WorkerActor {
             initial_messages,
             input,
         );
+        if session.is_none() && config.context.is_some() {
+            log.append(SessionEventKind::ExecutionDescribed {
+                fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                    &config,
+                    model.as_ref(),
+                    &registry,
+                ),
+            });
+        }
         if let Some(binding) = &session {
             if take_next && binding.store.reliable_inputs() {
                 super::input::follow_up(&mut log, true);
@@ -1370,12 +1383,25 @@ async fn call_model_phase(
             }
             pre_step_messages = state.log.projection().model_messages();
         }
+        let planned = match super::context::prepare(state).await {
+            Ok(plan) => plan,
+            Err(reason) => {
+                if state.cancel.is_cancelled() {
+                    abort_run(state).await;
+                } else {
+                    emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
+                }
+                return None;
+            }
+        };
         // Build per-attempt call context from the clean pre-step snapshot.
         // Hook mutations stay inside call_messages; the session log is untouched.
         let mut request = {
             let mut model_ctx = crate::hook::ModelHookContext {
                 run_id,
-                messages: pre_step_messages.clone(),
+                messages: planned
+                    .as_ref()
+                    .map_or_else(|| pre_step_messages.clone(), |p| p.messages.clone()),
                 model_spec: state.config.model.spec.clone(),
                 response: None,
             };
@@ -1405,6 +1431,23 @@ async fn call_model_phase(
             model_ctx
         };
 
+        if planned
+            .as_ref()
+            .is_some_and(|plan| !plan.accepts(&request.messages))
+            || state.config.context.as_ref().is_some_and(|c| !c.granted())
+        {
+            #[cfg(feature = "session-evidence")]
+            record_local_decision(state, LocalDecision::HookBlocked);
+            emit_run_failed(
+                state,
+                subs,
+                "context changed or revoked after hook",
+                RunFailureKind::Other,
+            )
+            .await;
+            return None;
+        }
+        limits.summary_blocked = planned.as_ref().is_some_and(|p| !p.can_summarize);
         let result = preflight(state, subs, limits, &mut pre_step_messages, &mut request).await;
         if let Err(reason) = result {
             if reason == Rejection::Cancelled || state.cancel.is_cancelled() {
@@ -1440,6 +1483,27 @@ async fn call_model_phase(
         let cancel = state.cancel.clone();
         #[cfg(feature = "session-evidence")]
         let mut evidence_attempt = None;
+        if state.config.context.as_ref().is_some_and(|c| !c.granted())
+            || planned.as_ref().is_some_and(|p| p.expired())
+        {
+            emit(
+                subs,
+                RuntimeEvent::MessageEnded {
+                    message_id,
+                    content: Vec::new(),
+                    stop_reason: None,
+                },
+            )
+            .await;
+            emit_run_failed(
+                state,
+                subs,
+                "context revoked or expired before dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return None;
+        }
         let raw_response = tokio::select! {
             biased;
             () = cancel.cancelled() => None,
@@ -1528,6 +1592,7 @@ pub(crate) fn backfill_context_window_size(config: &mut AgentConfig, model: &dyn
 
 #[derive(Default)]
 struct Preflight {
+    summary_blocked: bool,
     reduction_used: bool,
     summary_used: bool,
 }
@@ -1579,10 +1644,10 @@ async fn preflight(
     if budget.fits() {
         return Ok(());
     }
-    if state.config.runtime.compaction.is_none() {
+    if limits.summary_blocked || state.config.runtime.compaction.is_none() {
         return Err(Rejection::Disabled);
     }
-    if !limits.reduction_used && !state.config.hooks.is_empty() {
+    if state.config.context.is_none() && !limits.reduction_used && !state.config.hooks.is_empty() {
         limits.reduction_used = true;
         let reduced = tokio::select! {
             biased;
@@ -1630,7 +1695,13 @@ async fn preflight(
     if budget.available() == 0 {
         return Err(Rejection::ProtectedTooLarge);
     }
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        return Err(Rejection::HookBlocked);
+    }
     let prepared = prepare_compaction(state, subs, budget, used).await?;
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        return Err(Rejection::HookBlocked);
+    }
     let next = state
         .log
         .projection()
@@ -1888,6 +1959,7 @@ struct ParallelToolResult {
 }
 
 struct ParallelExecutionContext {
+    revoked: Option<Arc<std::sync::atomic::AtomicBool>>,
     run_id: RunId,
     run_depth: u32,
     event_tx: mpsc::Sender<RuntimeEvent>,
@@ -1980,7 +2052,10 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         .await;
         return false;
     }
-    if !limits.summary_used && !compact_after_model(state, &subs, step, &response.usage).await {
+    if state.config.context.is_none()
+        && !limits.summary_used
+        && !compact_after_model(state, &subs, step, &response.usage).await
+    {
         return false;
     }
 
@@ -2310,6 +2385,24 @@ async fn run_tool_and_handoff_phase(
     response: Option<&ModelResponse>,
     tool_uses: &[ToolCall],
 ) -> bool {
+    if let Some(c) = &state.config.context {
+        let forks = tool_uses.iter().any(|call| {
+            state
+                .registry
+                .get(&call.name)
+                .is_some_and(|t| t.needs_parent_context())
+        });
+        if !c.granted() || (forks && !c.allow_fork) {
+            emit_run_failed(
+                state,
+                subs,
+                "parent context unavailable for tool dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return false;
+        }
+    }
     let continuing = response.is_none();
     if let Some(response) = response {
         append_assistant_message(state, &response.content);
@@ -2570,6 +2663,16 @@ async fn run_tool_and_handoff_phase(
                 state.budget.record_tool_call();
             }
 
+            if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+                emit_run_failed(
+                    state,
+                    subs,
+                    "context revoked before tool",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
             if continuing && attempt == 1 {
                 if let Err(e) = super::approval::dispatch(state).await {
                     return stop_approval(state, e).await;
@@ -2602,6 +2705,16 @@ async fn run_tool_and_handoff_phase(
 
             let _tool_span = telemetry::tool_execute_span(&tool_call.name, source_label);
 
+            if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+                emit_run_failed(
+                    state,
+                    subs,
+                    "context revoked after checkpoint",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
             let parent_messages = if tool.needs_parent_context() {
                 state.log.messages().to_vec()
             } else {
@@ -3053,6 +3166,17 @@ async fn prepare_handoff_transition(
     history: Vec<Message>,
     handoff_input: Value,
 ) -> Result<PreparedHandoffTransition, ToolError> {
+    if state
+        .config
+        .context
+        .as_ref()
+        .is_some_and(|p| !p.granted() || !p.allow_fork)
+        || !super::context::check_history(&handoff_result.target_agent, Some(&state.log))
+    {
+        return Err(
+            ToolError::fatal("context unavailable for handoff").with_code("CONTEXT_FORBIDDEN")
+        );
+    }
     let new_agent_prompt = handoff_result.target_agent.system_prompt.clone();
     let mut next_messages = handoff_result
         .apply_filter(history, handoff_input)
@@ -3292,6 +3416,16 @@ async fn run_parallel_tool_batch_if_allowed(
         },
     )
     .await;
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        emit_run_failed(
+            state,
+            subs,
+            "context revoked before batch",
+            RunFailureKind::Other,
+        )
+        .await;
+        return Some(None);
+    }
     for call in &calls {
         state.budget.record_tool_call();
         state.log.append(SessionEventKind::ToolDispatched {
@@ -3338,6 +3472,7 @@ async fn run_parallel_tool_batch_if_allowed(
         pending.push(execute_parallel_tool_call(
             call,
             ParallelExecutionContext {
+                revoked: state.config.context.as_ref().map(|c| c.revoked.clone()),
                 run_id,
                 run_depth: state.config.runtime.run_depth,
                 event_tx,
@@ -3426,7 +3561,13 @@ async fn execute_parallel_tool_call(
         .await;
     let start_time = Instant::now();
     let execute_fut = call.tool.execute(call.input.clone(), &ctx);
-    let result = if let Some(timeout) = call.metadata.timeout {
+    let result = if parallel_ctx
+        .revoked
+        .as_ref()
+        .is_some_and(|f| f.load(std::sync::atomic::Ordering::Acquire))
+    {
+        Err(ToolError::fatal("context revoked before tool").with_code("CONTEXT_FORBIDDEN"))
+    } else if let Some(timeout) = call.metadata.timeout {
         match tokio::time::timeout(timeout, execute_fut).await {
             Ok(result) => result.map(|output| (output, start_time)),
             Err(_) => Err(ToolError::transient("tool execution timed out").with_code("TIMEOUT")),

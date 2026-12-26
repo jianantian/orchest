@@ -6,9 +6,7 @@ mod approval;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
-/// Offline comparison only. Do not change the production request path before validation.
-#[cfg(test)]
-mod context;
+pub mod context;
 mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;

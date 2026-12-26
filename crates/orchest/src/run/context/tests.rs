@@ -58,7 +58,7 @@ fn read(r: Resource) -> RegisteredRead {
     RegisteredRead {
         tool: "read".into(),
         input: json!({"id":r.object,"revision":r.revision}),
-        digest: digest(&body(&r)),
+        digest: bound_digest(&r.key(), &digest(body(&r)["text"].as_str().unwrap())),
         source: description().fingerprint(),
         resource: r,
     }
@@ -244,8 +244,8 @@ async fn actual_dispatches_survive_v2_roundtrip() {
     assert_eq!(plan.validate(&facts, &removed), Err(Gap::Protocol));
     eprintln!(
         "v2 session, before={} after={} receipts={}",
-        plan.before,
-        plan.after,
+        crate::run::context_budget::tokens(&facts.messages),
+        crate::run::context_budget::tokens(&plan.messages),
         plan.receipts.len()
     );
 }
@@ -278,3 +278,6 @@ fn history(resources: &[&Resource]) -> SessionLog {
     }
     log
 }
+
+#[path = "live.rs"]
+mod live;

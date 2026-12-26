@@ -533,7 +533,30 @@ export type ApprovalResult =
   | { report: { observation: Observation; durable_seq: SessionInteger | null; approvals: ApprovalView[] } }
   | { decision: ApprovalView }
   | { error: "unsupported" | "busy" | "stale" | "conflict" | "expired" | "closed" | "pending" | "invalid" | "storage" | "arguments" };
+export interface ContextResource {
+  scope: string;
+  object: string;
+  generation: string;
+  revision: string;
+  range: string;
+}
+export interface ContextOptions {
+  allow_history: boolean;
+  allow_summary?: boolean;
+  allow_fork?: boolean;
+  required?: ContextResource[];
+  require_current?: ContextResource[];
+  facts?: {
+    reads?: {tool: string; input: unknown; resource: ContextResource; text_sha256: string}[];
+    values?: {resource: ContextResource; text: string}[];
+    current?: ContextResource[];
+    replacements?: {previous: ContextResource; current: ContextResource}[];
+    invalid_ranges?: [ContextResource, string[]][];
+    evidence?: {result_seq: number; depends_on: ContextResource[]; valid_until_ms: number}[];
+  };
+}
 export interface LocalSession {
+  context?: ContextOptions;
   durableApproval?: { directory: string; ttl_ms: number; key?: ApprovalKey };
   description?: ExecutionDescription;
   observation?: Observation;

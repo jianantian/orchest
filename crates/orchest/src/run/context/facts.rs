@@ -19,8 +19,10 @@ pub(super) struct Origin {
     pub result: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Resource {
+/// An immutable observation. Scope includes the workspace or account.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resource {
     pub scope: String,
     pub object: String,
     pub generation: String,
@@ -28,21 +30,36 @@ pub(super) struct Resource {
     pub range: String,
 }
 
-// Supplied by the trusted registration fixture, independent of model arguments
-// and result JSON. The digest covers the complete expected post-tool payload.
-// A match proves membership in this fixture, not the identity of arbitrary tools.
+// Supplied by the trusted registration, independent of model arguments
+// and result JSON. The digest covers the complete expected text.
+// Only the registered immutable result format is eligible.
 pub(super) struct RegisteredRead {
     pub tool: String,
     pub input: Value,
     pub resource: Resource,
-    pub digest: [u8; 32],
+    pub digest: String,
     pub source: ExecutionFingerprint,
 }
 
-pub(super) fn digest(value: &Value) -> [u8; 32] {
-    Sha256::digest(value.to_string().as_bytes()).into()
+pub(super) fn digest(text: &str) -> String {
+    format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+// Bind the separately supplied content hash to its registered object identity.
+pub(super) fn bound_digest(key: &Value, hash: &str) -> String {
+    digest(&serde_json::json!([key, hash]).to_string())
+}
+impl Resource {
+    pub(super) fn key(&self) -> Value {
+        serde_json::json!([
+            self.scope,
+            self.generation,
+            self.object,
+            self.revision,
+            self.range
+        ])
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Gap {
     Protocol,
@@ -77,7 +94,6 @@ impl Facts {
         let mut projection = SessionProjection::default();
         let mut calls = BTreeMap::new();
         let mut origins = BTreeMap::new();
-        let mut seen = BTreeSet::new();
         let mut approved = false;
         let mut source = None;
         for event in log.events() {
@@ -85,10 +101,18 @@ impl Facts {
             match &event.kind {
                 Event::RunStarted { .. } => source = None,
                 Event::ExecutionDescribed { fingerprint } => {
-                    if !calls.is_empty() {
-                        return Err(Gap::Protocol);
-                    }
+                    // A parked call belongs to the previous execution. It may
+                    // complete, but cannot acquire the new binding retroactively.
+                    approved |= !calls.is_empty();
                     source = Some(fingerprint);
+                }
+                Event::UserMessage { content } => {
+                    // Inherited groups carry no dispatch provenance.
+                    for item in content {
+                        if let ContentBlock::ToolResult { tool_use_id, .. } = item {
+                            calls.remove(tool_use_id).ok_or(Gap::Protocol)?;
+                        }
+                    }
                 }
                 Event::Handoff { .. } | Event::Compacted { .. } => {
                     if matches!(event.kind, Event::Handoff { .. }) {
@@ -96,7 +120,6 @@ impl Facts {
                     }
                     calls.clear();
                     origins.clear();
-                    seen.clear();
                 }
                 Event::AssistantMessage { content } => {
                     if !calls.is_empty() {
@@ -105,7 +128,7 @@ impl Facts {
                     approved = false;
                     for (block, item) in content.iter().enumerate() {
                         if let ContentBlock::ToolUse { id, name, input } = item {
-                            if id.is_empty() || !seen.insert(id) {
+                            if id.is_empty() || calls.contains_key(id) {
                                 return Err(Gap::Protocol);
                             }
                             calls.insert(
@@ -214,7 +237,9 @@ impl Facts {
             return Err(Gap::Protocol);
         }
         if !ambiguous.is_empty() {
-            observations.retain(|Slot(i,j),_|matches!(&messages[*i].content[*j],ContentBlock::ToolResult{tool_use_id,..} if !ambiguous.contains(tool_use_id)));
+            observations.retain(|Slot(i,j),_| {
+                matches!(&messages[*i].content[*j],ContentBlock::ToolResult{tool_use_id,..} if !ambiguous.contains(tool_use_id))
+            });
         }
         Ok(Self {
             messages,
@@ -247,7 +272,16 @@ fn verify(
         return Ok(None);
     };
     let tool_key = format!("{:x}", Sha256::digest(call.name.as_bytes()));
-    let hash = digest(content);
+    let Some(text) = content.get("text").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    if !content.as_object().is_some_and(|o| o.len() == 2) {
+        return Ok(None);
+    }
+    let Some(key) = content.get("key") else {
+        return Ok(None);
+    };
+    let hash = bound_digest(key, &digest(text));
     let mut found = None;
     for read in reads
         .iter()
@@ -264,7 +298,7 @@ fn verify(
         if read.source.authorization_domain.is_none()
             || read.source.policy_revision.is_none()
             || source.authorization_domain != read.source.authorization_domain
-            || source.policy_revision != read.source.policy_revision
+            || source.context_policy() != read.source.policy_revision.as_deref()
             || expected.is_none()
             || source.tools.as_ref().and_then(|map| map.get(&tool_key)) != Some(expected)
         {
@@ -276,16 +310,6 @@ fn verify(
         found = Some(read.resource.clone());
     }
     // A bare payload fails the contract even if its bytes have a known hash.
-    // The immutable fixture binds the full selector to the result as well.
-    Ok(found.filter(|r| {
-        content.get("key")
-            == Some(&serde_json::json!([
-                r.scope,
-                r.generation,
-                r.object,
-                r.revision,
-                r.range
-            ]))
-            && content.get("text").is_some_and(Value::is_string)
-    }))
+    // The immutable read contract binds the full selector to the result as well.
+    Ok(found.filter(|r| key == &r.key()))
 }

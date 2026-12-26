@@ -16,12 +16,14 @@ pub struct SessionOptions {
     pub session_id: Option<String>,
     pub description: Option<Value>,
     pub durable_approval: Option<Value>,
+    pub context: Option<Value>,
     pub observation: Option<Value>,
 }
 
 impl SessionOptions {
     pub fn into_binding(self) -> Result<BindingSessionOptions, BindingRunError> {
         BindingSessionOptions::new(self.sqlite_path, self.session_id)?
+            .with_context(self.context)?
             .with_approval(self.durable_approval)?
             .with_inspection(self.description, self.observation)
     }

@@ -72,7 +72,7 @@ fn config(name: &str) -> AgentConfig {
     cfg
 }
 
-async fn probe(depth: usize) {
+async fn probe(depth: usize, grant: Option<bool>) {
     let mode = match NonZeroUsize::new(depth) {
         Some(depth) => ContextMode::Fork { depth },
         None => ContextMode::Fresh,
@@ -94,15 +94,23 @@ async fn probe(depth: usize) {
                 .unwrap(),
         )
         .unwrap();
-    let (handle, mut rx) = AgentRun::start(
-        config("PARENT"),
-        "PARENT_REQUEST".into(),
-        parent.clone(),
-        registry,
-    );
+    let mut cfg = config("PARENT");
+    if let Some(allow) = grant {
+        cfg.execution_description.authorization_domain = Some("test".into());
+        cfg.execution_description.policy_revision = Some("1".into());
+        let mut policy = orchest::run::context::ContextConfig::authorized();
+        policy.allow_fork = allow;
+        cfg.context = Some(policy);
+    }
+    let (handle, mut rx) = AgentRun::start(cfg, "PARENT_REQUEST".into(), parent.clone(), registry);
     while rx.recv().await.is_some() {}
     handle.wait().await;
     let parent_calls = parent.calls.lock().unwrap();
+    if depth > 0 && grant == Some(false) {
+        assert_eq!(parent_calls.len(), 1);
+        assert!(child.calls.lock().unwrap().is_empty());
+        return;
+    }
     assert_eq!(parent_calls.len(), 2);
     assert!(parent_calls[1].iter().flat_map(|m| &m.content).any(
         |b| matches!(b,ContentBlock::ToolResult {tool_use_id,..} if tool_use_id=="delegate-1")
@@ -135,8 +143,15 @@ async fn probe(depth: usize) {
 #[tokio::test]
 async fn delegation_excludes_open_call_and_parent_authority() {
     for depth in [0, 1, 2, 3] {
-        tokio::time::timeout(Duration::from_secs(10), probe(depth))
+        tokio::time::timeout(Duration::from_secs(10), probe(depth, None))
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn delegation_requires_a_separate_history_grant() {
+    probe(2, Some(false)).await;
+    probe(2, Some(true)).await;
+    probe(0, Some(false)).await;
 }

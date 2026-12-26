@@ -89,7 +89,7 @@
 
 Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
 
-### 上下文管理（实施中，#467–#469）
+### 上下文管理（待评审，#467–#469）
 
 [一个迭代，三项交付](context-management/prd.md)。修复子 Agent 的历史继承，用同一份超窗历史验证请求方案，再接入 Rust、Python 和 Node。目标是同版文件读十次，只发一份正文和九条回执，无需额外摘要。跨轮增量和缓存定价待实测后决定。
 
@@ -223,7 +223,7 @@ Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、�
 | LLM Retry / 容错 | ~~失败直接 return~~ → RetryPolicy（指数退避） | ✅ v0.7 |
 | Loop Detection | ~~无~~ → LoopDetectionHook（warn + abort） | ✅ v0.7 |
 | 上下文窗口保护 | 已知窗口时校验消息、工具和输出预留。可选压缩保护持续指令、待处理更正和工具配对。 | ✅ [第一阶段](../archive/iteration/context-compaction/prd.md)和[第二阶段](../archive/iteration/session-inspection/prd.md)已合入主线 |
-| 上下文选择、表示与布局 | 按次组装请求，保护完整调用组，复用可核验的同版正文 | [上下文管理](context-management/prd.md) · 实施中 |
+| 上下文选择、表示与布局 | 按次组装请求，保护完整调用组，复用可核验的同版正文 | [上下文管理](context-management/prd.md) · 待评审 |
 | 会话恢复前检查 | 无需启动 worker 即可检查日志。支持条件接管的后端在写锁内核验观察位置 | ✅ [会话检查](../archive/iteration/session-inspection/prd.md) |
 | 可靠用户输入 | 文件 SQLite 支持持久回执、断线重试和按工作纳入。内存后端不支持可靠模式 | ✅ [可靠输入](../archive/iteration/reliable-input/prd.md) |
 | 首次工具审批 | 文件 SQLite 支持离线决定和条件接管。已派发工具、工具内提问和重试审批不适用首次审批恢复 | ✅ [持久审批](../archive/iteration/durable-approval/prd.md) |

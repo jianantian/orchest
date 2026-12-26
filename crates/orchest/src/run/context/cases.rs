@@ -158,7 +158,7 @@ fn coding_versions_share_bodies_and_evidence_expires() {
         depends_on: vec![b, dep.clone()],
         valid_until: 20,
     });
-    let p = facts.plan(&s, &model(12000), &[]).unwrap();
+    let p = measure("coding", &facts, &s);
     assert!(p.stale.is_empty());
     assert_eq!(p.receipts.len(), 6);
     assert_eq!(21000 - p.receipts.len() * 2000, 9000);
@@ -199,7 +199,7 @@ fn calendar_partial_update_never_replaces_the_week_or_promotes_mail() {
         depends_on: vec![tue],
         valid_until: 10,
     });
-    let p = facts.plan(&s, &model(12000), &[]).unwrap();
+    let p = measure("calendar", &facts, &s);
     assert_eq!(p.receipts.len(), 2);
     let ContentBlock::ToolResult { content, .. } = &p.messages[6].content[0] else {
         panic!()
@@ -299,4 +299,51 @@ fn optional_timeout_cannot_hide_required_capacity_or_pin_loss() {
     assert_eq!(pinned.receipts[&Slot(5, 0)], Slot(1, 0));
     s.superseded.insert(old, b);
     assert_eq!(f.plan(&s, &model(5000), &[]), Err(Gap::Conflict));
+}
+
+fn measure(name: &str, facts: &Facts, s: &Selection) -> RequestPlan {
+    let m = model(12000);
+    let expected = facts.plan(s, &m, &[]).unwrap();
+    let mut samples = [0; 11];
+    let mut baseline = [0; 11];
+    for (prep, old) in samples.iter_mut().zip(&mut baseline) {
+        let t = std::time::Instant::now();
+        let budget = ContextBudget::estimate(&m, &facts.messages, &[]).unwrap();
+        *old = t.elapsed().as_micros();
+        assert!(budget.fits());
+        let t = std::time::Instant::now();
+        let plan = facts.plan(s, &m, &[]).unwrap();
+        *prep = t.elapsed().as_micros();
+        assert_eq!(plan, expected);
+    }
+    samples.sort_unstable();
+    baseline.sort_unstable();
+    eprintln!(
+        "{name} messages={} -> {} prepare_us={} -> {}",
+        crate::run::context_budget::tokens(&facts.messages),
+        crate::run::context_budget::tokens(&expected.messages),
+        baseline[5],
+        samples[5]
+    );
+    expected
+}
+
+#[test]
+fn repeated_ids_in_separate_groups_cannot_anchor_receipts() {
+    let r = resource("A", "v1");
+    let mut log = history(&[&r]);
+    let group = log.events()[1..].to_vec();
+    for e in group {
+        log.append(e.kind);
+    }
+    let facts = Facts::collect(&log, &registry(), &[read(r)]).unwrap();
+    assert_eq!(facts.results.len(), 2);
+    assert!(facts.observations.is_empty());
+    assert_eq!(
+        facts
+            .plan(&selection(), &model(6000), &[])
+            .unwrap()
+            .messages,
+        facts.messages
+    );
 }

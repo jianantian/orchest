@@ -37,6 +37,7 @@ fn parse_key<T: serde::de::DeserializeOwned>(mut v: Value) -> Result<T, Approval
 
 pub struct BindingSessionOptions {
     approval: Option<DurableOptions>,
+    context: Option<crate::run::context::ContextConfig>,
     description: Option<ExecutionDescription>,
     condition: Option<Observation>,
     path: PathBuf,
@@ -55,6 +56,7 @@ impl BindingSessionOptions {
         };
         Ok(Self {
             approval: None,
+            context: None,
             description: None,
             condition: None,
             path: path.into(),
@@ -82,6 +84,14 @@ impl BindingSessionOptions {
             .bind(Arc::new(store), self.session_id)
             .authorize_attempts()
             .await?)
+    }
+
+    pub fn with_context(mut self, options: Option<Value>) -> Result<Self, BindingRunError> {
+        self.context = options
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| BindingRunError::InvalidContext)?;
+        Ok(self)
     }
 
     pub fn with_approval(mut self, options: Option<Value>) -> Result<Self, BindingRunError> {
@@ -169,6 +179,15 @@ impl BindingSessionOptions {
             .map(|o| approval::Options::new(o.directory, o.ttl_ms));
         config.resume_condition = self.condition;
         config.execution_description = self.description.unwrap_or_default();
+        if let Some(context) = self.context {
+            if context.allow_summary {
+                config
+                    .runtime
+                    .compaction
+                    .get_or_insert_with(Default::default);
+            }
+            config.context = Some(context);
+        }
         config.session_writer = Arc::new(std::sync::OnceLock::from(
             writer.clone() as Arc<dyn Send + Sync>
         ));

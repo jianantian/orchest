@@ -244,6 +244,11 @@ pub(super) async fn finish(d: &Path, before: &Report) {
             .kind,
         Outcome::Completed
     );
+    assert_boundaries(&db, true).await;
+}
+
+async fn assert_boundaries(db: &Db, compact: bool) {
+    let events = db.read("s", 1).await.unwrap();
     let boundaries: Vec<_> = events
         .iter()
         .filter_map(|e| match e.kind {
@@ -265,8 +270,109 @@ pub(super) async fn finish(d: &Path, before: &Report) {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        boundaries,
-        ["compact", "wait", "accept", "approve", "dispatch", "result", "include", "compact"]
+    let mut expected = vec!["wait", "accept", "approve", "dispatch", "result", "include"];
+    if compact {
+        expected.insert(0, "compact");
+        expected.push("compact");
+    }
+    assert_eq!(boundaries, expected);
+}
+
+fn managed(host: &Arc<FakeHost>, db: Arc<Db>, d: &Path, value: &str) -> AgentConfig {
+    use serde_json::json;
+    let mut cfg = config(host, db, d);
+    let r = json!({"scope":"org","generation":"1","object":"doc","revision":value,"range":"all"});
+    cfg.context = Some(
+        serde_json::from_value(json!({"allow_history":true,"require_current":[r],
+        "facts":{"current":[r],"values":[{"resource":r,"text":value}]}}))
+        .unwrap(),
     );
+    cfg
+}
+
+pub(super) async fn open_managed(d: &Path) -> Report {
+    let db = Arc::new(Db::open(d.join("db")).unwrap());
+    let host = Arc::new(FakeHost {
+        real_clock: true,
+        summary: Some("unexpected"),
+        ..Default::default()
+    });
+    let (h, mut events) = AgentRun::start(
+        managed(&host, db.clone(), d, "first-view"),
+        "publish".into(),
+        host.clone(),
+        host.registry(),
+    );
+    while let Some(e) = events.recv().await {
+        if let RuntimeEvent::RunFailed { error, .. } = e {
+            panic!("{error}");
+        }
+    }
+    h.wait().await;
+    assert!(host.calls.lock().unwrap().is_empty());
+    assert!(host.summaries.lock().unwrap().is_empty());
+    assert!(serde_json::to_string(&host.messages.lock().unwrap()[0])
+        .unwrap()
+        .contains("first-view"));
+    let report = inspect(&*db, "s", system_clock).await.unwrap();
+    assert_eq!(report.approvals[0].stage, Stage::Waiting);
+    report
+}
+
+pub(super) async fn managed_finish(d: &Path, before: &Report) {
+    let db = Db::open(d.join("db")).unwrap();
+    let report = inspect(&db, "s", system_clock).await.unwrap();
+    assert_eq!(report.approvals[0].stage, Stage::Settled);
+    assert_eq!(report.approvals[0].key, before.approvals[0].key);
+    let events = db.read("s", 1).await.unwrap();
+    let data = serde_json::to_string(&events).unwrap();
+    assert!(!data.contains("first-view") && !data.contains("second-view"));
+    let log = SessionLog::from_events(events).unwrap();
+    assert_eq!(
+        log.projection().inputs.status("edit").unwrap().state,
+        input::State::Completed
+    );
+    assert_boundaries(&db, false).await;
+}
+
+#[tokio::test]
+async fn managed_four_stages() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let before = open_managed(d).await;
+    let db = Arc::new(Db::open(d.join("db")).unwrap());
+    let wait = &before.approvals[0];
+    correct(&db, wait).await;
+    approve(&db, wait.key.clone()).await;
+    reject_stale(d, db.clone(), &before).await;
+    let host = Arc::new(FakeHost {
+        real_clock: true,
+        summary: Some("unexpected"),
+        ..Default::default()
+    });
+    let report = inspect(&*db, "s", system_clock).await.unwrap();
+    let (h, mut events) = AgentRun::continue_approval(
+        managed(&host, db, d, "second-view"),
+        wait.key.clone(),
+        report.observation,
+        host.clone(),
+        host.registry(),
+    )
+    .await
+    .unwrap();
+    while let Some(e) = events.recv().await {
+        if let RuntimeEvent::RunFailed { error, .. } = e {
+            panic!("{error}");
+        }
+    }
+    h.wait().await;
+    assert_eq!(
+        *host.calls.lock().unwrap(),
+        vec![serde_json::json!({"value":"effective-secret"})]
+    );
+    let sent = serde_json::to_string(&*host.messages.lock().unwrap()).unwrap();
+    assert!(sent.contains("second-view") && !sent.contains("first-view"));
+    assert_eq!(sent.matches("correct-scope").count(), 1);
+    assert!(host.summaries.lock().unwrap().is_empty());
+    managed_finish(d, &before).await;
 }
