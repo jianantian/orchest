@@ -1,0 +1,15 @@
+name: Context DeepSeek replay
+on:
+  push:
+    branches: [eval/context-deepseek-470]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check for configured DeepSeek access
+        env:
+          READY: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+        run: echo "Configured access available = $READY"
