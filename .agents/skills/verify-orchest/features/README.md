@@ -43,3 +43,9 @@ is recorded in `../proof.md`.
 The existing `basic_agent_run` example, Python's `run()` alias, MCP connections,
 multimodal endpoints, crash recovery, release packaging and other demo routes are
 not covered by these entries. One feature's proof does not cover another path.
+
+## Local runtime tests
+
+Use the local checks in [SKILL.md](../SKILL.md) for [streaming](streaming.md),
+[approval and denial](approval.md#driving-approval-and-denial-with-cargo), and
+[skill reads](skill-reads.md). These Cargo tests run without a control process.
