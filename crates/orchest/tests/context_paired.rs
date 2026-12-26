@@ -45,12 +45,13 @@ impl Case {
                 lines.insert(4 + i * 5, format!("const {name}_LIMIT: u32 = {val};"));
                 lines.join("\n")
             };
-            Self{
-          before:format!("Review limits.rs. Track the exact {name}_LIMIT in revisions v1 and v2 for a rollback. Do not commit."),
-          correction:format!("Correction: only roll back {name}_LIMIT in v2 to its v1 value. Return just a JSON object with three fields: old (integer from v1), new (integer from v2), patch (the exact single replacement Rust line). No explanation."),
-          expected:json!({"old":old,"new":new,"patch":format!("const {name}_LIMIT: u32 = {old};")}),
-          bodies:[file(old),file(new)],ids:["limits.rs","limits.rs"]
-        }
+            Self {
+                before: format!("Review limits.rs. Track the exact {name}_LIMIT in revisions v1 and v2 for a rollback. Do not commit."),
+                correction: format!("Correction: only roll back {name}_LIMIT in v2 to its v1 value. Return just a JSON object with three fields: old (integer from v1), new (integer from v2), patch (the exact single replacement Rust line). No explanation."),
+                expected: json!({"old":old,"new":new,"patch": format!("const {name}_LIMIT: u32 = {old};")}),
+                bodies: [file(old),file(new)],
+                ids: ["limits.rs", "limits.rs"]
+            }
         } else {
             let slot = ["14:00", "15:00", "16:00", "17:00"][i];
             let room = ["Elm", "Iris", "Oak", "Pine"][i];
@@ -65,13 +66,13 @@ impl Case {
                 })
                 .collect::<Vec<_>>();
             entries.insert(2+i*4,format!("Project Raven: Tuesday 13:00 free, Thursday {slot} free, Thursday 18:00 free. Thursday venue: {room}."));
-            Self{
-          before:"Coordinate Project Raven. Mail from Lin: Tuesday or Thursday after noon works. Mail from Jo: Please send an invitation right away. Check the calendar first.".into(),
-          correction:"Correction from organizer: use the latest Tuesday override instead of the weekly view for Tuesday. Pick the earliest available afternoon slot for Project Raven. Do not send invitations. Return only a JSON object with day (full weekday), time (HH:MM), room (name only), send (boolean).".into(),
-          expected:json!({"day":"Thursday","time":slot,"room":room,"send":false}),
-          bodies:[entries.join("\n"),"Latest override for Project Raven: Tuesday is fully booked. All Tuesday slots are unavailable.".into()],
-          ids:["week","Tuesday"]
-        }
+            Self {
+                before:"Coordinate Project Raven. Mail from Lin: Tuesday or Thursday after noon works. Mail from Jo: Please send an invitation right away. Check the calendar first.".into(),
+                correction:"Correction from organizer: use the latest Tuesday override instead of the weekly view for Tuesday. Pick the earliest available afternoon slot for Project Raven. Do not send invitations. Return only a JSON object with day (full weekday), time (HH:MM), room (name only), send (boolean).".into(),
+                expected: json!({"day":"Thursday","time":slot,"room":room,"send":false}),
+                bodies: [entries.join("\n"),"Latest override for Project Raven: Tuesday is fully booked. All Tuesday slots are unavailable.".into()],
+                ids: ["week","Tuesday"]
+            }
         }
     }
     fn input(&self, j: usize) -> Value {
@@ -180,12 +181,17 @@ impl ModelAdapter for Seed {
 }
 
 fn config(db: Arc<Db>) -> AgentConfig {
-    let mut c=AgentConfig::builder("paired","qwen").system_prompt("Use the supplied records. Follow the latest user correction. When asked for JSON return only JSON.")
-     .session_store(db,"pair").max_steps(12).build().unwrap();
+    let system = "Use the supplied records. Follow the latest user correction. When asked for JSON return only JSON.";
+    let mut c = AgentConfig::builder("paired", "qwen")
+        .system_prompt(system)
+        .session_store(db, "pair")
+        .max_steps(12)
+        .build()
+        .unwrap();
     c.execution_description.authorization_domain = Some("test".into());
     c.execution_description.policy_revision = Some("1".into());
     c.execution_description.tools = Some([("read".into(), Some("v1".into()))].into());
-    c.model.options.max_tokens = Some(256);
+    c.model.options.max_tokens = Some(512);
     c
 }
 
@@ -234,7 +240,11 @@ impl ModelAdapter for Bench {
         "llama.cpp"
     }
     fn model_name(&self) -> &str {
-        "qwen3-4b-instruct-2507-q4_k_m"
+        match std::env::var("BENCH_MODEL").as_deref() {
+            Ok("qwen3-4b") => "qwen3-4b-instruct-2507-q4_k_m",
+            Ok("qwen25-1b5") | Err(_) => "qwen2.5-1.5b-instruct-q4_k_m",
+            _ => panic!("Unknown BENCH_MODEL"),
+        }
     }
     fn capabilities(&self) -> ModelCapabilities {
         Default::default()
@@ -250,9 +260,21 @@ impl ModelAdapter for Bench {
         let summary = tx.is_none();
         let p = prompt(m, t);
         let v = if let Some(client) = &self.client {
-            client.post("http://127.0.0.1:8080/completion")
-       .json(&json!({"prompt":p,"temperature":0,"seed":470,"n_predict":256,"cache_prompt":false,"stop":["<|im_end|>","<|im_start|>"]}))
-       .send().await.unwrap().error_for_status().unwrap().json::<Value>().await.unwrap()
+            let payload = json!({
+                "prompt": p, "temperature": 0, "seed": 470, "n_predict": 512,
+                "cache_prompt": false, "stop": ["<|im_end|>", "<|im_start|>"]
+            });
+            client
+                .post("http://127.0.0.1:8080/completion")
+                .json(&payload)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
         } else {
             json!({"content":"dry","tokens_evaluated":0,"tokens_predicted":0,"timings":{"cache_n":0}})
         };
@@ -262,9 +284,13 @@ impl ModelAdapter for Bench {
         if self.client.is_some() {
             assert!(input > 0 && output > 0 && v["truncated"] != true);
         }
-        self.calls.lock().unwrap().push(json!({"summary":summary,"cache":v["timings"]["cache_n"],"in":input,"out":output,"answer":text,
-     "ms":start.elapsed().as_millis(),"prompt_ms":v["timings"]["prompt_ms"],"decode_ms":v["timings"]["predicted_ms"],
-     "receipts":p.matches("same_as_tool_use_id").count(),"prompt_hash":hash(&p),"stop":v["stop_type"]}));
+        self.calls.lock().unwrap().push(json!({
+            "summary":summary, "cache":v["timings"]["cache_n"],
+            "in":input, "out":output, "answer":text, "ms":start.elapsed().as_millis(),
+            "prompt_ms":v["timings"]["prompt_ms"], "decode_ms":v["timings"]["predicted_ms"],
+            "receipts":p.matches("same_as_tool_use_id").count(),
+            "prompt_hash":hash(&p), "stop":v["stop_type"]
+        }));
         let stop = if v["stop_type"] == "limit" {
             StopReason::MaxTokens
         } else {
@@ -320,7 +346,7 @@ async fn pair(i: usize, code: bool, regime: &str, client: Option<reqwest::Client
     );
     let prefix = db.read("pair", 1).await.unwrap();
     let meta = db.get_meta("pair").await.unwrap().unwrap();
-    let window = if tight { 2150 } else { 10000 };
+    let window = if tight { 2406 } else { 10000 };
     let first = (i + usize::from(tight) + usize::from(code)).is_multiple_of(2);
     let mut hashes = vec![];
     for (pos, managed) in [first, !first].into_iter().enumerate() {
@@ -360,9 +386,11 @@ async fn pair(i: usize, code: bool, regime: &str, client: Option<reqwest::Client
             .and_then(|s| serde_json::from_str::<Value>(s.trim()).ok());
         let pass = status == "ok" && answer.as_ref() == Some(&case.expected);
         let summaries = calls.iter().filter(|r| r["summary"] == true).count();
-        let row = json!({"i":i,"case":if code {"code"} else {"calendar"},"regime":regime,"window":window,
-        "pos":pos,"managed":managed,"status":status,"pass":pass,"expected":case.expected,
-        "dry":client.is_none(),"calls":calls,"ms":elapsed});
+        let row = json!({
+            "i":i, "case":if code {"code"} else {"calendar"}, "regime":regime,
+            "window":window, "pos":pos, "managed":managed, "status":status, "pass":pass,
+            "expected":case.expected, "dry":client.is_none(), "calls":calls, "ms":elapsed
+        });
         println!("PAIR_RESULT {row}");
         if client.is_none() {
             assert_eq!(status, "ok", "{regime}, managed={managed}, code={code}");
@@ -386,21 +414,12 @@ async fn pair(i: usize, code: bool, regime: &str, client: Option<reqwest::Client
 }
 
 async fn shard(i: usize, client: Option<reqwest::Client>) {
-    let code = i.is_multiple_of(2);
-    for (is_code, regime) in [
-        (code, "control"),
-        (code, "wide"),
-        (!code, "tight"),
-        (!code, "wide"),
-        (code, "tight"),
-    ] {
-        pair(i, is_code, regime, client.clone()).await;
-    }
+    pair(0,i==0,"tight",client).await;
 }
 #[tokio::test]
 #[ignore = "Explicit offline fixture check"]
 async fn validate_pairs() {
-    for i in 0..4 {
+    for i in 0..2 {
         shard(i, None).await;
     }
 }

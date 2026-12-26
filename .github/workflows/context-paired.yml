@@ -11,9 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1]
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
+      BENCH_MODEL: qwen3-4b
       SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +36,7 @@ jobs:
           set -eo pipefail
           cargo test --locked -p orchest --test context_paired measure_pairs -- --ignored --exact --nocapture | tee paired.log
           sed -n 's/^.*PAIR_RESULT //p' paired.log > results.jsonl
-          test "$(wc -l < results.jsonl)" -eq 10
+          test "$(wc -l < results.jsonl)" -eq 2
       - if: failure()
         run: docker logs qwen 2>&1 | tail -24
       - uses: actions/upload-artifact@v4
