@@ -1,0 +1,17 @@
+name: Context paired inference
+on:
+  push:
+    branches: [eval/context-live-470]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/context-eval/start.sh
+      - if: failure()
+        run: docker logs qwen | tail -30
