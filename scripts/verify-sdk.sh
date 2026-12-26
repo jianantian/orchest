@@ -18,9 +18,9 @@ cp "${fixtures[@]}" "$work/tests/"
 
 npm install --no-save --no-audit --no-fund
 npm run typecheck
-npm run build:types -- --rootDir js --outDir "$work/types"
+npm run emit:types
 for file in index.d.ts load-native.d.ts; do
-  diff -u "js/$file" "$work/types/$file"
+  diff -u "js/$file" "target/types/$file"
 done
 npm run build:native
 platform=$(node -p 'process.platform + "-" + process.arch + (process.platform === "linux" ? "-gnu" : "")')
