@@ -1,0 +1,23 @@
+facts_ok,answered,i,case,regime,managed,position,pass,unfenced_pass,correct_fields,fields,summaries,calls,input,output,summary_input,summary_output,elapsed_s,prefill_s,decode_s,receipts,status,answer
+True,True,0,calendar,tight,False,0,True,True,4,4,1,2,3193,335,1703,300,79.367,45.296673999999996,33.848459999999996,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""14:00"",
+  ""room"": ""Elm"",
+  ""send"": false
+}"
+True,True,0,calendar,tight,True,1,True,True,4,4,0,1,936,35,0,0,15.751,12.708542,3.023375,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""14:00"",
+  ""room"": ""Elm"",
+  ""send"": false
+}"
+True,True,0,code,tight,False,1,True,True,3,3,1,2,3396,347,1579,311,75.167,45.849528,29.269721,0,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 17;""
+}"
+True,True,0,code,tight,True,0,False,False,2,3,0,1,1287,36,0,0,19.604,16.523947,2.835974,4,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"

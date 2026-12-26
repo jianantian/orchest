@@ -180,6 +180,18 @@ impl ModelAdapter for Seed {
     }
 }
 
+fn cap_probe() -> bool {
+    std::env::var("CAP_PROBE").as_deref() == Ok("1")
+}
+
+fn output_limit() -> u32 {
+    if cap_probe() {
+        512
+    } else {
+        256
+    }
+}
+
 fn config(db: Arc<Db>) -> AgentConfig {
     let system = "Use the supplied records. Follow the latest user correction. When asked for JSON return only JSON.";
     let mut c = AgentConfig::builder("paired", "qwen")
@@ -191,7 +203,7 @@ fn config(db: Arc<Db>) -> AgentConfig {
     c.execution_description.authorization_domain = Some("test".into());
     c.execution_description.policy_revision = Some("1".into());
     c.execution_description.tools = Some([("read".into(), Some("v1".into()))].into());
-    c.model.options.max_tokens = Some(512);
+    c.model.options.max_tokens = Some(output_limit());
     c
 }
 
@@ -261,7 +273,7 @@ impl ModelAdapter for Bench {
         let p = prompt(m, t);
         let v = if let Some(client) = &self.client {
             let payload = json!({
-                "prompt": p, "temperature": 0, "seed": 470, "n_predict": 512,
+                "prompt": p, "temperature": 0, "seed": 470, "n_predict": output_limit(),
                 "cache_prompt": false, "stop": ["<|im_end|>", "<|im_start|>"]
             });
             client
@@ -346,7 +358,11 @@ async fn pair(i: usize, code: bool, regime: &str, client: Option<reqwest::Client
     );
     let prefix = db.read("pair", 1).await.unwrap();
     let meta = db.get_meta("pair").await.unwrap().unwrap();
-    let window = if tight { 2406 } else { 10000 };
+    let window = if tight {
+        1894 + u64::from(output_limit())
+    } else {
+        10000
+    };
     let first = (i + usize::from(tight) + usize::from(code)).is_multiple_of(2);
     let mut hashes = vec![];
     for (pos, managed) in [first, !first].into_iter().enumerate() {
@@ -414,12 +430,26 @@ async fn pair(i: usize, code: bool, regime: &str, client: Option<reqwest::Client
 }
 
 async fn shard(i: usize, client: Option<reqwest::Client>) {
-    pair(0,i==0,"tight",client).await;
+    if cap_probe() {
+        assert!(i < 2);
+        pair(0, i == 0, "tight", client).await;
+        return;
+    }
+    let code = i.is_multiple_of(2);
+    for (is_code, regime) in [
+        (code, "control"),
+        (code, "wide"),
+        (!code, "tight"),
+        (!code, "wide"),
+        (code, "tight"),
+    ] {
+        pair(i, is_code, regime, client.clone()).await;
+    }
 }
 #[tokio::test]
 #[ignore = "Explicit offline fixture check"]
 async fn validate_pairs() {
-    for i in 0..2 {
+    for i in 0..(if cap_probe() { 2 } else { 4 }) {
         shard(i, None).await;
     }
 }

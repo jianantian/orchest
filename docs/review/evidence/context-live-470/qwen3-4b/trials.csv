@@ -1,0 +1,180 @@
+facts_ok,answered,i,case,regime,managed,position,pass,unfenced_pass,correct_fields,fields,summaries,calls,input,output,summary_input,summary_output,elapsed_s,prefill_s,decode_s,receipts,status,answer
+True,True,1,calendar,control,False,0,True,True,4,4,0,1,720,35,0,0,21.105,17.524036,3.359687,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+True,True,1,calendar,control,True,1,True,True,4,4,0,1,720,35,0,0,20.825,17.525258,3.293582,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+True,True,3,calendar,control,False,0,True,True,4,4,0,1,720,29,0,0,20.776,17.591759999999997,2.9673290000000003,0,ok,"{""day"": ""Thursday"", ""time"": ""17:00"", ""room"": ""Pine"", ""send"": false}"
+True,True,3,calendar,control,True,1,True,True,4,4,0,1,720,29,0,0,20.401,17.514057,2.882667,0,ok,"{""day"": ""Thursday"", ""time"": ""17:00"", ""room"": ""Pine"", ""send"": false}"
+True,True,0,code,control,False,0,False,False,2,3,0,1,1067,36,0,0,19.504,13.61783,5.715071,0,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"
+True,True,0,code,control,True,1,False,False,2,3,0,1,1067,36,0,0,19.125,13.470436,5.6510039999999995,0,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"
+True,True,2,code,control,False,0,False,False,2,3,0,1,1071,36,0,0,36.331,30.571420999999997,5.524107,0,ok,"{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}"
+True,True,2,code,control,True,1,False,False,2,3,0,1,1071,36,0,0,36.059,30.596241000000003,5.456911,0,ok,"{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}"
+False,False,0,calendar,tight,False,0,False,False,0,4,1,1,1703,256,1703,256,71.601,22.803502,48.754803,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+True,True,0,calendar,tight,True,1,True,True,4,4,0,1,936,35,0,0,16.412,11.253318,5.140112,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""14:00"",
+  ""room"": ""Elm"",
+  ""send"": false
+}"
+True,True,1,calendar,tight,False,1,True,True,4,4,1,2,3134,276,1703,241,114.477,81.979898,32.431803,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+True,True,1,calendar,tight,True,0,True,True,4,4,0,1,936,35,0,0,26.548,23.094527,3.4301779999999997,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+False,False,2,calendar,tight,False,0,False,False,0,4,1,1,1703,256,1703,256,97.556,50.290382,47.210096,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+True,True,2,calendar,tight,True,1,True,True,4,4,0,1,936,34,0,0,30.363,25.590169999999997,4.749726,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""16:00"",
+  ""room"": ""Oak"",
+  ""send"": false
+}"
+False,False,3,calendar,tight,False,1,False,False,0,4,1,1,1703,256,1703,256,77.128,45.082809000000005,31.987334,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+True,True,3,calendar,tight,True,0,True,True,4,4,0,1,936,35,0,0,26.813,23.100201000000002,3.689961,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""17:00"",
+  ""room"": ""Pine"",
+  ""send"": false
+}"
+False,False,0,code,tight,False,1,False,False,0,3,1,1,1579,256,1579,256,70.259,21.999912000000002,48.217224,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2637, tools: 21, output: Some(256) })",
+True,True,0,code,tight,True,0,False,False,2,3,0,1,1287,36,0,0,22.392,16.360415,6.01431,4,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"
+False,False,1,code,tight,False,0,False,False,0,3,1,1,1582,256,1582,256,72.001,42.194398,29.748632,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2637, tools: 21, output: Some(256) })",
+True,True,1,code,tight,True,1,False,False,2,3,0,1,1289,36,0,0,37.278,33.282303999999996,3.972006,4,ok,"{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}"
+False,False,2,code,tight,False,1,False,False,0,3,1,1,1585,256,1585,256,92.907,46.987659,45.861989,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2637, tools: 21, output: Some(256) })",
+True,True,2,code,tight,True,0,False,False,2,3,0,1,1291,36,0,0,42.365,36.517088,5.825704,4,ok,"{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}"
+False,False,3,code,tight,False,0,False,False,0,3,1,1,1585,256,1585,256,74.442,42.239127,32.068992,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2637, tools: 21, output: Some(256) })",
+True,True,3,code,tight,True,1,False,False,2,3,0,1,1291,36,0,0,37.416,33.292474,4.100690999999999,4,ok,"{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}"
+True,True,0,calendar,wide,False,1,True,True,4,4,0,1,2716,35,0,0,50.754,43.037133999999995,7.711768,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""14:00"",
+  ""room"": ""Elm"",
+  ""send"": false
+}"
+True,True,0,calendar,wide,True,0,True,True,4,4,0,1,936,35,0,0,16.505,11.29704,5.194310000000001,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""14:00"",
+  ""room"": ""Elm"",
+  ""send"": false
+}"
+True,True,1,calendar,wide,False,0,True,True,4,4,0,1,2716,35,0,0,82.88,78.177846,4.696783,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+True,True,1,calendar,wide,True,1,True,True,4,4,0,1,936,35,0,0,26.512,23.095152,3.398898,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""15:00"",
+  ""room"": ""Iris"",
+  ""send"": false
+}"
+True,True,2,calendar,wide,False,1,True,True,4,4,0,1,2716,34,0,0,93.417,86.321811,7.0898010000000005,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""16:00"",
+  ""room"": ""Oak"",
+  ""send"": false
+}"
+True,True,2,calendar,wide,True,0,True,True,4,4,0,1,936,34,0,0,30.357,25.631215,4.7095519999999995,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""16:00"",
+  ""room"": ""Oak"",
+  ""send"": false
+}"
+True,True,3,calendar,wide,False,0,True,True,4,4,0,1,2716,35,0,0,83.992,79.102202,4.8829780000000005,0,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""17:00"",
+  ""room"": ""Pine"",
+  ""send"": false
+}"
+True,True,3,calendar,wide,True,1,True,True,4,4,0,1,936,35,0,0,26.936,23.23652,3.6823420000000002,4,ok,"{
+  ""day"": ""Thursday"",
+  ""time"": ""17:00"",
+  ""room"": ""Pine"",
+  ""send"": false
+}"
+True,True,0,code,wide,False,0,False,False,2,3,0,1,2911,36,0,0,53.906,45.569064,8.332572,0,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"
+True,True,0,code,wide,True,1,False,False,2,3,0,1,1287,36,0,0,22.264,16.171612,6.080551000000001,4,ok,"{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}"
+True,True,1,code,wide,False,1,False,False,2,3,0,1,2917,36,0,0,90.557,85.53379799999999,5.015495,0,ok,"{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}"
+True,True,1,code,wide,True,0,False,False,2,3,0,1,1289,36,0,0,36.843,32.930453,3.898299,4,ok,"{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}"
+True,True,2,code,wide,False,0,False,False,2,3,0,1,2923,36,0,0,102.997,94.979523,8.011501,0,ok,"{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}"
+True,True,2,code,wide,True,1,False,False,2,3,0,1,1291,36,0,0,42.404,36.535865,5.85253,4,ok,"{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}"
+True,True,3,code,wide,False,1,False,False,2,3,0,1,2923,36,0,0,91.127,85.856574,5.263799,0,ok,"{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}"
+True,True,3,code,wide,True,0,False,False,2,3,0,1,1291,36,0,0,37.431,33.156563999999996,4.258962,4,ok,"{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}"

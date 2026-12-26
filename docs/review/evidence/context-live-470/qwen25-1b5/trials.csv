@@ -1,0 +1,252 @@
+facts_ok,answered,i,case,regime,managed,position,pass,unfenced_pass,correct_fields,fields,summaries,calls,input,output,summary_input,summary_output,elapsed_s,prefill_s,decode_s,receipts,status,answer
+False,True,1,calendar,control,False,0,False,False,1,4,0,1,729,37,0,0,7.775,6.341722,1.1997639999999998,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 17"",
+  ""send"": false
+}"
+False,True,1,calendar,control,True,1,False,False,1,4,0,1,729,37,0,0,7.425,6.223737,1.194181,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 17"",
+  ""send"": false
+}"
+False,True,3,calendar,control,False,0,False,False,1,4,0,1,729,37,0,0,4.939,2.936076,1.826357,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 15"",
+  ""send"": false
+}"
+False,True,3,calendar,control,True,1,False,False,1,4,0,1,729,37,0,0,4.749,2.9371,1.806821,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 15"",
+  ""send"": false
+}"
+True,True,0,code,control,False,0,False,False,2,3,0,1,1075,40,0,0,12.86,10.579120000000001,2.03215,0,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+True,True,0,code,control,True,1,False,False,2,3,0,1,1075,40,0,0,12.561,10.534017,2.021347,0,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+True,True,2,code,control,False,0,False,False,2,3,0,1,1079,40,0,0,17.62,15.688675,1.642513,0,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+True,True,2,code,control,True,1,False,False,2,3,0,1,1079,40,0,0,17.211,15.636057000000001,1.5685060000000002,0,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+False,True,0,calendar,tight,False,0,False,False,1,4,1,2,3036,165,1703,129,39.244,30.133431,9.049708999999998,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 1"",
+  ""send"": false
+}"
+False,True,0,calendar,tight,True,1,False,False,2,4,0,1,965,36,0,0,10.955,9.166775,1.759874,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 2"",
+  ""send"": false
+}"
+False,False,1,calendar,tight,False,1,False,False,0,4,1,1,1703,256,1703,256,25.03,15.415664000000001,9.555337999999999,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+False,True,1,calendar,tight,True,0,False,False,1,4,0,1,965,36,0,0,9.539,8.295746999999999,1.219173,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 6"",
+  ""send"": false
+}"
+False,False,2,calendar,tight,False,0,False,False,0,4,1,1,1703,256,1703,256,36.578,25.348802,11.150274,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+False,True,2,calendar,tight,True,1,False,False,1,4,0,1,965,36,0,0,15.162,13.746846,1.3844020000000001,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 7"",
+  ""send"": false
+}"
+False,False,3,calendar,tight,False,1,False,False,0,4,1,1,1703,256,1703,256,22.01,7.632359999999999,14.335785,0,"context window exceeded: InvalidSummary, estimated Some(ContextBudget { window: 2150, messages: 2438, tools: 21, output: Some(256) })",
+False,True,3,calendar,tight,True,0,False,False,1,4,0,1,965,37,0,0,5.814,3.95186,1.8452950000000001,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 15"",
+  ""send"": false
+}"
+False,True,0,code,tight,False,1,False,False,1,3,1,2,3136,79,1579,39,35.741,31.445089,4.233766999999999,0,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 17,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+True,True,0,code,tight,True,0,False,False,2,3,0,1,1315,40,0,0,15.123,13.033465,2.0656190000000003,4,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+False,True,1,code,tight,False,0,False,False,1,3,1,2,3161,98,1582,58,32.235,28.679084,3.490839,0,ok,"```json
+{
+  ""old"": 18,
+  ""new"": 53,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 53;""
+}
+```"
+True,True,1,code,tight,True,1,False,False,2,3,0,1,1317,40,0,0,13.01,11.627747,1.358335,4,ok,"```json
+{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}
+```"
+False,True,2,code,tight,False,1,False,False,1,3,1,2,3193,124,1585,84,52.276,47.015189,5.176009,0,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 24,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+True,True,2,code,tight,True,0,False,False,2,3,0,1,1319,40,0,0,21.074,19.403378,1.639676,4,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+True,True,3,code,tight,False,0,False,False,2,3,1,2,3158,89,1585,49,18.782,13.902864000000001,4.82149,0,ok,"```json
+{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}
+```"
+True,True,3,code,tight,True,1,False,False,2,3,0,1,1319,40,0,0,7.693,5.583451,2.091544,4,ok,"```json
+{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}
+```"
+False,True,0,calendar,wide,False,1,False,False,2,4,0,1,2745,40,0,0,32.174,29.812667,2.3547179999999996,0,ok,"```json
+{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 7"",
+  ""send"": false
+}
+```"
+False,True,0,calendar,wide,True,0,False,False,2,4,0,1,965,36,0,0,11.166,9.383265999999999,1.762327,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 2"",
+  ""send"": false
+}"
+False,True,1,calendar,wide,False,0,False,False,1,4,0,1,2745,40,0,0,28.374,26.670583999999998,1.697413,0,ok,"```json
+{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 6"",
+  ""send"": false
+}
+```"
+False,True,1,calendar,wide,True,1,False,False,1,4,0,1,965,36,0,0,9.504,8.299895000000001,1.186744,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 6"",
+  ""send"": false
+}"
+False,True,2,calendar,wide,False,1,False,False,1,4,0,1,2745,40,0,0,45.022,42.97756,2.031515,0,ok,"```json
+{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 7"",
+  ""send"": false
+}
+```"
+False,True,2,calendar,wide,True,0,False,False,1,4,0,1,965,36,0,0,15.013,13.672147,1.319336,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 7"",
+  ""send"": false
+}"
+False,True,3,calendar,wide,False,0,False,False,1,4,0,1,2745,36,0,0,15.807,13.712521,2.0888079999999998,0,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""14:00"",
+  ""room"": ""Room 7"",
+  ""send"": false
+}"
+False,True,3,calendar,wide,True,1,False,False,1,4,0,1,965,37,0,0,5.869,3.97281,1.8830930000000001,4,ok,"{
+  ""day"": ""Tuesday"",
+  ""time"": ""13:00"",
+  ""room"": ""Room 15"",
+  ""send"": false
+}"
+True,True,0,code,wide,False,0,False,False,2,3,0,1,2935,40,0,0,34.741,32.35475,2.3806309999999997,0,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+True,True,0,code,wide,True,1,False,False,2,3,0,1,1315,40,0,0,15.003,12.864062,2.1230569999999997,4,ok,"```json
+{
+  ""old"": 17,
+  ""new"": 42,
+  ""patch"": ""const UPLOAD_LIMIT: u32 = 42;""
+}
+```"
+True,True,1,code,wide,False,1,False,False,2,3,0,1,2941,40,0,0,30.488,28.747755,1.733413,0,ok,"```json
+{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}
+```"
+True,True,1,code,wide,True,0,False,False,2,3,0,1,1317,40,0,0,13.021,11.599872,1.403758,4,ok,"```json
+{
+  ""old"": 53,
+  ""new"": 18,
+  ""patch"": ""const SEARCH_LIMIT: u32 = 18;""
+}
+```"
+True,True,2,code,wide,False,0,False,False,2,3,0,1,2947,40,0,0,48.953,46.960238,1.986296,0,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+True,True,2,code,wide,True,1,False,False,2,3,0,1,1319,40,0,0,20.77,19.114309000000002,1.633778,4,ok,"```json
+{
+  ""old"": 24,
+  ""new"": 76,
+  ""patch"": ""const EXPORT_LIMIT: u32 = 76;""
+}
+```"
+True,True,3,code,wide,False,1,False,False,2,3,0,1,2947,40,0,0,17.517,15.1286,2.3832739999999997,0,ok,"```json
+{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}
+```"
+True,True,3,code,wide,True,0,False,False,2,3,0,1,1319,40,0,0,7.715,5.570825,2.131049,4,ok,"```json
+{
+  ""old"": 68,
+  ""new"": 31,
+  ""patch"": ""const INDEX_LIMIT: u32 = 31;""
+}
+```"

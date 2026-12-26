@@ -1,0 +1,39 @@
+{
+  "run_id": 51914048868,
+  "sha": "66651c34f0cf5efcca69a941fffc2c3f82ea1e0d",
+  "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+  "jobs": [
+    {
+      "job_id": 160505717231,
+      "shard": 1,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51914048868/job/160505717231",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    },
+    {
+      "job_id": 160505717468,
+      "shard": 2,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51914048868/job/160505717468",
+      "cpu": "AMD EPYC 7763 64-Core Processor",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    },
+    {
+      "job_id": 160505717486,
+      "shard": 0,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51914048868/job/160505717486",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    },
+    {
+      "job_id": 160505717617,
+      "shard": 3,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51914048868/job/160505717617",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    }
+  ]
+}

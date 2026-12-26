@@ -1,0 +1,23 @@
+{
+  "run_id": 51915396023,
+  "sha": "9df46560b66e3af8333893f1156d1e0fc245e6a5",
+  "model": "Qwen3-4B-Instruct-2507 Q4_K_M",
+  "jobs": [
+    {
+      "job_id": 160509994400,
+      "shard": 1,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51915396023/job/160509994400",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    },
+    {
+      "job_id": 160509994648,
+      "shard": 0,
+      "url": "https://github.com/jianantian/orchest/actions/runs/51915396023/job/160509994648",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "digest": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9",
+      "model_verified": true
+    }
+  ]
+}
