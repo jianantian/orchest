@@ -6,6 +6,7 @@ mod approval;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
+pub mod context;
 mod context_budget;
 pub mod delivery;
 pub(crate) mod handle;

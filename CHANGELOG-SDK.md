@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Python and Node SQLite sessions accept optional `context` grants, verified reads and current resource snapshots. Rebind the grant when resuming. See the [context guide](docs/guide/context-management.md) (#469).
+
 ## [0.4.0]
 
 Rust, Python and Node share version 0.4.0. See the [upgrade guide](docs/releases/0.4.0.md).

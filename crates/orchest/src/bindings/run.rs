@@ -28,6 +28,8 @@ pub enum BindingRunError {
     Inspection(#[from] crate::session::inspection::InspectionError),
     #[error("invalid inspection options")]
     InvalidInspection,
+    #[error("invalid context options")]
+    InvalidContext,
     #[error("the agent already has an active run")]
     Active,
     #[error("consume the event stream to completion before waiting for the result")]
@@ -51,6 +53,7 @@ pub enum BindingRunError {
 impl BindingRunError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::InvalidContext => "invalid_context",
             Self::InvalidInspection => "invalid_inspection",
             Self::Inspection(e) => e.code(),
             Self::Active => "run_active",

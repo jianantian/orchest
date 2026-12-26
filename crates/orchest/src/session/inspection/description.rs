@@ -66,7 +66,13 @@ impl ExecutionDescription {
                 })
                 .collect(),
         );
-        d.fingerprint()
+        let mut result = d.fingerprint();
+        if config.context.is_some() {
+            if let Some(rev) = &mut result.policy_revision {
+                rev.insert_str(0, "context-v1:");
+            }
+        }
+        result
     }
 }
 
@@ -103,6 +109,9 @@ impl ConfigurationDiff {
         source_seq: Option<u64>,
     ) -> Self {
         let new = now.fingerprint();
+        let previous = old
+            .and_then(ExecutionFingerprint::context_policy)
+            .map(str::to_owned);
         let mut d = Self {
             source_seq,
             model: compare(old.and_then(|o| o.model.as_ref()), new.model.as_ref()),
@@ -111,10 +120,7 @@ impl ConfigurationDiff {
                 old.and_then(|o| o.authorization_domain.as_ref()),
                 new.authorization_domain.as_ref(),
             ),
-            policy_revision: compare(
-                old.and_then(|o| o.policy_revision.as_ref()),
-                new.policy_revision.as_ref(),
-            ),
+            policy_revision: compare(previous.as_ref(), new.policy_revision.as_ref()),
             tools: Comparison::Unknown,
             tool_versions: BTreeMap::new(),
         };
@@ -138,6 +144,18 @@ impl ConfigurationDiff {
 }
 
 impl ExecutionFingerprint {
+    // A tagged digest on ExecutionDescribed guards against silently resuming
+    // a managed session without its policy. Approval facts stay unchanged.
+    pub(crate) fn managed(&self) -> bool {
+        self.policy_revision
+            .as_deref()
+            .is_some_and(|s| s.starts_with("context-v1:"))
+    }
+    pub(crate) fn context_policy(&self) -> Option<&str> {
+        self.policy_revision
+            .as_deref()
+            .map(|s| s.strip_prefix("context-v1:").unwrap_or(s))
+    }
     pub(crate) fn permits_reuse(&self, previous: &Self, tool: &str) -> bool {
         let id = hash(tool);
         let version = |d: &Self| d.tools.as_ref().and_then(|m| m.get(&id)).cloned().flatten();

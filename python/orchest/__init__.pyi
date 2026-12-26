@@ -978,7 +978,50 @@ class DurableApproval(TypedDict):
     ttl_ms: int
     key: NotRequired[ApprovalKey]
 
+class ContextResource(TypedDict):
+    scope: str
+    object: str
+    generation: str
+    revision: str
+    range: str
+
+class ContextRead(TypedDict):
+    tool: str
+    input: object
+    resource: ContextResource
+    text_sha256: str
+
+class ContextValue(TypedDict):
+    resource: ContextResource
+    text: str
+
+class ContextReplacement(TypedDict):
+    previous: ContextResource
+    current: ContextResource
+
+class ContextEvidence(TypedDict):
+    result_seq: int
+    depends_on: list[ContextResource]
+    valid_until_ms: int
+
+class ContextFacts(TypedDict, total=False):
+    reads: list[ContextRead]
+    values: list[ContextValue]
+    current: list[ContextResource]
+    replacements: list[ContextReplacement]
+    invalid_ranges: list[tuple[ContextResource, list[str]]]
+    evidence: list[ContextEvidence]
+
+class ContextOptions(TypedDict):
+    allow_history: bool
+    allow_summary: NotRequired[bool]
+    allow_fork: NotRequired[bool]
+    required: NotRequired[list[ContextResource]]
+    require_current: NotRequired[list[ContextResource]]
+    facts: NotRequired[ContextFacts]
+
 class SessionOptions(TypedDict):
+    context: NotRequired[ContextOptions]
     durable_approval: NotRequired[DurableApproval]
     description: NotRequired[ExecutionDescription]
     observation: NotRequired[Observation]

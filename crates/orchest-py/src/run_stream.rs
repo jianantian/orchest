@@ -65,6 +65,8 @@ pub fn session_options(session: &Bound<'_, PyDict>) -> PyResult<BindingSessionOp
     };
     options
         .with_evidence(evidence)
+        .with_context(parse("context")?)
+        .map_err(run_error)?
         .with_approval(parse("durable_approval")?)
         .map_err(run_error)?
         .with_inspection(parse("description")?, parse("observation")?)

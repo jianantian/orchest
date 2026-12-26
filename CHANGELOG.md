@@ -14,6 +14,14 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Opt into verified context assembly through `AgentConfig.context`. Reuse complete read results in model requests while retaining original Session events. See the [context guide](docs/guide/context-management.md) (#469).
+
+### Fixed
+
+- Agent-as-tool Fork excludes open calls, partial tool groups and parent system instructions. Pass required constraints explicitly in the child input (#467).
+
 ## [0.4.0]
 
 Rust, Python and Node share version 0.4.0. See the [upgrade guide](docs/releases/0.4.0.md).

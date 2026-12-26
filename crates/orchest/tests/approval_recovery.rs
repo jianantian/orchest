@@ -131,10 +131,22 @@ async fn approve(db: &dyn SessionStore, key: Key) -> Result<View, ApprovalError>
     .await
 }
 async fn run(d: &Path, db: Arc<dyn SessionStore>, host: Arc<FakeHost>) -> Result<(), SessionError> {
+    run_with_context(d, db, host, false).await
+}
+async fn run_with_context(
+    d: &Path,
+    db: Arc<dyn SessionStore>,
+    host: Arc<FakeHost>,
+    managed: bool,
+) -> Result<(), SessionError> {
     let now: Clock = if host.real_clock { system_clock } else { clock };
     let report = inspect(&*db, "s", now).await.unwrap();
+    let mut cfg = host.config(db, d);
+    if managed {
+        cfg.context = Some(orchest::run::context::ContextConfig::authorized());
+    }
     let (h, mut events) = AgentRun::continue_approval(
-        host.config(db, d),
+        cfg,
         report.approvals[0].key.clone(),
         report.observation,
         host.clone(),
@@ -223,45 +235,49 @@ async fn count(d: &Path) -> usize {
 }
 #[tokio::test]
 async fn hard_exit() {
-    for (point, before, extra, stage) in [
-        ("wait", 0, 1, Stage::Revalidate),
-        ("decision", 0, 1, Stage::Revalidate),
-        ("marker", 0, 0, Stage::Unknown),
-        ("effect", 1, 0, Stage::Unknown),
-        ("result", 1, 0, Stage::Settled),
-        ("retry", 1, 0, Stage::Unknown),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let d = dir.path();
-        tokio::fs::create_dir(d.join("sent")).await.unwrap();
-        child(d, "wait").await;
-        let db = Arc::new(Db::open(d.join("db")).unwrap());
-        let key = inspect(&*db, "s", clock).await.unwrap().approvals[0]
-            .key
-            .clone();
-        if point != "decision" {
-            child(d, "offline").await;
+    for managed in [false, true] {
+        for (point, before, extra, stage) in [
+            ("wait", 0, 1, Stage::Revalidate),
+            ("decision", 0, 1, Stage::Revalidate),
+            ("marker", 0, 0, Stage::Unknown),
+            ("effect", 1, 0, Stage::Unknown),
+            ("result", 1, 0, Stage::Settled),
+            ("retry", 1, 0, Stage::Unknown),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let d = dir.path();
+            tokio::fs::create_dir(d.join("sent")).await.unwrap();
+            child(d, "wait").await;
+            let db = Arc::new(Db::open(d.join("db")).unwrap());
+            let key = inspect(&*db, "s", clock).await.unwrap().approvals[0]
+                .key
+                .clone();
+            if point != "decision" {
+                child(d, "offline").await;
+            }
+            assert_eq!(count(d).await, 0);
+            if point != "wait" {
+                child(d, point).await;
+            }
+            let r = inspect(&*db, "s", clock).await.unwrap();
+            assert_eq!(r.approvals[0].key, key);
+            assert_eq!(r.approvals[0].stage, stage, "{point}");
+            assert_eq!(count(d).await, before);
+            let resumed = worker(d);
+            run_with_context(d, db.clone(), resumed.clone(), managed)
+                .await
+                .unwrap();
+            assert_eq!(resumed.messages.lock().unwrap().len(), 1);
+            let end = inspect(&*db, "s", clock).await.unwrap();
+            assert_eq!(count(d).await, before + extra, "{point}");
+            let v = &end.approvals[0];
+            assert!(v.result.is_some(), "{point}");
+            assert_eq!(v.stage == Stage::Unknown, stage == Stage::Unknown);
+            if point == "result" {
+                assert_eq!(v.result, r.approvals[0].result);
+            }
+            eprintln!("{point} {before} + {extra} managed={managed}");
         }
-        assert_eq!(count(d).await, 0);
-        if point != "wait" {
-            child(d, point).await;
-        }
-        let r = inspect(&*db, "s", clock).await.unwrap();
-        assert_eq!(r.approvals[0].key, key);
-        assert_eq!(r.approvals[0].stage, stage, "{point}");
-        assert_eq!(count(d).await, before);
-        let resumed = worker(d);
-        run(d, db.clone(), resumed.clone()).await.unwrap();
-        assert_eq!(resumed.messages.lock().unwrap().len(), 1);
-        let end = inspect(&*db, "s", clock).await.unwrap();
-        assert_eq!(count(d).await, before + extra, "{point}");
-        let v = &end.approvals[0];
-        assert!(v.result.is_some(), "{point}");
-        assert_eq!(v.stage == Stage::Unknown, stage == Stage::Unknown);
-        if point == "result" {
-            assert_eq!(v.result, r.approvals[0].result);
-        }
-        eprintln!("{point} {before} + {extra}");
     }
 }
 #[tokio::test]
@@ -321,10 +337,26 @@ async fn flush_failure() {
 #[tokio::test]
 #[ignore = "requires installed SDKs via ORCHEST_TEST_PYTHON and ORCHEST_TEST_NODE"]
 async fn cross_language() {
+    installed_journey("managed").await;
+    installed_journey("original").await;
+}
+
+#[tokio::test]
+#[ignore = "requires installed SDKs via ORCHEST_TEST_PYTHON and ORCHEST_TEST_NODE"]
+async fn cross_language_denied() {
+    installed_journey("denied").await;
+}
+
+async fn installed_journey(mode: &str) {
+    let managed = mode != "original";
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     let path = d.join("db");
-    let before = journey::reopen(d).await;
+    let before = if managed {
+        journey::open_managed(d).await
+    } else {
+        journey::reopen(d).await
+    };
     let db = Arc::new(Db::open(&path).unwrap());
     let key = &before.approvals[0].key;
     let python = std::env::var("ORCHEST_TEST_PYTHON").unwrap();
@@ -367,6 +399,7 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
             journey::reject_stale(d, db.clone(), &before).await;
             let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/sdk-runtime-events.json");
+            let prefix = db.read("s", 1).await.unwrap();
             let output = tokio::time::timeout(
                 Duration::from_secs(45),
                 tokio::process::Command::new("node")
@@ -374,6 +407,7 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
                     .args(["-e", include_str!("fixtures/approval/continue.cjs"), &node])
                     .arg(&path)
                     .arg(fixture)
+                    .arg(mode)
                     .output(),
             )
             .await
@@ -384,8 +418,20 @@ approvalSession({sqlitePath:process.argv[2],sessionId:'s'}).then(r=>console.log(
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
             );
+            if mode == "denied" {
+                assert_eq!(prefix, db.read("s", 1).await.unwrap());
+                assert_eq!(
+                    serde_json::to_value(report).unwrap(),
+                    serde_json::to_value(inspect(&*db, "s", system_clock).await.unwrap()).unwrap()
+                );
+                return;
+            }
         }
     }
     drop(db);
-    journey::finish(d, &before).await;
+    if managed {
+        journey::managed_finish(d, &before).await;
+    } else {
+        journey::finish(d, &before).await;
+    }
 }
