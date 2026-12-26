@@ -6,10 +6,28 @@ permissions:
   contents: read
 jobs:
   replay:
+    if: github.event.head_commit.message == 'test: run bounded DeepSeek replay on Git snapshots'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check for configured DeepSeek access
         env:
           READY: ${{ secrets.DEEPSEEK_API_KEY != '' }}
-        run: echo "Configured access available = $READY"
+        id: access
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          echo "Configured access available = $READY"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check both policies offline
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: python3 scripts/context-eval/deepseek.py
+      - name: Run two balanced pairs per checkpoint
+        if: steps.access.outputs.ready == 'true'
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python3 scripts/context-eval/deepseek.py --live
