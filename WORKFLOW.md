@@ -123,22 +123,31 @@ need an entry in both changelogs.
 ### 5. Run Checks Before Merging
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --check
-bash scripts/lint-check.sh
+./scripts/verify.sh
 ```
 
-All four must pass. Fix any failures before merging.
+Use stable Rust with rustfmt and Clippy, ripgrep, uv, Node 22, and npm 10.
+The wheel tests use Python 3.12 by default. Set `PYO3_PYTHON` to select
+another supported Python executable (3.11 or later).
+The script runs formatting, supplementary lint, event naming and variant checks,
+workspace Clippy, workspace tests, and `./scripts/verify-sdk.sh`.
+It stops at the first failure.
+See [verify-orchest](.agents/skills/verify-orchest/SKILL.md) for focused runtime
+checks and native SDK tests. CI also checks optional features, docs, examples,
+and the minimum supported Rust version.
 
 The **SDK packages** workflow (`.github/workflows/sdk.yml`) release-builds
 the Python wheel and the Node addon on Linux x86_64, Linux arm64 and macOS
 arm64, installs the built packages and runs `python/tests` and `js/tests`
 against them. It runs on pushes to `main` and on pull requests that touch
 the binding crates, `python/`, `js/`, `npm/`, `pyproject.toml`,
-`package.json`, the workspace manifests or the workflow itself. To check
-the same thing locally on one platform, run `npm run pack:local` and
-`maturin build --release`, then install the results outside the checkout.
+`package.json`, the workspace manifests or the workflow itself.
+Run `./scripts/verify-sdk.sh` for the local package checks alone.
+It installs build dependencies, checks TypeScript declarations, and tests
+the installed wheel and npm archives in a temporary directory. It also runs
+the Node GC tests and cross-language SQLite approval recovery.
+Set `ORCHEST_TTS_BENCHMARK=1` to include the local Python and Node TTS
+load tests. They use a fixture server without provider credentials.
 
 ### 6. Create a Pull Request
 
@@ -380,7 +389,7 @@ git worktree add .worktrees/v0_10 -b iteration/v0_10
 git commit -m "feat: <description> (closes #N)"
 
 # Pre-PR checks
-cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check && bash scripts/lint-check.sh
+./scripts/verify.sh
 
 # Push and open PR
 git push -u origin iteration/v0_10

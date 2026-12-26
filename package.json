@@ -59,7 +59,8 @@
     "pack:local": "npm run build:native && scripts/pack-node-sdk.sh target/npm-pack",
     "test": "node --test js/tests/*.test.cjs",
     "typecheck": "tsc --noEmit",
-    "build:types": "tsc -p tsconfig.types.json"
+    "emit:types": "tsc -p tsconfig.types.json --rootDir js --outDir target/types",
+    "build:types": "npm run emit:types && cp target/types/index.d.ts target/types/load-native.d.ts js/"
   },
   "engines": {
     "node": ">=18"

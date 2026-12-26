@@ -7,8 +7,7 @@ description: Verify Orchest's public Rust, installed Python, and TypeScript SDKs
 
 Orchest is a library. Drive its public consumer APIs rather than private runtime
 setters. Read [features/README.md](features/README.md) before selecting coverage.
-The current target is main’s Session v2 / runtime-control API (package version
-0.3.0), not the historical 1.1 snapshot API. This harness contains four existing deterministic examples and five extended
+The current target is main’s Session v2 / runtime-control API. This harness contains four existing deterministic examples and five extended
 journeys: real provider, SQLite restart, installed Python wheel, and installed npm
 package consumed by compiled TypeScript, and [offline model routing](features/model-routing.md). It does not change SDK behavior.
 
@@ -16,6 +15,28 @@ Use the current checkout's `CONVENTIONS.md` and `docs/iteration/roadmap.md` as t
 engineering contract. The fixtures in this skill are consumer applications, not
 new runtime APIs. Real network calls are opt-in through extended feature drives;
 there is no mock fallback or automatic switch to a different provider.
+
+## Local checks
+
+Run the [pre-merge checks](../../../WORKFLOW.md#5-run-checks-before-merging)
+from the checkout root. These tests require no live provider credentials.
+Use separate worktrees for concurrent builds.
+
+```bash
+set -eo pipefail
+git rev-parse --short HEAD
+git status --short
+cargo metadata --locked --offline --no-deps --format-version 1 >/dev/null
+mkdir -p target/verification
+log=$(mktemp target/verification/premerge.XXXXXX)
+./scripts/verify.sh 2>&1 | tee "$log"
+```
+
+Run `./scripts/verify-sdk.sh` to repeat only the installed SDK and recovery checks.
+For focused [runtime cases](features/README.md#local-runtime-tests), run
+`CARGO_PROFILE_DEV_DEBUG=0 cargo test -p orchest --test e2e_validation`.
+Report the revision, command, status, and log path. Check each selected test
+by name. A filtered or ignored case provides no proof.
 
 ## Launch
 

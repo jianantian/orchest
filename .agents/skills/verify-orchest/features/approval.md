@@ -32,3 +32,12 @@ Preconditions: successful Launch and Doctor. No real input files are needed.
   Do not create these shared paths, or claim filesystem persistence from `written: true`.
 - This entry auto-approves one request; rejection, cancellation, and other approval modes
   require separate journeys and are not covered.
+
+## Driving approval and denial with Cargo
+
+Run `cargo test -p orchest --test e2e_validation e2e_approval_`.
+
+- `e2e_approval_flow` observes a request, a grant, and run completion.
+- `e2e_approval_denied_flow_completes_without_executing_tool` observes denial and the output `Denied.` without a guarded tool start or completion.
+
+Denial is a valid decision. A failed run does not satisfy the denial case.
