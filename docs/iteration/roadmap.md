@@ -91,7 +91,9 @@
 
 Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见[发布前验收](sdk-productization/issues/015-release-070/spec.md)与[正式包复验](sdk-productization/issues/016-registry-070/spec.md)。
 
-### SDK 共享轨迹（开发版）
+### SDK 0.8.0 发布准备
+
+[0.8.0 候选版](../releases/0.8.0.md)包含三端已提交结果补读、SQLite 兼容调整与 Rust 可选 ATIF 轨迹。[发布前验收](sdk-productization/issues/024-release-080/spec.md)覆盖旧会话恢复与三个产品的归档接入。
 
 galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将 P3 的单段参考转换提升为 [Rust SDK 的可选能力](../guide/trajectories.md)。[三个入口的隔离验证](sdk-productization/issues/023-shared-trajectories/verification.md)覆盖已确认会话、临时运行和单次调用。产品继续持有授权、索引、版本与验收。下方 P3 记录描述各阶段当时的交付范围。
 
@@ -103,7 +105,7 @@ galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将
 
 [P3.3 尝试与费用归属](sdk-productization/issues/021-attribution/verification.md)验证同一候选调用可有多个尝试，只有原始准入拥有调用归属。沿用现有 SDK 与[诊断指南](../guide/host-diagnostics.md)。
 
-**[P3 阶段收口](sdk-productization/issues/022-closeout/spec.md)**后，主线已包含三端补读与 SQLite 兼容调整，尚未随正式包发布。ATIF v2 文件导出是仓库内的可选示例。P3.4 已复验隔离接手条件，真实跨 Runtime 交付对照留待业务任务触发。
+**[P3 阶段收口](sdk-productization/issues/022-closeout/spec.md)**后，主线已包含三端补读与 SQLite 兼容调整，尚未随正式包发布。最初的 ATIF v2 示例现用于独立核对 SDK 输出。P3.4 已复验隔离接手条件，真实跨 Runtime 交付对照留待业务任务触发。
 
 ### SDK 运行完成语义 P2
 

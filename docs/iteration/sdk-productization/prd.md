@@ -2,6 +2,10 @@
 
 2026-12-27 · [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。P1.1 [自有存储验收](issues/005-store/spec.md)已用正式制品验证。[0.6.0](../../releases/0.6.0.md) 已完成 P1.2 权限与诊断的[正式制品验收](issues/010-registry-060/spec.md)。当前公开版 [0.7.0](../../releases/0.7.0.md) 已通过 [P2 正式包复验](issues/016-registry-070/spec.md)。
 
+## 0.8.0 候选版
+
+[发布准备](issues/024-release-080/spec.md)将结果补读、SQLite 兼容调整与共享轨迹放入同一批制品。见[迁移与回退](../../releases/0.8.0.md)。
+
 ## 共享轨迹增量
 
 [#508](issues/023-shared-trajectories/spec.md) 由多个产品共同积累轨迹的需求触发。原有 P3.2 结论仅描述当时的样例范围。单段 ATIF v2.0 生成与幂等归档由 SDK 提供，跨运行段任务历史和数据治理归宿主。

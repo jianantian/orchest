@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.8.0]
+
+See the [0.8.0 migration guide](docs/releases/0.8.0.md).
+
 ### Changed
 
 - Optional Session and evidence storage now use rusqlite 0.39, compatible with SQLx 0.9 using libsqlite3-sys 0.37. Rust hosts pinning older SQLite bindings must align their native dependency. The on-disk schemas are unchanged. SQLite reads past the signed integer range now return no events instead of wrapping to the beginning.
@@ -701,7 +705,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/jianantian/orchest/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/jianantian/orchest/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/jianantian/orchest/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jianantian/orchest/compare/v0.4.0...v0.5.0
