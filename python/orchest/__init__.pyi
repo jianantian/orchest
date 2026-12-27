@@ -1086,6 +1086,7 @@ class Agent:
         *,
         allowed_skills: list[str] | None = None,
         skill_tool_policy: Literal["full", "load_only"] | None = None,
+        result_schema: dict[str, Any] | None = None,
     ) -> None: ...
     def set_api_url(self, api_url: str | None) -> None: ...
     def tool(

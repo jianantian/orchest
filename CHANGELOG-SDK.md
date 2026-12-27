@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Python Agent accepts result_schema and Node Agent accepts resultSchema. On success the root output is a validated JSON object. Streamed messages remain text. See the [completion guide](docs/guide/run-completion.md).
+
 ## [0.6.0]
 
 Built with the Orchest 0.6.0 crates. See the [0.6.0 migration guide](docs/releases/0.6.0.md).

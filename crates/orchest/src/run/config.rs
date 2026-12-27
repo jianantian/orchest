@@ -335,6 +335,10 @@ pub enum ToolExecutionPolicy {
 #[non_exhaustive]
 pub struct RuntimeConfig {
     pub max_steps: u32,
+    /// Require a locally validated JSON object at normal completion.
+    /// This does not change tool authorization or the step budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_schema: Option<Value>,
     pub allowed_tools: Option<Vec<String>>,
     /// Controls only implicit tools registered by skill discovery.
     #[serde(default)]
@@ -557,6 +561,7 @@ impl Default for RuntimeConfig {
     fn default() -> Self {
         Self {
             max_steps: 100,
+            result_schema: None,
             allowed_tools: None,
             skill_tool_policy: SkillToolPolicy::default(),
             mcp_servers: vec![],
@@ -838,6 +843,14 @@ impl AgentConfigBuilder {
         self.skills.strict = strict;
         self
     }
+    /// Request a JSON object and validate it locally before publishing success.
+    /// Truncation, malformed JSON, duplicate keys and schema mismatches fail the run.
+    /// Raw message events remain untrusted text. Configure tools separately.
+    pub fn result_schema(mut self, schema: Value) -> Self {
+        self.runtime.result_schema = Some(schema);
+        self
+    }
+
     pub fn max_steps(mut self, n: u32) -> Self {
         self.runtime.max_steps = n;
         self

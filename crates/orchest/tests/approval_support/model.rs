@@ -14,9 +14,12 @@ impl ModelAdapter for FakeHost {
         &self,
         messages: &[Message],
         tools: &[ToolDef],
-        _: &RequestOptions,
+        options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if self.structured {
+            assert!(options.generation.as_ref().unwrap().output_schema.is_some());
+        }
         let summary = self.summary.filter(|_| tx.is_none());
         if summary.is_some() {
             self.summaries.lock().unwrap().push(messages.to_vec());
@@ -43,7 +46,15 @@ impl ModelAdapter for FakeHost {
                 StopReason::ToolUse
             },
             content: if done {
-                vec![ContentBlock::Text(summary.unwrap_or("done").into())]
+                vec![ContentBlock::Text(
+                    summary
+                        .unwrap_or(if self.structured {
+                            r#"{"ack":true}"#
+                        } else {
+                            "done"
+                        })
+                        .into(),
+                )]
             } else {
                 ids.into_iter()
                     .map(|id| ContentBlock::ToolUse {

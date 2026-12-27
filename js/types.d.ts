@@ -16,6 +16,8 @@ export interface AgentOptions {
   skillsDir?: string;
   /** Exact manifest names. An empty list permits no skills. */
   allowedSkills?: string[];
+  /** Require a complete JSON object validated locally before run_completed. */
+  resultSchema?: Record<string, unknown>;
   /** load_only adds no general file reader or bundled executables. */
   skillToolPolicy?: "full" | "load_only";
   /** Progressive skill disclosure; pass `false` to disable prompt injection and the load_skill tool. */

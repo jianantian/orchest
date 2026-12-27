@@ -2,6 +2,8 @@
 
 Orchest 的 Python SDK 是 PyPI 上的 `orchest-py` 包，导入名 `orchest`（PyO3 绑定到 Rust 核心）。Rust 核心概念见 [quickstart](./quickstart.md)；本文聚焦 Python 用法。
 
+普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。结构化完成参数需要候选版。
+
 ## 1. 安装
 
 ```bash

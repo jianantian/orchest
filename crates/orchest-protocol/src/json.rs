@@ -3,7 +3,9 @@ use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor}
 use serde_json::{Map, Value};
 use std::fmt;
 
-pub(crate) fn parse_json(raw: &str) -> Result<Value, ModelError> {
+/// Parse one JSON value without accepting ambiguous duplicate object keys,
+/// including escaped spellings and objects nested inside arrays.
+pub fn parse_unique_json(raw: &str) -> Result<Value, ModelError> {
     serde_json::from_str::<Unique>(raw)
         .map(|value| value.0)
         .map_err(|_| ModelError::internal("Invalid or ambiguous JSON", "invalid_json"))
@@ -66,10 +68,10 @@ mod tests {
     use super::*;
     #[test]
     fn rejects_equivalent_keys_in_nested_objects() {
-        assert!(parse_json(r#"[{"k":1,"\u006b":2}]"#).is_err());
+        assert!(parse_unique_json(r#"[{"k":1,"\u006b":2}]"#).is_err());
         let raw = r#"[{"k":1},{"k":null},false,1.2,-5,"é"]"#;
         assert_eq!(
-            parse_json(raw).unwrap(),
+            parse_unique_json(raw).unwrap(),
             serde_json::from_str::<Value>(raw).unwrap()
         );
     }

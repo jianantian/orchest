@@ -3,14 +3,14 @@ use orchest_protocol::{GenerationOptions, ToolChoice};
 use serde_json::Value;
 use std::collections::HashSet;
 
-struct NoExternalRefs;
+pub(super) struct NoExternalRefs;
 
 impl jsonschema::Retrieve for NoExternalRefs {
     fn retrieve(
         &self,
         _: &jsonschema::Uri<String>,
     ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-        Err("external tool schema references are disabled".into())
+        Err("external schema references are disabled".into())
     }
 }
 
@@ -43,6 +43,12 @@ fn matches_request(options: &GenerationOptions, calls: &[ToolCall]) -> bool {
 
 pub(super) fn valid(state: &AgentRunState, stop: &StopReason, calls: &[ToolCall]) -> bool {
     if (*stop == StopReason::ToolUse) == calls.is_empty() {
+        return false;
+    }
+    if state.config.runtime.result_schema.is_some()
+        && state.tool_defs.is_empty()
+        && !calls.is_empty()
+    {
         return false;
     }
     if let Some(options) = state.config.model.options.generation.as_deref() {

@@ -589,3 +589,43 @@ def test_selected_skills_without_implicit_tools(tmp_path: Path) -> None:
     assert "selected-summary" in json.dumps(selected["system"])
     assert not empty.get("tools") and "selected-summary" not in json.dumps(empty)
     assert "private-summary" not in json.dumps(requests) and "secret-body" not in json.dumps(requests)
+
+
+def test_result_schema_validates_final_text_even_if_provider_ignores_format() -> None:
+    schema = {"type": "object", "required": ["action"],
+              "properties": {"action": {"enum": ["pass"]}}}
+    requests = []
+    responses = iter(['{"action":"pass"}', '{"action":"invalid"}'])
+    fixture = load_fixture()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for event, data in fixture["complete"]:
+                if event == "content_block_delta":
+                    data = {"delta": {"type": "text_delta", "text": next(responses)}}
+                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+
+    async def exercise(port: int) -> None:
+        agent = Agent(name="decision", model="anthropic/claude-sonnet-4-6", system_prompt="brief",
+                      api_key="fixture", api_url=f"http://127.0.0.1:{port}", result_schema=schema)
+        for expected in ("run_completed", "run_failed"):
+            async with await agent.start_run("decide") as run:
+                events = [event async for event in run]
+                result = await run.wait()
+                assert result == events[-1] and result["type"] == expected
+                if expected == "run_completed":
+                    assert result["output"] == {"action": "pass"}
+                else:
+                    assert not any(event["type"] == "run_completed" for event in events)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            asyncio.run(exercise(server.server_port))
+        finally:
+            server.shutdown()
+    assert [body["output_config"]["format"]["schema"] for body in requests] == [schema, schema]

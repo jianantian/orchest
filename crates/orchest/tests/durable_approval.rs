@@ -110,3 +110,56 @@ async fn group_before_correction() {
         [ContentBlock::Text("next".into())]
     );
 }
+
+#[tokio::test]
+async fn structured_reply_after_reopening_an_approval_dispatches_once() {
+    use orchest::run::RunOutcome;
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("db");
+    let host = Arc::new(FakeHost {
+        structured: true,
+        ..Default::default()
+    });
+    let key = host
+        .start(Arc::new(Db::open(&path).unwrap()), d.path())
+        .await;
+    assert!(host.calls.lock().unwrap().is_empty());
+    let db = Arc::new(Db::open(&path).unwrap());
+    decide(
+        &*db,
+        &Reply {
+            key: key.clone(),
+            action: Action::Approve,
+            audit: "op".into(),
+        },
+        clock,
+    )
+    .await
+    .unwrap();
+    let observation = inspect(&*db, "s", clock).await.unwrap().observation;
+    let mut bad = host.config(db.clone(), d.path());
+    bad.runtime.result_schema = Some(serde_json::json!({"type":"string"}));
+    let (h, mut events) =
+        AgentRun::continue_approval(bad, key.clone(), observation, host.clone(), host.registry())
+            .await
+            .unwrap();
+    while events.recv().await.is_some() {}
+    assert!(matches!(h.outcome(), Ok(RunOutcome::Failed { .. })));
+    assert!(host.calls.lock().unwrap().is_empty());
+    let observation = inspect(&*db, "s", clock).await.unwrap().observation;
+    let (h, mut events) = AgentRun::continue_approval(
+        host.config(db, d.path()),
+        key,
+        observation,
+        host.clone(),
+        host.registry(),
+    )
+    .await
+    .unwrap();
+    while events.recv().await.is_some() {}
+    assert!(
+        matches!(h.outcome(), Ok(RunOutcome::Completed { output, .. }) if output == serde_json::json!({"ack":true}))
+    );
+    assert_eq!(host.calls.lock().unwrap().len(), 1);
+    assert_eq!(host.messages.lock().unwrap().len(), 2);
+}
