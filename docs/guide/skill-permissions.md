@@ -1,6 +1,6 @@
 # 按名称授权 Skill
 
-这项配置属于开发版（[#480](https://github.com/jianantian/orchest/issues/480)）。公开的 0.5.0 仍需保留原有工具名单。
+这项配置已纳入 [0.6.0 发布准备](../releases/0.6.0.md)（[#480](https://github.com/jianantian/orchest/issues/480)）。公开的 0.5.0 仍需保留原有工具名单。
 
 宿主决定允许哪些知识包、哪些工具以及可信的资源目录。Orchest 分别控制名称选择、渐进披露和工具注册。只需要查询资料时，可以这样配置。
 

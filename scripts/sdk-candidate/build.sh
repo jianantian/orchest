@@ -2,13 +2,13 @@
 # Build isolated, unpublished archives from a commit (or an explicit staged tree).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=${2:-0.5.0}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 2
+src=$(git rev-parse --verify "${3:-HEAD}^{tree}")
 mkdir "${1:?new output directory}"
 out=$(cd "$1" && pwd)
-src=$(git rev-parse --verify "${3:-HEAD}^{tree}")
 mkdir "$out"/{source,packages}
 git archive "$src" | tar -xf - -C "$out/source"
+version=${2:-$(node -p 'require(process.argv[1]).version' "$out/source/package.json")}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 2
 printf '%s\n' "$src" > "$out/tree"
 printf '%s\n' "$version" > "$out/VERSION"
 cd "$out/source"

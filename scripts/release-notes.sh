@@ -21,4 +21,4 @@ awk -v heading="## [$version]" '
   on { print }
 ' "$changelog" \
   | sed -e '/./,$!d' \
-  | sed -E "s#\]\((docs/|CHANGELOG|README|LICENSE)#](https://github.com/jianantian/orchest/blob/$tag/\1#g"
+  | sed -E "s#\]\((docs/|examples/|CHANGELOG|README|LICENSE)#](https://github.com/jianantian/orchest/blob/$tag/\1#g"

@@ -14,9 +14,19 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.6.0]
+
+See the [0.6.0 migration guide](docs/releases/0.6.0.md).
+
 ### Added
 
 - Rust hosts can choose `SkillToolPolicy::LoadOnly` with `allowed_skills` to load selected instructions and resources without implicitly registering a general file reader or executable tools. (#480)
+- External hosts can run the [SessionStore contract](examples/rust/session-store-contract/README.md)
+  and the [redacted diagnostics example](docs/guide/host-diagnostics.md) (#477, #481).
+
+### Fixed
+
+- Skill summaries are omitted when the final tool allowlist excludes `load_skill` (#480).
 
 ## [0.5.0]
 
@@ -671,7 +681,9 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/jianantian/orchest/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/jianantian/orchest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/jianantian/orchest/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/jianantian/orchest/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jianantian/orchest/compare/v0.2.0...v0.3.0

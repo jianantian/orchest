@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.6.0]
+
+Built with the Orchest 0.6.0 crates. See the [0.6.0 migration guide](docs/releases/0.6.0.md).
+
 ### Added
 
 - Python and Node agents support selected skill names and an opt-in `load_only` skill tool policy. Existing registration defaults are unchanged. (#480)

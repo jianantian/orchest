@@ -1,6 +1,6 @@
 # Orchest SDK 产品化路线图
 
-2026-12-27 · 当前公开版 [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。P1.1 [自有存储验收](issues/005-store/spec.md)已用正式制品验证。下一项为 P1.2 权限与诊断。
+2026-12-27 · 当前公开版 [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。P1.1 [自有存储验收](issues/005-store/spec.md)已用正式制品验证。P1.2 权限与诊断已合并，进入 [0.6.0 发布准备](../../releases/0.6.0.md)。
 
 ## 目标和分工
 
