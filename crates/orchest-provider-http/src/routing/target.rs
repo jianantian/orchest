@@ -6,7 +6,7 @@ use reqwest::{
     Client, RequestBuilder, Url,
 };
 
-pub(super) fn trusted_root(s: &str) -> Result<String, ModelError> {
+pub(super) fn trusted_root(s: &str) -> Result<Url, ModelError> {
     Url::parse(s.trim())
         .ok()
         .filter(|u| {
@@ -17,7 +17,6 @@ pub(super) fn trusted_root(s: &str) -> Result<String, ModelError> {
                 && u.query().is_none()
                 && u.fragment().is_none()
         })
-        .map(|u| u.as_str().trim_end_matches('/').into())
         .ok_or_else(|| ModelError::internal("Invalid deployment root", "invalid_api_url"))
 }
 
@@ -98,15 +97,7 @@ impl Deployment {
                 "invalid_session",
             ));
         }
-        if api == Api::Messages {
-            headers.push((
-                "anthropic-version",
-                crate::defaults::anthropic::API_VERSION.into(),
-            ));
-            headers.push(("x-api-key", self.key.clone()));
-        } else {
-            headers.push(("authorization", format!("Bearer {}", self.key)));
-        }
+        self.add_auth(api, &mut headers);
         let path = self
             .entry
             .path_overrides
@@ -119,5 +110,17 @@ impl Deployment {
                 Api::Messages => "/v1/messages",
             });
         Target::new(format!("{}{path}", self.base), &headers)
+    }
+
+    pub(super) fn add_auth(&self, api: Api, headers: &mut Vec<(&'static str, String)>) {
+        if api == Api::Messages {
+            headers.push((
+                "anthropic-version",
+                crate::defaults::anthropic::API_VERSION.into(),
+            ));
+            headers.push(("x-api-key", self.key.clone()));
+        } else {
+            headers.push(("authorization", format!("Bearer {}", self.key)));
+        }
     }
 }

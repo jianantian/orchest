@@ -1,6 +1,8 @@
 #![cfg(feature = "http")]
 #[path = "model_protocols/conformance.rs"]
 mod conformance;
+#[path = "model_protocols/explicit.rs"]
+mod explicit;
 use orchest_protocol::{
     ChatModel, ContentBlock, Message, Modality, RequestOptions, Role, StopReason, StreamEvent,
     ThinkingLevel, ToolDef,

@@ -1,6 +1,8 @@
 //! Deployment-scoped model routing. Discovery never supplies an inference URL.
 //! The wire adapters are immutable once bound, including during retries.
 mod bind;
+mod explicit;
+pub use explicit::bind_explicit;
 mod metadata;
 mod native;
 pub use native::{NativeClient, NativeEvent};
@@ -82,7 +84,10 @@ impl Deployment {
     /// Explicitly authorize this service root for both listing and inference.
     /// Supply the root before the provider-specific /v1 or /openai/v1 suffix.
     pub fn with_base_url(mut self, base: &str) -> Result<Self, ModelError> {
-        self.base = target::trusted_root(base)?;
+        self.base = target::trusted_root(base)?
+            .as_str()
+            .trim_end_matches('/')
+            .into();
         self.scope = NEXT_SCOPE.fetch_add(1, Ordering::Relaxed);
         Ok(self)
     }
