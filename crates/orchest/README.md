@@ -23,6 +23,15 @@ orchest-provider = { version = "0.3", features = ["llm"] }
 See the [quickstart](https://github.com/jianantian/orchest/blob/main/docs/guide/quickstart.md) and the
 [Rust examples](https://github.com/jianantian/orchest/tree/main/examples/rust).
 
+## Portable trajectories
+
+Enable the optional Rust `atif` feature to generate ATIF v2.0 JSONL with
+`orchest::trajectory::Trajectory`. Use `committed` for a fixed durable Session
+prefix, `observed` for a temporary run, or `completion` for one atomic call.
+Text is withheld by default. Store `as_jsonl()` in your own collection or
+call `archive` with a private directory. See the
+[trajectory guide](https://github.com/jianantian/orchest/blob/main/docs/guide/trajectories.md).
+
 ## Local Session evidence
 
 Enable the Rust `session-evidence` feature to inspect model attempts for a run

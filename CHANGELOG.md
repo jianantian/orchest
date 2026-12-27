@@ -20,6 +20,7 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- The opt-in Rust `atif` feature generates [ATIF v2.0 trajectories](docs/guide/trajectories.md) from confirmed Session prefixes, observations and atomic calls. Hosts can store the JSONL directly or publish a file without overwriting an existing trajectory. Text is withheld by default.
 - Rust `session::results::read_results`, Python `read_results` and Node `readResults` return confirmed Session results within an instance-bound event range. See [reading committed results](docs/guide/committed-results.md).
 
 ## [0.7.0]

@@ -135,3 +135,19 @@ class AdapterTest(unittest.TestCase):
         self.assertNotIn(b"verified", encode(self.checked([restricted])))
         with self.assertRaises(ValueError):
             verify([restricted], encode(rows))
+
+    @unittest.skipUnless(os.environ.get("ORCHEST_ATIF_TEST_DOCS"), "run scripts/check-atif.sh")
+    def test_native_sdk_documents(self):
+        directory = Path(os.environ["ORCHEST_ATIF_TEST_DOCS"])
+        cuts = Path(os.environ["ORCHEST_ATIF_TEST_SOURCE"]).read_bytes().splitlines()
+        for name in ("hidden", "visible", "failed", "chat", "before", "after", "restricted"):
+            with self.subTest(name=name):
+                data = (directory / f"{name}.atif.jsonl").read_bytes()
+                self.assertFalse(atif.validate(data))
+                if name in ("before", "after", "restricted"):
+                    index = ("before", "after", "restricted").index(name)
+                    rows = [json.loads(line) for line in data.splitlines()]
+                    # The SDK additionally attests durability and the enclosing step.
+                    self.assertEqual(evidence(rows[1]["trajectory"]).pop("basis"), "committed")
+                    self.assertEqual(evidence(rows[2]["step"]).pop("step_start"), 2)
+                    verify([json.loads(cuts[index])], encode(rows))
