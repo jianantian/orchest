@@ -89,13 +89,13 @@
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。
+Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。[0.7.0 发布准备](../releases/0.7.0.md)以正式版本号复验三端制品、旧会话升级和 galac 接入，见[验收条件](sdk-productization/issues/015-release-070/spec.md)。
 
 ### SDK 运行完成语义 P2
 
-[P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 已合入主线](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。[P2.2 预览参考实现](sdk-productization/issues/013-message-preview/spec.md)通过同一事件流对照两个宿主。下一步优先核对真实请求次数和缺失用量，暂缓扩展展示 API。
+[P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 已合入主线](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。[P2.2 预览参考实现](sdk-productization/issues/013-message-preview/spec.md)通过同一事件流对照两个宿主。
 
-[P2.3 请求核对](sdk-productization/issues/014-attempt-identity/spec.md)让 Rust 宿主在准入前关联模型尝试，费用与外部效果由宿主核对。见[诊断指南](../guide/host-diagnostics.md)。下一步按三端兼容性和升级成本收敛发布范围。
+[P2.3 请求核对](sdk-productization/issues/014-attempt-identity/spec.md)让 Rust 宿主在准入前关联模型尝试，费用与外部效果由宿主核对。见[诊断指南](../guide/host-diagnostics.md)。
 
 ### SDK 宿主接入 P1.2
 

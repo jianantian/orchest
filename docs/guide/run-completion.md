@@ -1,6 +1,6 @@
 # 一次运行什么时候算完成
 
-普通文本路径适用于 0.6.0。本文的 result_schema 和 resultSchema 需要包含 [#488](https://github.com/jianantian/orchest/issues/488) 的候选 SDK，0.6.0 正式包尚无这些参数。
+普通文本路径适用于 0.6.0。本文的 result_schema 和 resultSchema 需要 [0.7.0 候选 SDK](../releases/0.7.0.md)，0.6.0 正式包尚无这些参数。
 
 | 宿主任务 | 运行中 | 主流结束后 |
 |---|---|---|

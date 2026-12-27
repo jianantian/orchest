@@ -14,11 +14,16 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.7.0]
+
+See the [0.7.0 migration guide](docs/releases/0.7.0.md).
+
 ### Added
 
 - Rust adapters can call `orchest::run::ModelAttempt::current()` during agent steps and compaction summaries to correlate host admission with optional Session evidence. See the [host diagnostics guide](docs/guide/host-diagnostics.md).
 - AgentConfigBuilder::result_schema and RuntimeConfig::result_schema opt in to a locally validated JSON object on EndTurn. Truncation, duplicate keys and validation failures cannot complete the run. Existing text runs and wire-only output schemas keep their behavior. See the [completion guide](docs/guide/run-completion.md).
 - orchest_protocol::parse_unique_json rejects duplicate keys at any nesting level.
+- The [message preview examples](examples/message-preview/README.md) show how to discard interrupted output and select the final root result.
 
 ## [0.6.0]
 
@@ -687,7 +692,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/jianantian/orchest/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/jianantian/orchest/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jianantian/orchest/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/jianantian/orchest/compare/v0.3.1...v0.4.0
