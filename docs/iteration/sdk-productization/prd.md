@@ -1,6 +1,6 @@
 # Orchest SDK 产品化路线图
 
-2026-12-27 · 当前公开版 [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。P1.1 [自有存储验收](issues/005-store/spec.md)已用正式制品验证。P1.2 权限与诊断已合并，进入 [0.6.0 发布准备](../../releases/0.6.0.md)。
+2026-12-27 · [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。P1.1 [自有存储验收](issues/005-store/spec.md)已用正式制品验证。当前公开版 [0.6.0](../../releases/0.6.0.md) 已完成 P1.2 权限与诊断的[正式制品验收](issues/010-registry-060/spec.md)。
 
 ## 目标和分工
 
@@ -50,8 +50,8 @@ P0.1 的类型修复可以独立交付。P0.2 不依赖 P0.3 新增 API。P1.1 �
 
 ### P1.2 本地验收
 
-- [#480 最小授权](issues/007-skills/spec.md)已通过 Rust 父子运行、Python 和 Node 安装包回环测试及 galac 隔离快照的 42 项检查。[接入方式](../../guide/skill-permissions.md)需要含新接口的后续版本。
-- [#481 宿主运行诊断](issues/008-diagnostics/spec.md)使用 0.5.0 正式包独立复验。[可执行示例](../../guide/host-diagnostics.md)区分用量缺失、价格缺失与未决派发。没有读写缓存计数时无法证明是否命中。真实业务首次验收率和累计实付仍由宿主采集。
+- [#480 最小授权](issues/007-skills/spec.md)已通过 Rust 父子运行、Python 和 Node 安装包回环测试及 galac 隔离快照的 42 项检查。[最小授权配置](../../guide/skill-permissions.md)从 0.6.0 开始可用。
+- [#481 宿主运行诊断](issues/008-diagnostics/spec.md)使用 0.5.0 和 0.6.0 正式包独立复验。[可执行示例](../../guide/host-diagnostics.md)区分用量缺失、价格缺失与未决派发。没有读写缓存计数时无法证明是否命中。真实业务首次验收率和累计实付仍由宿主采集。
 
 ## 业界对照如何影响取舍
 

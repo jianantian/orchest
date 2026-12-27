@@ -1,6 +1,6 @@
 # 按名称授权 Skill
 
-这项配置已纳入 [0.6.0 发布准备](../releases/0.6.0.md)（[#480](https://github.com/jianantian/orchest/issues/480)）。公开的 0.5.0 仍需保留原有工具名单。
+[0.6.0](../releases/0.6.0.md) 已支持这项配置。使用 0.5.0 或更早版本的运行端仍需保留原有工具名单。
 
 宿主决定允许哪些知识包、哪些工具以及可信的资源目录。Orchest 分别控制名称选择、渐进披露和工具注册。只需要查询资料时，可以这样配置。
 
@@ -24,6 +24,6 @@ Python 在 Agent 构造时传入 `skills_dir="/srv/skills", allowed_skills=["rev
 
 ## galac 接入验证
 
-在 galac 提交 `102e928e9` 的隔离快照里，三个直接依赖升级到 0.5.0，仅用本地打包的 orchest 覆盖同名依赖。给 Profile 现有的 `allowed_skills` 加上一行 `skill_tool_policy(SkillToolPolicy::LoadOnly)`，删除 start 中遍历工具、手动追加加载器和求交集的逻辑。24 项代理单测及 18 项集成测试通过。实际升级需等待包含此接口的发布版。
+在 galac 主线 `628f0910c` 的隔离快照中，将三个直接依赖固定到 crates.io 的 `=0.6.0`。给 Profile 现有的 `allowed_skills` 增加 `.skill_tool_policy(SkillToolPolicy::LoadOnly)` 后，可以移除 start 中遍历工具、追加加载器和求交集的逻辑。仅升级依赖和启用该策略两组均通过同名的 24 项代理单测和 18 项集成测试。详见[正式制品验收](../iteration/sdk-productization/issues/010-registry-060/spec.md)。
 
 可用 `cargo test -p orchest --test skill_access` 检查父子请求和越权派发。`bash scripts/verify-sdk.sh` 安装本地 Python 和 Node 制品并检查回环 HTTP 请求。以上验证不调用付费模型。
