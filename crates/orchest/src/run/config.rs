@@ -279,6 +279,31 @@ pub enum SkillDisclosure {
     Off,
 }
 
+/// Tools added automatically by skill discovery. The host still controls
+/// explicitly registered tools, and can further restrict the final tool list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SkillToolPolicy {
+    /// Preserve the existing file reader and bundled executable tools.
+    #[default]
+    Full,
+    /// Only register load_skill when disclosure is enabled. This allows
+    /// reading resources in selected skill directories, not running scripts.
+    LoadOnly,
+}
+
+impl std::str::FromStr for SkillToolPolicy {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "full" => Ok(Self::Full),
+            "load_only" => Ok(Self::LoadOnly),
+            _ => Err("expected skill tool policy 'full' or 'load_only'"),
+        }
+    }
+}
+
 /// Custom approval predicate: given a tool's metadata, decide whether the call
 /// requires approval. Takes priority over [`ApprovalMode`] when set.
 pub type CustomApprovalFn = Arc<dyn Fn(&crate::tool::ToolMetadata) -> bool + Send + Sync>;
@@ -311,6 +336,9 @@ pub enum ToolExecutionPolicy {
 pub struct RuntimeConfig {
     pub max_steps: u32,
     pub allowed_tools: Option<Vec<String>>,
+    /// Controls only implicit tools registered by skill discovery.
+    #[serde(default)]
+    pub skill_tool_policy: SkillToolPolicy,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]
@@ -495,6 +523,7 @@ impl std::fmt::Debug for RuntimeConfig {
         f.debug_struct("RuntimeConfig")
             .field("max_steps", &self.max_steps)
             .field("allowed_tools", &self.allowed_tools)
+            .field("skill_tool_policy", &self.skill_tool_policy)
             .field("mcp_servers", &self.mcp_servers)
             .field("tool_search_enabled", &self.tool_search_enabled)
             .field("compaction", &self.compaction)
@@ -529,6 +558,7 @@ impl Default for RuntimeConfig {
         Self {
             max_steps: 100,
             allowed_tools: None,
+            skill_tool_policy: SkillToolPolicy::default(),
             mcp_servers: vec![],
             tool_search_enabled: false,
             compaction: None,
@@ -786,6 +816,13 @@ impl AgentConfigBuilder {
         self.skills.allowed = Some(skills);
         self
     }
+    /// Select which tools skill registration can add. Pair LoadOnly with
+    /// allowed_skills to expose knowledge from a specific set of packages.
+    pub fn skill_tool_policy(mut self, policy: SkillToolPolicy) -> Self {
+        self.runtime.skill_tool_policy = policy;
+        self
+    }
+
     /// Set the progressive skill disclosure level. Defaults to
     /// [`SkillDisclosure::Progressive`]; pass [`SkillDisclosure::Off`] to
     /// disable system-prompt injection and the `load_skill` tool.

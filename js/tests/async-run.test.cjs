@@ -513,3 +513,49 @@ test("inspect a legacy SQLite prefix without a model or writer", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("selected skills without implicit tools", { timeout: 10000 }, async () => {
+  const { mkdirSync, writeFileSync } = require("node:fs");
+  const skillsDir = mkdtempSync(join(tmpdir(), "orchest-skills-"));
+  const requests = [];
+  const server = http.createServer(async (request, response) => {
+    const parts = [];
+    for await (const part of request) parts.push(part);
+    requests.push(JSON.parse(Buffer.concat(parts).toString()));
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    for (const [event, data] of fixture.complete) {
+      response.write("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n");
+    }
+    response.end();
+  }).listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    for (const name of ["selected", "private"]) {
+      mkdirSync(join(skillsDir, name));
+      writeFileSync(join(skillsDir, name, "SKILL.md"),
+        "---\nname: " + name + "\ndescription: " + name + "-summary\n---\nsecret-body");
+    }
+    const options = {
+      name: "skills", model: "anthropic/claude-sonnet-4-6", systemPrompt: "brief",
+      skillsDir, apiKey: "local-test", apiUrl: "http://127.0.0.1:" + server.address().port,
+    };
+    assert.throws(() => new Agent({ ...options, skillToolPolicy: "unknown" }), /load_only/);
+    for (const allowedSkills of [["selected"], []]) {
+      const agent = new Agent({ ...options, allowedSkills, skillToolPolicy: "load_only" });
+      const run = await agent.startRun("go");
+      const events = [];
+      for await (const event of run) events.push(event);
+      assert.deepEqual(await run.wait(), events.at(-1));
+    }
+    assert.equal(requests.length, 2);
+    const [selected, empty] = requests;
+    assert.deepEqual(selected.tools.map(tool => tool.name), ["load_skill"]);
+    assert.match(JSON.stringify(selected.system), /selected-summary/);
+    assert.equal(empty.tools?.length ?? 0, 0);
+    assert.doesNotMatch(JSON.stringify(empty), /selected-summary/);
+    assert.doesNotMatch(JSON.stringify(requests), /private-summary|secret-body/);
+  } finally {
+    server.close();
+    rmSync(skillsDir, { recursive: true, force: true });
+  }
+});

@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Rust hosts can choose `SkillToolPolicy::LoadOnly` with `allowed_skills` to load selected instructions and resources without implicitly registering a general file reader or executable tools. (#480)
+
 ## [0.5.0]
 
 See the [0.5.0 migration guide](docs/releases/0.5.0.md).

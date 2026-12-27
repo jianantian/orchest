@@ -31,7 +31,8 @@ pub use cancel::{CancelReason, CancelToken, Cancellation};
 pub use config::{
     AgentConfig, AgentConfigBuilder, AgentRun, ApprovalMode, CompactionConfig, ConfigError,
     ModelConfig, RepeatedFailureConfig, RunId, RunInput, RunInputError, RunState, RunStatus,
-    RuntimeConfig, SkillDisclosure, SkillsConfig, SubAgentRuntime, SupervisionStrategy,
+    RuntimeConfig, SkillDisclosure, SkillToolPolicy, SkillsConfig, SubAgentRuntime,
+    SupervisionStrategy,
 };
 pub use delivery::{DurableEventSink, EventDeliveryStats, DEFAULT_EVENT_CHANNEL_CAPACITY};
 pub use handle::{

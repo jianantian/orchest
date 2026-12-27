@@ -4053,6 +4053,14 @@ async fn respond_without_pending_returns_not_found() {
     handle.wait().await;
 }
 
+async fn register_default_skills(
+    cfg: &config::SkillsConfig,
+    registry: &mut ToolRegistry,
+    tx: &mpsc::Sender<RuntimeEvent>,
+) -> Result<skills::SkillRegistration, String> {
+    skills::register_skills(cfg, SkillToolPolicy::default(), registry, tx).await
+}
+
 fn skills_cfg(dir: &std::path::Path, allowed: Option<Vec<String>>) -> config::SkillsConfig {
     config::SkillsConfig {
         dir: Some(dir.to_str().unwrap().to_string()),
@@ -4104,7 +4112,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let result = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx).await;
+    let result = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx).await;
 
     assert!(result.is_ok());
     assert_eq!(result.unwrap().disclosed.len(), 1); // skill disclosed
@@ -4164,7 +4172,7 @@ bundled_tools:
     let mut registry = ToolRegistry::new();
     let allowed = Some(vec!["skill-a".to_string()]);
 
-    skills::register_skills(&skills_cfg(tmp.path(), allowed), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), allowed), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4214,7 +4222,7 @@ bundled_tools:
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let result = skills::register_skills(&cfg, &mut registry, &tx).await;
+    let result = register_default_skills(&cfg, &mut registry, &tx).await;
 
     assert!(result.is_err());
     let err = result.unwrap_err();
@@ -4258,7 +4266,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4308,7 +4316,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4374,7 +4382,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4425,7 +4433,7 @@ async fn register_skills_registers_load_skill_by_default() {
     let (tx, _rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4449,7 +4457,7 @@ async fn register_skills_disclosure_off_skips_load_skill() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.disclosure = config::SkillDisclosure::Off;
 
-    let registration = skills::register_skills(&cfg, &mut registry, &tx)
+    let registration = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4470,7 +4478,7 @@ async fn register_skills_load_skill_name_collision_errors() {
         .register(Arc::new(FakeTool::guarded("load_skill")))
         .unwrap();
 
-    let err = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let err = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -4866,7 +4874,7 @@ async fn register_skills_tolerates_bad_skill_and_keeps_good_ones() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4920,7 +4928,7 @@ async fn register_skills_skips_skill_claiming_reserved_builtin_tool_name() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4955,7 +4963,7 @@ async fn register_skills_strict_mode_fails_on_reserved_builtin_tool_name() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -4974,7 +4982,7 @@ async fn register_skills_strict_mode_fails_on_bad_skill() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -5054,7 +5062,7 @@ async fn register_skills_duplicate_skill_name_first_wins() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -5090,7 +5098,7 @@ async fn register_skills_strict_mode_fails_on_duplicate_skill_name() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -5109,7 +5117,7 @@ async fn register_skills_duplicate_tool_name_skips_conflicting_skill() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -5157,7 +5165,7 @@ async fn register_skills_registers_telemetry_for_upper_and_lower_case_skill_md()
 
     let (tx, _rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 

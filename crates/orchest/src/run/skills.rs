@@ -15,7 +15,7 @@ use crate::tool::builtin::ReadFileTool;
 use crate::tool::registry::ToolRegistry;
 use crate::tool::Tool;
 
-use super::config::{SkillDisclosure, SkillsConfig};
+use super::config::{SkillDisclosure, SkillToolPolicy, SkillsConfig};
 use super::helpers::emit;
 
 /// Outcome of skill registration: the skills exposed to progressive
@@ -28,6 +28,7 @@ pub(crate) struct SkillRegistration {
 
 pub(crate) async fn register_skills(
     skills_config: &SkillsConfig,
+    policy: SkillToolPolicy,
     registry: &mut ToolRegistry,
     tx: &mpsc::Sender<RuntimeEvent>,
 ) -> Result<SkillRegistration, String> {
@@ -38,10 +39,23 @@ pub(crate) async fn register_skills(
         return Ok(empty);
     };
 
+    let load_only = policy == SkillToolPolicy::LoadOnly;
+    if load_only
+        && (skills_config.disclosure == SkillDisclosure::Off
+            || skills_config.allowed.as_ref().is_some_and(Vec::is_empty))
+    {
+        return Ok(empty);
+    }
     let dir = Path::new(skills_dir).to_path_buf();
-    let outcome = tokio::task::spawn_blocking(move || SkillScanner::scan(&dir))
-        .await
-        .map_err(|e| format!("skill scan join error: {e}"))?;
+    let outcome = tokio::task::spawn_blocking(move || {
+        if load_only {
+            SkillScanner::scan_without_links(&dir)
+        } else {
+            SkillScanner::scan(&dir)
+        }
+    })
+    .await
+    .map_err(|e| format!("skill scan join error: {e}"))?;
 
     // Surface every scan problem before the happy path — skills that failed
     // to load and loaded skills with spec violations alike: a problem that
@@ -73,9 +87,10 @@ pub(crate) async fn register_skills(
     // depend on filesystem iteration order.
     manifests.sort_by_key(|manifest| manifest.path.clone());
 
-    let read_file_tool = Arc::new(ReadFileTool::new());
-    let executor: Arc<dyn crate::skill::executor::ScriptExecutor> =
-        Arc::new(BareSubprocessExecutor::new());
+    let read_file_tool = (!load_only).then(ReadFileTool::new);
+    let executor = (!load_only).then(|| {
+        Arc::new(BareSubprocessExecutor::new()) as Arc<dyn crate::skill::executor::ScriptExecutor>
+    });
     let mut disclosed = Vec::new();
     let mut registered: HashMap<String, PathBuf> = HashMap::new();
 
@@ -100,30 +115,39 @@ pub(crate) async fn register_skills(
             continue;
         }
 
-        let bundled = match prepare_bundled_tools(manifest, registry, &executor) {
-            Ok(tools) => tools,
-            Err(reason) => {
-                report_skill_failure(skills_config.strict, tx, &manifest.skill_md_path, &reason)
+        if let Some(executor) = &executor {
+            let bundled = match prepare_bundled_tools(manifest, registry, executor) {
+                Ok(tools) => tools,
+                Err(reason) => {
+                    report_skill_failure(
+                        skills_config.strict,
+                        tx,
+                        &manifest.skill_md_path,
+                        &reason,
+                    )
                     .await?;
-                continue;
-            }
-        };
+                    continue;
+                }
+            };
 
-        for tool in bundled {
-            // Names were pre-validated in prepare_bundled_tools, so
-            // registration cannot conflict; propagate defensively if that
-            // invariant is ever broken.
-            registry
-                .register(Arc::new(tool))
-                .map_err(|e| format!("failed to register bundled tool: {e}"))?;
+            for tool in bundled {
+                // Names were pre-validated in prepare_bundled_tools, so
+                // registration cannot conflict; propagate defensively if that
+                // invariant is ever broken.
+                registry
+                    .register(Arc::new(tool))
+                    .map_err(|e| format!("failed to register bundled tool: {e}"))?;
+            }
         }
         registered.insert(manifest.name.clone(), manifest.path.clone());
 
         // Register the scanner-resolved manifest path (SKILL.md or skill.md)
         // with read_file for SkillContentRead telemetry.
-        read_file_tool
-            .register_skill(manifest.name.clone(), manifest.skill_md_path.clone())
-            .await;
+        if let Some(reader) = &read_file_tool {
+            reader
+                .register_skill(manifest.name.clone(), manifest.skill_md_path.clone())
+                .await;
+        }
 
         // With disclosure off, nothing is exposed to the disclosure chain:
         // no prompt injection and no load_skill tool.
@@ -138,7 +162,7 @@ pub(crate) async fn register_skills(
 
         // Emit SkillMissingCapabilities warning if applicable. Only skills
         // that actually registered can run, so skipped skills never warn.
-        if CapabilityValidator::missing_capabilities_warning(manifest) {
+        if !load_only && CapabilityValidator::missing_capabilities_warning(manifest) {
             emit(
                 tx,
                 RuntimeEvent::SkillMissingCapabilities {
@@ -150,9 +174,11 @@ pub(crate) async fn register_skills(
     }
 
     // Register read_file tool for skill telemetry
-    registry
-        .register(read_file_tool.clone() as Arc<dyn Tool>)
-        .map_err(|e| format!("failed to register read_file tool: {e}"))?;
+    if let Some(reader) = read_file_tool {
+        registry
+            .register(Arc::new(reader) as Arc<dyn Tool>)
+            .map_err(|e| format!("failed to register read_file tool: {e}"))?;
+    }
 
     // Progressive disclosure: the load_skill tool resolves skill content by
     // name from the scanned manifest paths, so the model never needs a
