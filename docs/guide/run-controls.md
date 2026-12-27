@@ -2,6 +2,8 @@
 
 从 0.5.0 开始，宿主可以保留一个主事件消费者，把 RunHandle 放进 Arc 供其他请求共享。无需为等待就绪而调用 subscribe_events。参见[可运行的独立消费者](../../crates/orchest/tests/host_controls.rs)。
 
+普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。结构化完成参数需要候选版。
+
 ## 启动和输入
 
 让主事件消费者持续读取并回答即时请求。RunStarted 可能早于授权、存储或工具初始化。需要展示控制状态时调用 handle.ready().await。它只描述此刻的命令入口。直接提交时 submit_live 已经等待就绪。宿主可以为等待设置超时。

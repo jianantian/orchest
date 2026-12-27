@@ -110,6 +110,7 @@ struct Agent {
     skill_disclosure: Option<bool>,
     allowed_skills: Option<Vec<String>>,
     skill_tool_policy: SkillToolPolicy,
+    result_schema: Option<Value>,
     budget: Option<PyBudget>,
     approval_mode: Option<String>,
     retry: Option<bool>,
@@ -527,6 +528,7 @@ impl Agent {
             ..SkillsConfig::default()
         };
         config.runtime.skill_tool_policy = self.skill_tool_policy;
+        config.runtime.result_schema = self.result_schema.clone();
         config.runtime.approval_mode = parse_approval_mode(self.approval_mode.as_deref())?;
         // `retry=True` opts into the recommended policy (429/5xx/timeout/
         // stream-interrupt); default stays off (None) as before.
@@ -582,7 +584,7 @@ impl Agent {
 #[pymethods]
 impl Agent {
     #[new]
-    #[pyo3(signature = (name, model, system_prompt, skills_dir=None, budget=None, api_url=None, api_key=None, api_key_env=None, max_tokens=None, request_options=None, approval_mode=None, skill_disclosure=None, retry=None, *, allowed_skills=None, skill_tool_policy=None))]
+    #[pyo3(signature = (name, model, system_prompt, skills_dir=None, budget=None, api_url=None, api_key=None, api_key_env=None, max_tokens=None, request_options=None, approval_mode=None, skill_disclosure=None, retry=None, *, allowed_skills=None, skill_tool_policy=None, result_schema=None))]
     #[allow(clippy::too_many_arguments)] // justified: pyo3 constructor maps Python kwargs 1:1
     fn new(
         name: String,
@@ -600,6 +602,7 @@ impl Agent {
         retry: Option<bool>,
         allowed_skills: Option<Vec<String>>,
         skill_tool_policy: Option<String>,
+        result_schema: Option<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
         let py_budget = if let Some(b) = budget {
             Some(PyBudget {
@@ -614,6 +617,14 @@ impl Agent {
             None
         };
 
+        let result_schema = result_schema
+            .map(|schema| -> PyResult<Value> {
+                let json = schema.py().import("json")?;
+                let text: String = json.call_method1("dumps", (schema,))?.extract()?;
+                serde_json::from_str(&text)
+                    .map_err(|_| pyo3::exceptions::PyValueError::new_err("invalid result_schema"))
+            })
+            .transpose()?;
         let request_options = if let Some(options) = request_options {
             let json_mod = options.py().import("json")?;
             let json_str: String = json_mod.call_method1("dumps", (&options,))?.extract()?;
@@ -637,6 +648,7 @@ impl Agent {
             skills_dir,
             skill_disclosure,
             allowed_skills,
+            result_schema,
             skill_tool_policy: skill_tool_policy
                 .as_deref()
                 .map(str::parse)

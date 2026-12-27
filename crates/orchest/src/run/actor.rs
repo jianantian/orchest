@@ -1,6 +1,7 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
 mod response;
+mod result;
 mod turn;
 use response::ResponseGuard;
 
@@ -79,6 +80,7 @@ pub(crate) enum AgentMsg {
 // ── Run state ─────────────────────────────────────────────────────────────────
 
 pub(crate) struct AgentRunState {
+    result_validator: Option<jsonschema::Validator>,
     pub run_id: RunId,
     pub config: AgentConfig,
     pub model: Arc<dyn ModelAdapter>,
@@ -499,6 +501,7 @@ impl Actor for WorkerActor {
         }
 
         Ok(AgentRunState {
+            result_validator: None,
             run_id,
             config,
             model,
@@ -1974,8 +1977,26 @@ async fn stop_approval(
 
 /// Execute one outer-loop iteration. Returns true to continue, false to stop.
 async fn run_one_step(state: &mut AgentRunState) -> bool {
+    let subs = state.event_subs.clone();
+    if state.result_validator.is_none() && state.config.runtime.result_schema.is_some() {
+        match result::prepare(&mut state.config) {
+            Ok(validator) => state.result_validator = Some(validator),
+            Err(reason) => {
+                // The approval is still parked. Preserve it for a correctly
+                // configured continuation before attempting any dispatch.
+                if state.log.projection().approvals.current().is_some() {
+                    return stop_approval(
+                        state,
+                        crate::session::approval::ApprovalError::Unsupported,
+                    )
+                    .await;
+                }
+                emit_run_failed(state, &subs, reason, RunFailureKind::Other).await;
+                return false;
+            }
+        }
+    }
     if state.log.projection().approvals.current().is_some() {
-        let subs = state.event_subs.clone();
         match super::approval::prepare(state).await {
             Err(e) => return stop_approval(state, e).await,
             Ok(Some(call)) => {
@@ -1993,7 +2014,6 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         return checkpoint(state, &subs, Checkpoint::StepEnd).await;
     }
 
-    let subs = state.event_subs.clone();
     let step = state.log.step();
     let run_id = state.run_id;
 
@@ -2090,80 +2110,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
     }
     match &response.stop_reason {
         StopReason::EndTurn | StopReason::MaxTokens if tool_uses.is_empty() => {
-            let output = json!(text_parts.join(""));
-            let stop_reason = response.stop_reason.clone();
-            append_assistant_message(state, &response.content);
-            end_step(state);
-            let terminal = || SessionEventKind::RunEnded {
-                output: output.clone(),
-                stop_reason: stop_reason.clone(),
-            };
-            let reliable = state.session.clone().filter(|b| b.store.reliable_inputs());
-            if let Some(b) = &reliable {
-                report_ledger(state, &subs).await;
-                let result = async {
-                    let mut dirty = b.gate.dirty.lock().await;
-                    b.sync_inputs(&mut state.log, &mut dirty).await?;
-                    let done = super::input::corrections(&state.log).is_empty();
-                    if done {
-                        state.log.append(terminal());
-                    }
-                    write_locked(b, &mut state.log).await?;
-                    // Only choose the head after the predecessor has crossed flush.
-                    if done
-                        && !state.cancel.is_cancelled()
-                        && super::input::follow_up(&mut state.log, false)
-                    {
-                        write_locked(b, &mut state.log).await?;
-                        return Ok(false);
-                    }
-                    Ok::<_, SessionError>(done)
-                }
-                .await;
-                match result {
-                    Ok(done) => {
-                        #[cfg(feature = "session-evidence")]
-                        record_durable_through(state);
-                        if !done {
-                            return true;
-                        }
-                    }
-                    Err(_) => {
-                        // The commit may already be visible. Never append a second outcome.
-                        state.finished = true;
-                        emit(
-                            &subs,
-                            RuntimeEvent::RunFailed {
-                                error: "session completion unconfirmed".into(),
-                                kind: RunFailureKind::Other,
-                            },
-                        )
-                        .await;
-                        return false;
-                    }
-                }
-            }
-            state.refresh_terminal_hook_ctx(step);
-            crate::hook::runner::run_on_run_end(
-                &state.config.hooks,
-                &state.run_hook_ctx,
-                primary(&subs),
-            )
-            .await;
-            if reliable.is_none() {
-                state.log.append(terminal());
-                persist_terminal(state).await;
-            }
-            state.finished = true;
-            emit(
-                &subs,
-                RuntimeEvent::RunCompleted {
-                    output,
-                    stop_reason,
-                },
-            )
-            .await;
-            return false;
+            return complete_response(state, response, text_parts.join("")).await;
         }
         // Other abnormal stops with no tool calls:
         // falling through to the tool phase would push an empty-content User
@@ -2190,6 +2137,103 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         return false;
     }
     checkpoint(state, &subs, Checkpoint::StepEnd).await
+}
+
+/// Only an accepted final reply may close the run. A pending correction
+/// or durable follow-up can still require another step.
+async fn complete_response(
+    state: &mut AgentRunState,
+    response: ModelResponse,
+    text: String,
+) -> bool {
+    let subs = state.event_subs.clone();
+    let step = state.log.step();
+    let output = match state.result_validator.as_ref() {
+        None => Value::String(text),
+        Some(schema) => match result::accept(schema, &response.stop_reason, &text) {
+            Some(value) => value,
+            None => {
+                end_step(state);
+                emit_run_failed(
+                    state,
+                    &subs,
+                    "invalid structured result",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
+        },
+    };
+    let stop_reason = response.stop_reason.clone();
+    append_assistant_message(state, &response.content);
+    end_step(state);
+    let terminal = || SessionEventKind::RunEnded {
+        output: output.clone(),
+        stop_reason: stop_reason.clone(),
+    };
+    let reliable = state.session.clone().filter(|b| b.store.reliable_inputs());
+    if let Some(b) = &reliable {
+        report_ledger(state, &subs).await;
+        let result = async {
+            let mut dirty = b.gate.dirty.lock().await;
+            b.sync_inputs(&mut state.log, &mut dirty).await?;
+            let done = super::input::corrections(&state.log).is_empty();
+            if done {
+                state.log.append(terminal());
+            }
+            write_locked(b, &mut state.log).await?;
+            // Only choose the head after the predecessor has crossed flush.
+            if done
+                && !state.cancel.is_cancelled()
+                && super::input::follow_up(&mut state.log, false)
+            {
+                write_locked(b, &mut state.log).await?;
+                return Ok(false);
+            }
+            Ok::<_, SessionError>(done)
+        }
+        .await;
+        match result {
+            Ok(done) => {
+                #[cfg(feature = "session-evidence")]
+                record_durable_through(state);
+                if !done {
+                    return true;
+                }
+            }
+            Err(_) => {
+                // The commit may already be visible. Never append a second outcome.
+                state.finished = true;
+                emit(
+                    &subs,
+                    RuntimeEvent::RunFailed {
+                        error: "session completion unconfirmed".into(),
+                        kind: RunFailureKind::Other,
+                    },
+                )
+                .await;
+                return false;
+            }
+        }
+    }
+    state.refresh_terminal_hook_ctx(step);
+    crate::hook::runner::run_on_run_end(&state.config.hooks, &state.run_hook_ctx, primary(&subs))
+        .await;
+    if reliable.is_none() {
+        state.log.append(terminal());
+        persist_terminal(state).await;
+    }
+    state.finished = true;
+    emit(
+        &subs,
+        RuntimeEvent::RunCompleted {
+            output,
+            stop_reason,
+        },
+    )
+    .await;
+    false
 }
 
 /// Closes the current step in the log.
@@ -3148,6 +3192,7 @@ async fn apply_tool_phase_results(
     state.budget = transition.budget;
     state.run_hook_ctx.agent_name = new_agent;
     state.config = transition.config;
+    state.result_validator = None;
     if state.session.is_some() {
         state.log.append(SessionEventKind::ExecutionDescribed {
             fingerprint: crate::session::inspection::ExecutionDescription::effective(
@@ -3195,6 +3240,19 @@ async fn prepare_handoff_transition(
     );
 
     let mut new_config = handoff_result.target_agent;
+    // A handoff changes the worker, but the caller still awaits the same root.
+    if let Some(root) = &state.config.runtime.result_schema {
+        if new_config
+            .runtime
+            .result_schema
+            .as_ref()
+            .is_some_and(|target| target != root)
+        {
+            return Err(ToolError::fatal("incompatible handoff result schema")
+                .with_code("HANDOFF_RESULT_SCHEMA_CONFLICT"));
+        }
+        new_config.runtime.result_schema = Some(root.clone());
+    }
     let mut next_registry = ToolRegistry::new();
     for handoff in new_config.handoffs.drain(..) {
         let tool: Arc<dyn Tool> = Arc::new(crate::tool::handoff_tool::HandoffTool::new(handoff));
@@ -3778,6 +3836,7 @@ fn failed_state(
     run_hook_ctx: crate::hook::RunHookContext,
 ) -> AgentRunState {
     AgentRunState {
+        result_validator: None,
         run_id,
         config,
         model,

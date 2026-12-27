@@ -559,3 +559,40 @@ test("selected skills without implicit tools", { timeout: 10000 }, async () => {
     rmSync(skillsDir, { recursive: true, force: true });
   }
 });
+
+test("resultSchema validates final text even if the provider ignores the format", async () => {
+  const schema = { type: "object", required: ["action"], properties: { action: { enum: ["pass"] } } };
+  const requests = [];
+  const server = http.createServer(async (request, response) => {
+    const parts = [];
+    for await (const part of request) parts.push(part);
+    requests.push(JSON.parse(Buffer.concat(parts).toString()));
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    const text = JSON.stringify({ action: requests.length === 1 ? "pass" : "invalid" });
+    for (const [event, data] of fixture.complete) {
+      const frame = event === "content_block_delta" ? { delta: { type: "text_delta", text } } : data;
+      response.write("event: " + event + "\ndata: " + JSON.stringify(frame) + "\n\n");
+    }
+    response.end();
+  }).listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const agent = new Agent({
+      name: "decision", model: "anthropic/claude-sonnet-4-6", systemPrompt: "brief",
+      apiKey: "fixture", apiUrl: "http://127.0.0.1:" + server.address().port, resultSchema: schema,
+    });
+    for (const expected of ["run_completed", "run_failed"]) {
+      const run = await agent.startRun("decide");
+      const events = [];
+      for await (const event of run) events.push(event);
+      const result = await run.wait();
+      assert.deepEqual(result, events.at(-1));
+      assert.equal(result.type, expected);
+      if (expected === "run_completed") assert.deepEqual(result.output, { action: "pass" });
+      else assert.ok(!events.some(event => event.type === "run_completed"));
+    }
+    assert.deepEqual(requests.map(body => body.output_config.format.schema), [schema, schema]);
+  } finally {
+    server.close();
+  }
+});

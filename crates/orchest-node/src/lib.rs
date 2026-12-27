@@ -111,6 +111,7 @@ pub struct AgentOptions {
     pub skill_disclosure: Option<bool>,
     pub allowed_skills: Option<Vec<String>>,
     pub skill_tool_policy: Option<String>,
+    pub result_schema: Option<Value>,
     pub api_key: Option<String>,
     pub api_key_env: Option<String>,
     pub api_url: Option<String>,
@@ -454,6 +455,7 @@ pub struct Agent {
     skill_disclosure: Option<bool>,
     allowed_skills: Option<Vec<String>>,
     skill_tool_policy: SkillToolPolicy,
+    result_schema: Option<Value>,
     budget: Option<BudgetOptions>,
     approval_mode: Option<String>,
     retry: Option<bool>,
@@ -482,6 +484,7 @@ impl Agent {
             skills_dir: options.skills_dir,
             skill_disclosure: options.skill_disclosure,
             allowed_skills: options.allowed_skills,
+            result_schema: options.result_schema,
             skill_tool_policy: options
                 .skill_tool_policy
                 .as_deref()
@@ -948,6 +951,7 @@ impl Agent {
             ..SkillsConfig::default()
         };
         config.runtime.skill_tool_policy = self.skill_tool_policy;
+        config.runtime.result_schema = self.result_schema.clone();
         config.runtime.approval_mode =
             parse_binding_approval_mode(self.approval_mode.as_deref(), BindingNameStyle::Node)
                 .map_err(napi::Error::from_reason)?;
@@ -1093,6 +1097,7 @@ mod tests {
                 skill_disclosure: None,
                 allowed_skills: None,
                 skill_tool_policy: None,
+                result_schema: None,
                 api_key: Some("key".into()),
                 api_key_env: None,
                 api_url: None,
@@ -1322,6 +1327,7 @@ mod tests {
             skill_disclosure: None,
             allowed_skills: None,
             skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: Some("http://localhost".into()),
@@ -1347,6 +1353,7 @@ mod tests {
             skill_disclosure: None,
             allowed_skills: None,
             skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1373,6 +1380,7 @@ mod tests {
             skill_disclosure: None,
             allowed_skills: None,
             skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1398,6 +1406,7 @@ mod tests {
             skill_disclosure: None,
             allowed_skills: None,
             skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,

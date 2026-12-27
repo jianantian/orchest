@@ -6,13 +6,13 @@ fixture="$out/source/crates/orchest/tests/fixtures/sdk-runtime-events.json"
 version=$(node -p 'require(process.argv[1]).version.replace("-rc.", "rc")' "$out/source/package.json")
 work=$(mktemp -d "$out/upgrade.XXXXXXXX")
 echo "$work"
-for baseline in 0.4.0 0.5.0; do
+for baseline in 0.4.0 0.5.0 0.6.0; do
   echo "Recovering $baseline sessions with $version"
   old="$work/$baseline"
   uv venv --python "$out/venv/bin/python" "$old"
   uv pip install --python "$old/bin/python" --only-binary :all: "orchest-py==$baseline"
   scenarios=(waiting corrected unknown deny cancel changed-policy)
-  if [[ $baseline == 0.5.0 ]]; then scenarios+=(managed); fi
+  if [[ $baseline != 0.4.0 ]]; then scenarios+=(managed); fi
   for scenario in "${scenarios[@]}"; do
     dir="$work/$baseline/$scenario"
     mkdir -m 700 "$dir"

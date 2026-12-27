@@ -357,13 +357,22 @@ impl ModelAdapter for HandoffRoutingModel {
 
 #[tokio::test]
 async fn handoff_routing_emits_agent_updated() {
+    check_handoff(false).await;
+}
+
+#[tokio::test]
+async fn handoff_cannot_drop_the_root_result_requirement() {
+    check_handoff(true).await;
+}
+
+async fn check_handoff(structured: bool) {
     let billing_config = AgentConfig::builder("billing", "mock/routing")
         .system_prompt("billing agent")
         .max_steps(2)
         .build()
         .unwrap();
 
-    let triage_config = AgentConfig::builder("triage", "mock/routing")
+    let mut triage_config = AgentConfig::builder("triage", "mock/routing")
         .system_prompt("triage agent")
         .max_steps(4)
         .build()
@@ -377,6 +386,9 @@ async fn handoff_routing_emits_agent_updated() {
             nest_history: false,
         });
 
+    if structured {
+        triage_config.runtime.result_schema = Some(json!({"type":"object"}));
+    }
     let model = Arc::new(HandoffRoutingModel {
         call_count: Default::default(),
     });
@@ -396,6 +408,16 @@ async fn handoff_routing_emits_agent_updated() {
             .any(|e| matches!(e, RuntimeEvent::AgentUpdated { .. })),
         "handoff must emit AgentUpdated"
     );
+    if structured {
+        // The target returned ordinary text. It must not complete the root.
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, RuntimeEvent::RunFailed { .. })));
+        assert!(!events
+            .iter()
+            .any(|e| matches!(e, RuntimeEvent::RunCompleted { .. })));
+        return;
+    }
     assert!(
         events
             .iter()

@@ -32,7 +32,7 @@ tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 rusqlite = { version = "0.31", features = ["bundled"] }
 TOML
-cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
+cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,host_completion.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
 cp -R "$src"/orchest/tests/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
 cp -R "$src"/orchest-provider/tests/{discovery.rs,chat_routes.rs,model_protocols.rs,model_protocols} tests/
 cp "$out/source/Cargo.lock" Cargo.lock

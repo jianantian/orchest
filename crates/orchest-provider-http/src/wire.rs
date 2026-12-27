@@ -4,8 +4,7 @@ use orchest_provider_core::sse::{SseDecoder, SseEvent};
 use serde_json::Value;
 use std::collections::HashSet;
 
-mod json;
-pub(crate) use json::parse_json;
+pub(crate) use orchest_protocol::parse_unique_json as parse_json;
 
 pub(crate) fn event_type<'a>(
     label: Option<&'a str>,

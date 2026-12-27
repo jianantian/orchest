@@ -14,6 +14,11 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- AgentConfigBuilder::result_schema and RuntimeConfig::result_schema opt in to a locally validated JSON object on EndTurn. Truncation, duplicate keys and validation failures cannot complete the run. Existing text runs and wire-only output schemas keep their behavior. See the [completion guide](docs/guide/run-completion.md).
+- orchest_protocol::parse_unique_json rejects duplicate keys at any nesting level.
+
 ## [0.6.0]
 
 See the [0.6.0 migration guide](docs/releases/0.6.0.md).

@@ -30,6 +30,7 @@ pub struct FakeHost {
     pub calls: Mutex<Vec<Value>>,
     pub messages: Mutex<Vec<Vec<Message>>>,
     pub multiple: bool,
+    pub structured: bool,
     pub summary: Option<&'static str>,
     pub summaries: Mutex<Vec<Vec<Message>>>,
     pub real_clock: bool,
@@ -66,6 +67,9 @@ impl FakeHost {
             .build()
             .unwrap()
             .with_hook(self.clone());
+        if self.structured {
+            cfg.runtime.result_schema = Some(json!({"type":"object","required":["ack"]}));
+        }
         cfg.execution_description = ExecutionDescription {
             authorization_domain: Some("org".into()),
             policy_revision: Some("p".into()),

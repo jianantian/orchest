@@ -15,7 +15,7 @@ python3 registry.py .
 bash host.sh . /path/to/galac HEAD
 ```
 
-最后一个参数可指定已获取的提交，默认 HEAD。要求原依赖同为 0.4.0 或同为 0.5.0。只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
+最后一个参数可指定已获取的提交，默认 HEAD。要求原依赖统一固定为 0.4.0、0.5.0 或 0.6.0。只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
 
 ## Python 与 Node
 
@@ -33,3 +33,5 @@ mkdir consumer
 先停写、按 SQLite 备份流程保留一致副本和原审批目录。运行检查，重新读取接管位置，核对业务身份、策略和工具版本。已派发但未确认的操作先对账。模型返回 run_completed 或审批流程 settled 都不能单独证明外部动作成功。unknown 必须保持未决，禁止盲目重新派发。
 
 先以原策略恢复旧会话。所有读写端同步升级后再在新会话显式启用受管上下文，每次恢复都要重授历史访问权。旧端无法检查受管标记，回退时隔离新库，核对外部效果再决定如何恢复原备份。
+
+候选构建的 upgrade.sh 从正式 0.4.0、0.5.0 和 0.6.0 各写入六种审批或恢复状态。后两版各加一组受管上下文，共 20 组。用候选 Rust、Node 分别检查 Python 恢复前后的事实。新运行的结构化完成契约需要调用方显式开启。
