@@ -97,16 +97,52 @@ pub async fn read_results(
 }
 
 fn collect(snapshot: Snapshot, query: &ResultQuery) -> Result<CommittedResults, ResultReadError> {
+    let address = &query.address;
+    let events = prefix(&snapshot, address, Prefix::Durable(query.through))?;
+    let through = events.len() as u64;
+    if query.after > through {
+        return Err(ResultReadError::Unconfirmed);
+    }
+    let mut results = Vec::new();
+    project(events, |event, start_seq, work_seq| {
+        if event.seq > query.after {
+            if let Some(outcome) = ResultOutcome::from_terminal(&event.kind) {
+                results.push(CommittedResult {
+                    seq: event.seq,
+                    start_seq,
+                    work_seq,
+                    outcome,
+                });
+            }
+        }
+    })?;
+    Ok(CommittedResults {
+        address: address.clone(),
+        through,
+        results,
+    })
+}
+
+pub(crate) enum Prefix {
+    Durable(Option<u64>),
+    #[cfg(feature = "atif")]
+    Observed(u64),
+}
+
+pub(crate) fn prefix<'a>(
+    snapshot: &'a Snapshot,
+    address: &Address,
+    range: Prefix,
+) -> Result<&'a [super::SessionEvent], ResultReadError> {
     use InspectionError::{CorruptLog, UnsupportedSchema};
     use ResultReadError::{Stale, Unconfirmed, Unsupported};
 
-    let (scope, instance) = snapshot.identity.ok_or(Unsupported)?;
+    let (scope, instance) = snapshot.identity.as_ref().ok_or(Unsupported)?;
     if scope.is_empty() || instance.is_nil() {
         return Err(Unsupported);
     }
-    let address = &query.address;
-    if scope != address.scope
-        || instance != address.instance
+    if scope != &address.scope
+        || *instance != address.instance
         || snapshot.meta.session_id != address.session_id
     {
         return Err(Stale);
@@ -115,15 +151,24 @@ fn collect(snapshot: Snapshot, query: &ResultQuery) -> Result<CommittedResults, 
         .meta
         .check_schema()
         .map_err(|_| UnsupportedSchema)?;
-    let durable = snapshot.durable_seq.ok_or(Unconfirmed)?;
-    if durable > snapshot.events.len() as u64 {
+    let observed = snapshot.events.len() as u64;
+    if snapshot.durable_seq.is_some_and(|end| end > observed) {
         return Err(CorruptLog.into());
     }
-    let through = query.through.unwrap_or(durable);
-    if through > durable || query.after > through {
-        return Err(Unconfirmed);
-    }
-
+    let through = match range {
+        Prefix::Durable(end) => {
+            let durable = snapshot.durable_seq.ok_or(Unconfirmed)?;
+            let end = end.unwrap_or(durable);
+            if end > durable {
+                return Err(Unconfirmed);
+            }
+            end
+        }
+        #[cfg(feature = "atif")]
+        Prefix::Observed(end) if end <= observed => end,
+        #[cfg(feature = "atif")]
+        Prefix::Observed(_) => return Err(Unconfirmed),
+    };
     let events = &snapshot.events[..through as usize];
     check_sequence(1, events).map_err(|_| CorruptLog)?;
     if events
@@ -133,37 +178,32 @@ fn collect(snapshot: Snapshot, query: &ResultQuery) -> Result<CommittedResults, 
         return Err(CorruptLog.into());
     }
 
+    Ok(events)
+}
+
+// Callers only publish the accumulated output after the entire fold succeeds.
+pub(crate) fn project<'a>(
+    events: &'a [super::SessionEvent],
+    mut visit: impl FnMut(&'a super::SessionEvent, u64, Option<u64>),
+) -> Result<(), ResultReadError> {
+    use InspectionError::CorruptLog;
     // Fold the prefix even for incremental reads. Work can span a restart
     // or a checkpoint. Inspect its origin before the terminal clears it.
     let mut projection = SessionProjection::default();
     let mut start_seq = 0;
-    let mut results = Vec::new();
     for event in events {
         match event.kind {
             K::RunStarted { .. } => start_seq = event.seq,
             K::StepEnded { step: u32::MAX, .. } => return Err(CorruptLog.into()),
             _ => {}
         }
-        if event.seq > query.after {
-            if let Some(outcome) = ResultOutcome::from_terminal(&event.kind) {
-                results.push(CommittedResult {
-                    seq: event.seq,
-                    start_seq,
-                    work_seq: projection.inputs.work(),
-                    outcome,
-                });
-            }
-        }
+        visit(event, start_seq, projection.inputs.work());
         projection.apply(event);
         if projection.inputs.invalid || projection.approvals.invalid {
             return Err(CorruptLog.into());
         }
     }
-    Ok(CommittedResults {
-        address: address.clone(),
-        through,
-        results,
-    })
+    Ok(())
 }
 
 impl ResultOutcome {

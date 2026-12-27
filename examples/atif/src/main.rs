@@ -36,10 +36,44 @@ async fn main() -> Result<(), &'static str> {
         .nth(1)
         .ok_or("expected local database path")?;
     let selection = serde_json::from_reader(io::stdin().lock()).map_err(|_| "invalid selection")?;
+    if let Some(mode) = std::env::args_os().nth(2) {
+        if mode != "--atif" {
+            return Err("expected --atif");
+        }
+        let db = SqliteSessionStore::open_reader(path.into())
+            .await
+            .map_err(|_| "reader unavailable")?;
+        let doc = document(&db, &selection).await?;
+        return io::stdout()
+            .lock()
+            .write_all(doc.as_jsonl().as_bytes())
+            .map_err(|_| "write failed");
+    }
     let source = read(path.into(), &selection).await?;
     writeln!(io::stdout().lock(), "{source}").map_err(|_| "write failed")
 }
 
+async fn document(
+    db: &dyn SessionStore,
+    selection: &Selection,
+) -> Result<orchest::trajectory::Trajectory, &'static str> {
+    use orchest::trajectory::{Disclosure, Trajectory};
+    let mut allow = Disclosure::default();
+    allow.text.extend(&selection.text);
+    allow.tools.extend(selection.tools.iter().cloned());
+    allow.outputs.extend(&selection.outputs);
+    Trajectory::committed(
+        &selection.segment,
+        db,
+        &selection.address,
+        selection.through,
+        &allow,
+    )
+    .await
+    .map_err(|_| "trajectory unavailable")
+}
+
+// Independent two-read reference path for the Python coverage check.
 async fn read(path: PathBuf, selection: &Selection) -> Result<Value, &'static str> {
     let db = SqliteSessionStore::open_reader(path)
         .await

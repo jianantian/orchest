@@ -70,6 +70,7 @@ async fn authorized_cut_is_repeatable_and_cannot_cross_recreation() {
         text: vec![],
         outputs: vec![6, 7],
     };
+    let open = document(&db, &selection).await.unwrap();
     let before = read(path.clone(), &selection).await.unwrap();
     assert!(!before.to_string().contains("secret"));
     assert_eq!(
@@ -83,7 +84,12 @@ async fn authorized_cut_is_repeatable_and_cannot_cross_recreation() {
     });
     db.append("s", &log.events()[6..]).await.unwrap();
     assert_eq!(read(path.clone(), &selection).await.unwrap(), before);
+    assert_eq!(
+        document(&db, &selection).await.unwrap().as_jsonl(),
+        open.as_jsonl()
+    );
     selection.through = 8;
+    let closed = document(&db, &selection).await.unwrap();
     let after = read(path.clone(), &selection).await.unwrap();
     assert_eq!(after["terminals"], json!([8]));
     assert_eq!(after["facts"][5]["result"], "e3b1");
@@ -91,6 +97,17 @@ async fn authorized_cut_is_repeatable_and_cannot_cross_recreation() {
     assert!(!after.to_string().contains("secret"));
     selection.outputs.clear();
     selection.tools.clear();
+    let minimal = document(&db, &selection).await.unwrap();
+    assert!(!minimal.as_jsonl().contains("verified"));
+    if let Some(folder) = std::env::var_os("ORCHEST_ATIF_TEST_DOCS") {
+        for (name, doc) in [("before", open), ("after", closed), ("restricted", minimal)] {
+            std::fs::write(
+                std::path::Path::new(&folder).join(format!("{name}.atif.jsonl")),
+                doc.as_jsonl(),
+            )
+            .unwrap();
+        }
+    }
     let restricted = read(path.clone(), &selection).await.unwrap().to_string();
     assert!(!restricted.contains("check") && !restricted.contains("verified"));
     // Optional bridge for the external validator, only for this synthetic fixture.
@@ -98,12 +115,14 @@ async fn authorized_cut_is_repeatable_and_cannot_cross_recreation() {
         std::fs::write(out, format!("{before}\n{after}\n{restricted}\n")).unwrap();
     }
     selection.through = 9;
+    assert!(document(&db, &selection).await.is_err());
     assert!(read(path.clone(), &selection).await.is_err());
     selection.through = 8;
     db.delete("s").await.unwrap();
     db.put_meta(&meta).await.unwrap();
     db.append("s", log.events()).await.unwrap();
     assert!(read(path, &selection).await.is_err());
+    assert!(document(&db, &selection).await.is_err());
 }
 
 #[test]

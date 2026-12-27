@@ -91,6 +91,10 @@
 
 Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见[发布前验收](sdk-productization/issues/015-release-070/spec.md)与[正式包复验](sdk-productization/issues/016-registry-070/spec.md)。
 
+### SDK 共享轨迹（开发版）
+
+galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将 P3 的单段参考转换提升为 [Rust SDK 的可选能力](../guide/trajectories.md)。[三个入口的隔离验证](sdk-productization/issues/023-shared-trajectories/verification.md)覆盖已确认会话、临时运行和单次调用。产品继续持有授权、索引、版本与验收。下方 P3 记录描述各阶段当时的交付范围。
+
 ### SDK 执行证据与轨迹 P3
 
 [P3.0 领域设计](sdk-productization/execution-evidence.md)明确原生执行、宿主任务与 ATIF v2 交换视图的边界。[三端正式包实验](sdk-productization/issues/017-execution-evidence/verification.md)复现一次运行中两份已提交回答与一个根结果的差异。[P3.1 已提交结果补读](sdk-productization/issues/018-committed-results/spec.md)复用存储提供的身份与确认位置，验证[三端只读接入](../guide/committed-results.md)和宿主成本。

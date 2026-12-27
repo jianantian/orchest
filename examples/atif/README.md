@@ -20,6 +20,16 @@ bash scripts/check-atif.sh
 
 测试在临时 SQLite 文件创建多动作、未知结果和迟到结果，覆盖固定上界重读、同名重建、分叉与撤权。无需 API 密钥。
 
+## Rust SDK 直接生成
+
+产品接入可直接启用 [Rust 的 atif 功能](../../docs/guide/trajectories.md)，无需 Python。使用下方相同的选择文件，在数据库路径后加 `--atif` 即可把单份 ATIF 文档写到标准输出。
+
+```bash
+cargo run --locked -q -p orchest-atif-example -- "$db" --atif < "$selection"
+```
+
+下方不带开关的路径继续供独立核对授权事实和多段组合使用。SDK 生成的文档已经是 JSONL，无需再送入 Python 转换程序。
+
 ## 宿主如何使用
 
 宿主先验证访问资格，从自己保存的绑定取得数据库路径、地址和已确认的 `through`。本例只处理同一不可变实例的 `1..=through` 前缀。读取进程需要有权在本地处理完整快照，包括后续事件和终态正文。**不能把请求方提供的地址、路径或白名单直接作为授权。**

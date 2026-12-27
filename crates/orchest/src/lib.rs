@@ -19,5 +19,7 @@ pub mod skill;
 pub mod telemetry;
 pub(crate) mod tokenizer;
 pub mod tool;
+#[cfg(feature = "atif")]
+pub mod trajectory;
 
 pub use run::{LlmWatcher, Watcher, WatcherAction};
