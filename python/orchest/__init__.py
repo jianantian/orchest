@@ -13,6 +13,7 @@ from .orchest_py import (
     _NativeRun,
     approval_session,
     inspect_session,
+    read_results,
     reliable_input,
     _start_asr_stream,
     complete,
@@ -180,6 +181,52 @@ class InputAddress(TypedDict):
     scope: str
     instance: str
     session_id: str
+
+
+class ResultQuery(TypedDict):
+    address: InputAddress
+    after: NotRequired[int]
+    through: NotRequired[int | None]
+
+
+class _Completed(TypedDict):
+    kind: Literal["completed"]
+    output: Any
+    stop_reason: str | dict[str, str]
+
+
+class _Failed(TypedDict):
+    kind: Literal["failed"]
+    failure_kind: Literal["BudgetExceeded", "MaxStepsReached", "ContextWindowExceeded", "Other"]
+
+
+class _Aborted(TypedDict):
+    kind: Literal["aborted"]
+    cancel_reason: CancelReason | None
+
+
+class CommittedResult(TypedDict):
+    seq: int
+    start_seq: int
+    work_seq: int | None
+    outcome: _Completed | _Failed | _Aborted
+
+
+class _ResultPage(TypedDict):
+    kind: Literal["page"]
+    address: InputAddress
+    through: int
+    results: list[CommittedResult]
+
+
+class _ReadError(TypedDict):
+    kind: Literal["error"]
+    error: Literal["invalid", "stale", "unsupported", "unconfirmed", "storage_missing",
+                   "session_missing", "empty_log", "corrupt_log", "unsupported_schema",
+                   "permission_denied", "read_conflict", "storage_error"]
+
+
+CommittedResults: TypeAlias = _ResultPage | _ReadError
 
 
 class InputStatus(TypedDict):
@@ -637,6 +684,7 @@ __all__ = [
     "SessionOptions",
     "approval_session",
     "inspect_session",
+    "read_results", "ResultQuery", "CommittedResult", "CommittedResults",
     "reliable_input",
     "InputAddress", "InputRequest", "InputReceipt", "InputResult", "InputStatus",
     "Observation",

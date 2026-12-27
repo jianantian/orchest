@@ -924,6 +924,52 @@ class InputAddress(TypedDict):
     session_id: str
 
 
+class ResultQuery(TypedDict):
+    address: InputAddress
+    after: NotRequired[int]
+    through: NotRequired[int | None]
+
+
+class _Completed(TypedDict):
+    kind: Literal["completed"]
+    output: Any
+    stop_reason: str | dict[str, str]
+
+
+class _Failed(TypedDict):
+    kind: Literal["failed"]
+    failure_kind: Literal["BudgetExceeded", "MaxStepsReached", "ContextWindowExceeded", "Other"]
+
+
+class _Aborted(TypedDict):
+    kind: Literal["aborted"]
+    cancel_reason: CancelReason | None
+
+
+class CommittedResult(TypedDict):
+    seq: int
+    start_seq: int
+    work_seq: int | None
+    outcome: _Completed | _Failed | _Aborted
+
+
+class _ResultPage(TypedDict):
+    kind: Literal["page"]
+    address: InputAddress
+    through: int
+    results: list[CommittedResult]
+
+
+class _ReadError(TypedDict):
+    kind: Literal["error"]
+    error: Literal["invalid", "stale", "unsupported", "unconfirmed", "storage_missing",
+                   "session_missing", "empty_log", "corrupt_log", "unsupported_schema",
+                   "permission_denied", "read_conflict", "storage_error"]
+
+
+CommittedResults: TypeAlias = _ResultPage | _ReadError
+
+
 class InputStatus(TypedDict):
     state: Literal["accepted", "included", "withdrawn", "completed", "failed", "cancelled"]
     accepted: int
@@ -1049,6 +1095,7 @@ class SessionOptions(TypedDict):
 
 async def reliable_input(session: SessionOptions, request: InputRequest) -> InputResult: ...
 async def approval_session(session: SessionOptions, reply: ApprovalReply | None = None) -> ApprovalResult: ...
+async def read_results(session: SessionOptions, query: ResultQuery) -> CommittedResults: ...
 async def inspect_session(session: SessionOptions) -> SessionInspection: ...
 
 class Run:

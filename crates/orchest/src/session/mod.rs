@@ -17,3 +17,5 @@ pub use sqlite::SqliteSessionStore;
 pub use store::{CheckpointPolicy, InMemorySessionStore, SessionError, SessionMeta, SessionStore};
 pub mod approval;
 pub mod input;
+pub mod results;
+pub use input::Address;

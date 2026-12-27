@@ -218,3 +218,18 @@ pub fn approval_session<'py>(
         Python::attach(|py| wire_event_to_dict(py, &result))
     })
 }
+
+/// Read committed terminal outputs from an authorized local Session.
+#[pyfunction]
+pub fn read_results<'py>(
+    py: Python<'py>,
+    session: &Bound<'_, PyDict>,
+    query: &Bound<'_, PyDict>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let options = session_options(session)?;
+    let value = input_json(py, query)?;
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let result = options.read_results(value).await;
+        Python::attach(|py| wire_event_to_dict(py, &result))
+    })
+}

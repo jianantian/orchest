@@ -321,3 +321,34 @@ pub(super) async fn input_wire(
         Err(e) => serde_json::json!({"error":e}),
     }
 }
+
+impl BindingSessionOptions {
+    /// Explicit body read. Never widen a metadata inspection or input receipt.
+    pub async fn read_results(self, mut value: Value) -> Value {
+        use crate::session::results::{read_results, ResultQuery, ResultReadError as E};
+        let result = async {
+            for field in ["after", "through"] {
+                if let Some(v) = value.get_mut(field) {
+                    if let Some(s) = v.as_str() {
+                        *v = Value::from(s.parse::<u64>().map_err(|_| E::Invalid)?);
+                    }
+                }
+            }
+            let query: ResultQuery = serde_json::from_value(value).map_err(|_| E::Invalid)?;
+            if query.address.session_id != self.session_id {
+                return Err(E::Stale);
+            }
+            let reader = SqliteSessionStore::open_reader(self.path).await?;
+            read_results(&reader, &query).await
+        }
+        .await;
+        match result {
+            Ok(page) => {
+                let mut value = serde_json::json!(page);
+                value["kind"] = "page".into();
+                value
+            }
+            Err(error) => serde_json::json!({"kind":"error","error":error}),
+        }
+    }
+}

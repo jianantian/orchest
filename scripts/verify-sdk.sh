@@ -47,4 +47,4 @@ cp js/tests/*.test.cjs "${fixtures[@]}" "$sdk/js/tests/"
 
 ORCHEST_TEST_PYTHON="$python" ORCHEST_TEST_NODE="$sdk" \
   cargo test --locked -p orchest --features sqlite-session \
-    --test approval_recovery -- --ignored --exact cross_language cross_language_denied
+    --test approval_recovery --test committed_results -- --ignored --exact cross_language cross_language_denied cross_language_results

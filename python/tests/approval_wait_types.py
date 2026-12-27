@@ -18,3 +18,24 @@ async def check_wait(run: Run) -> RuntimeEvent:
     else:
         assert_never(result)
     return result
+
+
+async def check_results() -> None:
+    from orchest import read_results
+
+    result = await read_results(
+        {"session_id": "s", "sqlite_path": "session.db"},
+        {"address": {"session_id": "s", "scope": "db", "instance": "id"}},
+    )
+    if result["kind"] == "page":
+        assert_type(result["through"], int)
+        for record in result["results"]:
+            outcome = record["outcome"]
+            if outcome["kind"] == "completed":
+                assert_type(outcome["stop_reason"], str | dict[str, str])
+            elif outcome["kind"] == "failed":
+                _ = outcome["failure_kind"]
+            elif outcome["kind"] == "aborted":
+                _ = outcome["cancel_reason"]
+            else:
+                assert_never(outcome)

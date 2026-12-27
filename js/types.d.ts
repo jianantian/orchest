@@ -693,3 +693,24 @@ export type InputResult = { receipt: InputReceipt } | {
   error: "unsupported" | "busy" | "stale" | "conflict" | "missing" | "invalid" |
     "closed" | "included" | "corrupt" | "storage" | "pending";
 };
+
+/** Authorized Session instance and event range (after, through]. Defaults to the full confirmed prefix. */
+export interface ResultQuery {
+  address: InputAddress;
+  after?: SessionInteger;
+  through?: SessionInteger | null;
+}
+export interface CommittedResult {
+  seq: SessionInteger;
+  start_seq: SessionInteger;
+  work_seq: SessionInteger | null;
+  outcome:
+    | { kind: "completed"; output: unknown; stop_reason: StopReason }
+    | { kind: "failed"; failure_kind: RunFailureKind }
+    | { kind: "aborted"; cancel_reason: CancelReason | null };
+}
+export type CommittedResults =
+  | { kind: "page"; address: InputAddress; through: SessionInteger; results: CommittedResult[] }
+  | { kind: "error"; error: "invalid" | "stale" | "unsupported" | "unconfirmed" |
+      "storage_missing" | "session_missing" | "empty_log" | "corrupt_log" |
+      "unsupported_schema" | "permission_denied" | "read_conflict" | "storage_error" };

@@ -1,6 +1,7 @@
 export { approvalSession };
 export { reliableInput };
 export { inspectSession };
+export { readResults };
 export { Agent };
 export { EvidenceStore };
 export { Run };
@@ -231,6 +232,12 @@ declare class Agent extends native.Agent {
      */
     resumeSession(session: SessionOptions, input?: string): Promise<Run>;
 }
+/** Read terminal outputs from an authorized SQLite session without resuming it.
+ * @param {import("./types").LocalSession} session
+ * @param {import("./types").ResultQuery} query
+ * @returns {Promise<import("./types").CommittedResults>}
+ */
+declare function readResults(session: import("./types").LocalSession, query: import("./types").ResultQuery): Promise<import("./types").CommittedResults>;
 /** Read a SQLite session without starting a run.
  * @param {import("./types").LocalSession} session
  */
