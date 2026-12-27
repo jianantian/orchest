@@ -57,6 +57,13 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
+      - name: Verify offline ATIF projections against synthetic Session facts
+        run: |
+          python -m venv "$RUNNER_TEMP/atif"
+          export ATIF_PYTHON="$RUNNER_TEMP/atif/bin/python"
+          "$ATIF_PYTHON" -m pip install --only-binary=:all: 'atif[pydantic]==2.0.0'
+          bash scripts/check-atif.sh
+
       - name: Replay tool turns through local and MCP dispatch
         run: bash scripts/protocol-audit/run.sh
 

@@ -1594,6 +1594,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "orchest-atif-example"
+version = "0.0.0"
+dependencies = [
+ "orchest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "orchest-node"
 version = "0.7.0"
 dependencies = [

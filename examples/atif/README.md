@@ -1,0 +1,63 @@
+# 从已确认的 Session 导出 ATIF v2
+
+这是一个独立的离线参考程序。Rust 端使用本分支的[只读结果查询](../../docs/guide/committed-results.md)和 Session 快照，Python 端生成 [ATIF v2.0](https://atif.harborframework.com/spec/v2.0) 合并文档。SDK 运行时不依赖 ATIF。已发布的 0.7.0 可以生成源文件，编译读取端需要本分支。
+
+## 先用合成数据跑通
+
+在仓库根目录执行。依赖只装进临时环境。
+
+```bash
+work=$(mktemp -d)
+python3.12 -m venv "$work/venv"
+export ATIF_PYTHON="$work/venv/bin/python"
+"$ATIF_PYTHON" -m pip install 'atif[pydantic]==2.0.0'
+bash scripts/check-atif.sh
+```
+
+测试在临时 SQLite 文件创建多动作、未知结果和迟到结果，覆盖固定上界重读、同名重建、分叉与撤权。无需 API 密钥。
+
+## 宿主如何使用
+
+宿主先验证访问资格，从自己保存的绑定取得数据库路径、地址和已确认的 `through`。本例只处理同一不可变实例的 `1..=through` 前缀。读取进程需要有权在本地处理完整快照，包括后续事件和终态正文。**不能把请求方提供的地址、路径或白名单直接作为授权。**
+
+为每个来源分配独立的、不含业务信息的 `segment` 标识，并在宿主保管反查关系。由宿主生成以下形状的受限输入文件。示意值需替换为真实绑定。
+
+```json
+{
+  "segment": "segment-1",
+  "address": {
+    "scope": "host-stored-scope",
+    "session_id": "host-stored-session",
+    "instance": "00000000-0000-0000-0000-000000000001"
+  },
+  "through": 20,
+  "text": [3, 13, 16, 18],
+  "tools": ["logs"],
+  "outputs": [10]
+}
+```
+
+- 最小授权允许披露结构、序号、结束分类及缺口。省略三个列表时不传消息正文、工具名或返回内容。若结构也不可见，宿主应拒绝导出。
+- `text` 放行相应消息的全部普通文本块，追加输入以真正纳入时的序号为准。`tools` 按名称放行本段所有同名调用。`outputs` 按结果序号放行可关联、已派发且已返回的完整内容，非字符串转为 JSON 文本。三者都没有内容审查功能，授权前需考虑正文中的秘密。更细的脱敏应在跨越信任边界前完成。
+- 不传原始调用 ID、工具参数、推理块、附件、原始错误消息和独立的终态正文。每个可见动作按段、序号、块位置标识。仅在同一执行步骤内关联。重名歧义、孤立结果或矛盾事件留下缺口。`returned` 只表示有返回，工具可能报错。外部效果仍由宿主核对。
+
+在可信环境设置 `db` 和 `selection` 两个路径变量。源文件、输出和临时目录均须受控。以下示例通过管道传递已筛选的事实，核对后才保留最终文件。
+
+```bash
+set -euo pipefail
+umask 077
+read_segment() {
+  cargo run --locked -q -p orchest-atif-example -- "$db" < "$selection"
+}
+read_segment | "$ATIF_PYTHON" examples/atif/adapter.py > "$work/pending"
+read_segment | "$ATIF_PYTHON" examples/atif/adapter.py --check "$work/pending"
+mv "$work/pending" "$work/segment.atif.jsonl"
+```
+
+复查或交付前重新授权，重新生成选择文件。`--check` 先用官方校验器检查，再从原生步骤还原授权事实，对照工具归属、终态位置和全部资料，最后严格比较本程序的确定性字节格式。重排键或另加字段也会被拒绝。来源必须来自可信读取端，不能从待验文件反推。授权失效时，宿主还需撤回已分发副本或限制其访问。
+
+## 组合与限制
+
+Python 入口每行接受一段受信任的筛选结果。多个段可同文档并列。仅当宿主能证明分叉点为已提供父段的末尾，且父前缀仍可披露时，才可给纯新增的子段指定 `fork_of`。适配器保留原步骤归属。切换 Runtime、恢复和重试都不自动产生分叉。
+
+默认不写用量。宿主若有符合 ATIF 口径的单步输入和输出总数，可在相应事实上补充 `metrics`。累计预算、截断内容、未采集的尝试、费用和宿主验收不能由此推算。压缩和交接只记录边界。产物只用于复查，不支持原始事件重放、恢复会话、重新派发或结算。详见[验证记录](../../docs/iteration/sdk-productization/issues/020-atif/verification.md)。
