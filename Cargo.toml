@@ -13,6 +13,7 @@ members = [
     "crates/orchest-node",
     "examples/demo/briefing-desk",
     "examples/demo/research-pipeline",
+    "examples/rust/session-store-contract",
 ]
 
 # Shared package metadata (ADR-0003). Published crates are released in

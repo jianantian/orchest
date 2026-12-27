@@ -32,21 +32,21 @@ Tool / MCP / Skill are distinct layers:
 
 | You use | Packages | Availability |
 |---------|----------|----------------|
-| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.4.0](https://github.com/jianantian/orchest/releases/tag/v0.4.0) |
-| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.4.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.4.0) |
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.5.0](https://github.com/jianantian/orchest/releases/tag/v0.5.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.5.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.5.0) |
 
-For the 0.5.0 release candidate, see the [upgrade guide](docs/releases/0.5.0.md) and [Rust run controls](docs/guide/run-controls.md).
+For 0.5.0, see the [upgrade guide](docs/releases/0.5.0.md) and [Rust run controls](docs/guide/run-controls.md).
 
 Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. See the [0.3.0 migration guide](docs/guide/migration-0.3.0.md) before upgrading persisted sessions. The [SDK changelog](./CHANGELOG-SDK.md) lists the Rust version used for each released SDK.
 
 ### Rust
 
-Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.4.0).
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.5.0).
 
 ```toml
 [dependencies]
-orchest = "0.4"
-orchest-provider = { version = "0.4", features = ["llm"] }
+orchest = "0.5"
+orchest-provider = { version = "0.5", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
