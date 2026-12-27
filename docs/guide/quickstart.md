@@ -25,14 +25,14 @@
 
 ```toml
 [dependencies]
-orchest = "0.4"
-orchest-provider = { version = "0.4", features = ["llm"] }
+orchest = "0.5"
+orchest-provider = { version = "0.5", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde_json = "1"
 ```
 
-> Rust `0.4.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.4.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
+> Rust `0.5.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.5.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
 
 ## 3. 配置 provider
 

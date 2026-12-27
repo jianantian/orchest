@@ -1,6 +1,6 @@
 # Orchest SDK 产品化路线图
 
-2026-12-27 · 公开基线为 [0.4.0](../../releases/0.4.0.md)。P0.1 [本地验收通过](issues/001-approval-wait/spec.md#本地验收记录)，尚未发布。P0.2 [候选制品与 galac 本地验收通过](candidate.md)。P0.3 [运行控制与 0.5.0 本机发布预演通过](controls.md)。先完成[远端矩阵与正式发布](../../releases/0.5.0.md)，下一项 SDK 开发为 P1.1。
+2026-12-27 · 当前公开版 [0.5.0](../../releases/0.5.0.md) 已完成 [P0.1 审批类型](issues/001-approval-wait/spec.md)、[P0.2 旧会话升级](candidate.md)、[P0.3 宿主控制](controls.md)和[正式制品复验](issues/006-registry/spec.md)。下一项 SDK 开发为 P1.1。
 
 ## 目标和分工
 
