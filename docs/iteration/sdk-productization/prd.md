@@ -91,3 +91,5 @@ P0.1 的类型修复可以独立交付。P0.2 不依赖 P0.3 新增 API。P1.1 �
 [P3.0 领域设计](execution-evidence.md)沿用 Session v2 和根运行契约，验证独立消费者能否找回已提交结果，并把有出处的事实用于跨 Runtime 复查。优先验证授权、确认位置、结果关联和不可补全的缺口。[范围与验收](issues/017-execution-evidence/spec.md)限定本批为设计及证据基线。后续按实测决定最小只读增量、仓外适配与宿主验证顺序。
 
 [P3.1 已提交结果补读](issues/018-committed-results/spec.md)为已有持久会话增加独立的只读结果查询，按实例和确认范围取回各段终态。普通运行和诊断入口保持原有权限边界。
+
+[SQLite 宿主兼容性](issues/019-sqlite-compat/spec.md)先消除内置存储与 SQLx 的原生链接冲突。

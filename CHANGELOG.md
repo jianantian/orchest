@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Changed
+
+- Optional Session and evidence storage now use rusqlite 0.39, compatible with SQLx 0.9 using libsqlite3-sys 0.37. Rust hosts pinning older SQLite bindings must align their native dependency. The on-disk schemas are unchanged. SQLite reads past the signed integer range now return no events instead of wrapping to the beginning.
+
 ### Added
 
 - Rust `session::results::read_results`, Python `read_results` and Node `readResults` return confirmed Session results within an instance-bound event range. See [reading committed results](docs/guide/committed-results.md).

@@ -203,3 +203,26 @@ async fn same_name_and_length_cannot_reuse_a_sqlite_observation() {
         c.observation.unwrap().instance
     );
 }
+
+#[tokio::test]
+async fn signed_sqlite_positions_never_wrap_to_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sessions");
+    let store = Db::open(&path).unwrap();
+    seed(&store).await;
+    assert!(store.read("s", u64::MAX).await.unwrap().is_empty());
+    assert!(store.read_event("s", u64::MAX).await.unwrap().is_none());
+
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute("UPDATE session_events SET seq = -1", [])
+        .unwrap();
+    assert_eq!(inspect_session(&store, "s").await, Err(E::CorruptLog));
+    assert!(store.append("s", &[]).await.is_err());
+
+    sql.execute("UPDATE session_events SET seq = ?1", [i64::MAX])
+        .unwrap();
+    let mut next = store.read("s", 1).await.unwrap();
+    next[0].seq = i64::MAX as u64 + 1;
+    assert!(store.append("s", &next).await.is_err());
+    assert_eq!(store.read("s", 0).await.unwrap().len(), 1);
+}

@@ -70,3 +70,9 @@ Rust 按 ResultOutcome 枚举匹配。Python 与 Node 使用表中字段。Node 
 - 区间限制返回内容。当前实现仍读取整份快照并从头重建所需前缀。建议在重连或完成通知后批量补读，避免每个 token 或每个输入分别轮询。补读无法找回入账前已截断的日志或已删除的原件。
 
 参见[同一数据库的三端测试](../../crates/orchest/tests/committed_results.rs)和[验证记录](../iteration/sdk-productization/issues/018-committed-results/verification.md)。
+
+## Rust 宿主已有 SQLite 时
+
+本分支的 sqlite-session 和 session-evidence 共用可选的 rusqlite 0.39。已验证 SQLx 0.9.0 与其共同解析到 libsqlite3-sys 0.37.0。用 `cargo tree -i libsqlite3-sys` 核对实际消费者。只在需要内置存储时开启对应功能。宿主已有业务库时，保持原有业务表、Session 文件与证据文件的归属和访问边界。
+
+直接锁定 rusqlite 0.31 或其他不兼容原生链接的程序，需要先统一驱动及锁文件，或继续使用自有 SessionStore。已发布的 0.7.0 仍用旧驱动。此次调整无需迁移表结构。升级前可在隔离副本测试恢复和未决操作，副本的存储域可能不同，不要沿用原文件的地址。见[兼容性记录](../iteration/sdk-productization/issues/019-sqlite-compat/spec.md)。

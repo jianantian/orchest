@@ -372,7 +372,7 @@ impl SessionStore for SqliteSessionStore {
                     |row| row.get(0),
                 )
                 .map_err(storage)?;
-            check_sequence(last as u64 + 1, &events)?;
+            check_sequence(u64::try_from(last).map_err(storage)? + 1, &events)?;
             {
                 let mut stmt = tx
                     .prepare(
@@ -381,7 +381,7 @@ impl SessionStore for SqliteSessionStore {
                     )
                     .map_err(storage)?;
                 for (seq, json) in rows {
-                    stmt.execute(params![id, seq as i64, json])
+                    stmt.execute(params![id, i64::try_from(seq).map_err(storage)?, json])
                         .map_err(storage)?;
                 }
             }
@@ -397,6 +397,10 @@ impl SessionStore for SqliteSessionStore {
         from_seq: u64,
     ) -> Result<Vec<SessionEvent>, SessionError> {
         let id = session_id.to_string();
+        // SQLite INTEGER is signed. A larger starting position is past every stored row.
+        let Ok(from_seq) = i64::try_from(from_seq) else {
+            return Ok(Vec::new());
+        };
         let rows: Vec<String> = self
             .with_conn(move |c| {
                 let mut stmt = c
@@ -406,7 +410,7 @@ impl SessionStore for SqliteSessionStore {
                     )
                     .map_err(storage)?;
                 let rows = stmt
-                    .query_map(params![id, from_seq as i64], |row| row.get(0))
+                    .query_map(params![id, from_seq], |row| row.get(0))
                     .map_err(storage)?
                     .collect::<Result<Vec<String>, _>>()
                     .map_err(storage)?;

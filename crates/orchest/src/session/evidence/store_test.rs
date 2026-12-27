@@ -107,3 +107,21 @@ fn evidence_file_is_created_private() {
         Err(EvidenceError::UnsafeFilePermissions)
     ));
 }
+
+#[test]
+fn negative_expiry_count_is_a_storage_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Database::open(
+        dir.path().join("evidence.sqlite"),
+        EvidenceLimits::default(),
+    )
+    .unwrap();
+    let id = RunId::new();
+    db.conn
+        .execute(
+            "INSERT INTO captures (instance, expired_records) VALUES (?1, -1)",
+            [id.0.to_string()],
+        )
+        .unwrap();
+    assert!(matches!(db.read(id, 0, 1), Err(EvidenceError::Storage)));
+}

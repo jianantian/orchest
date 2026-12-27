@@ -30,7 +30,7 @@ async-trait = "0.1"
 tokio = { version = "1", features = ["full"] }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
 TOML
 cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,host_completion.rs,model_attempt.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
 cp -R "$src"/orchest/tests/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
