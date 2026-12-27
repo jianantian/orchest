@@ -58,16 +58,6 @@ const TOOL_RETRY_BASE_DELAY: Duration = Duration::from_millis(10);
 
 // ── Message enum ─────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone)]
-pub(crate) struct SteerCmd {
-    pub instruction: String,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct InjectCmd {
-    pub message: String,
-}
-
 pub(crate) enum AgentMsg {
     RunStep,
     Subscribe(mpsc::Sender<RuntimeEvent>),
@@ -77,12 +67,11 @@ pub(crate) enum AgentMsg {
         wave_bus: std::sync::Arc<dyn FanoutWaveBus>,
         watcher_index: usize,
     },
-    Steer(SteerCmd),
+    Input(super::LiveInput, Option<tokio::sync::oneshot::Sender<()>>),
     Instruction {
         key: String,
         text: Option<String>,
     },
-    Inject(InjectCmd),
     /// Wakes the worker after its cancel token was set.
     Cancel,
 }
@@ -203,7 +192,9 @@ pub(crate) struct AgentRunArgs {
 
 // ── WorkerActor ───────────────────────────────────────────────────────────────
 
-pub(crate) struct WorkerActor;
+pub(crate) struct WorkerActor {
+    pub(super) endpoint: Arc<std::sync::Mutex<Option<ActorRef<AgentMsg>>>>,
+}
 
 impl Actor for WorkerActor {
     type Msg = AgentMsg;
@@ -490,6 +481,11 @@ impl Actor for WorkerActor {
         };
 
         myself.cast(AgentMsg::RunStep)?;
+        // RunStarted precedes validation. Only a successfully initialized worker
+        // may receive live commands, including on supervised restart.
+        if let Ok(mut slot) = self.endpoint.lock() {
+            *slot = Some(myself.clone());
+        }
 
         Ok(AgentRunState {
             run_id,
@@ -570,20 +566,26 @@ impl Actor for WorkerActor {
                     watcher_index,
                 ));
             }
-            AgentMsg::Steer(cmd) => {
-                state.log.append(SessionEventKind::SystemMessage {
-                    content: vec![ContentBlock::Text(cmd.instruction)],
-                });
+            AgentMsg::Input(input, ack) => {
+                if !state.finished && !state.cancel.is_cancelled() {
+                    let entry = match input {
+                        super::LiveInput::Message(text) => SessionEventKind::UserMessage {
+                            content: vec![ContentBlock::Text(text)],
+                        },
+                        super::LiveInput::Steer(text) => SessionEventKind::SystemMessage {
+                            content: vec![ContentBlock::Text(text)],
+                        },
+                    };
+                    state.log.append(entry);
+                    if let Some(ack) = ack {
+                        let _ = ack.send(());
+                    }
+                }
             }
             AgentMsg::Instruction { key, text } => {
                 state
                     .log
                     .append(SessionEventKind::InstructionChanged { key, text });
-            }
-            AgentMsg::Inject(cmd) => {
-                state.log.append(SessionEventKind::UserMessage {
-                    content: vec![ContentBlock::Text(cmd.message)],
-                });
             }
             AgentMsg::Cancel => {
                 abort_run(state).await;

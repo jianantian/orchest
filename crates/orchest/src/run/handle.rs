@@ -11,12 +11,13 @@ use tokio::task::JoinHandle;
 
 use crate::events::{RunFailureKind, RuntimeEvent};
 
-use super::actor::{AgentMsg, InjectCmd, SteerCmd};
+use super::actor::AgentMsg;
 use super::cancel::{CancelToken, Cancellation};
 use super::config::RunId;
 use super::request::{PendingRequest, RequestBus, RequestError, RequestId, RequestResponse};
 use super::supervisor::SupervisorMsg;
 use super::watcher::Watcher;
+use super::LiveInput;
 
 pub type EventReceiver = mpsc::Receiver<RuntimeEvent>;
 
@@ -181,9 +182,7 @@ impl ChildRunHandle {
     pub fn inject_message(&self, msg: &str) {
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
-                let _ = aref.cast(AgentMsg::Inject(InjectCmd {
-                    message: msg.to_string(),
-                }));
+                let _ = aref.cast(AgentMsg::Input(LiveInput::Message(msg.to_string()), None));
             }
         }
     }
@@ -192,9 +191,10 @@ impl ChildRunHandle {
     pub fn steer(&self, instruction: &str) {
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
-                let _ = aref.cast(AgentMsg::Steer(SteerCmd {
-                    instruction: instruction.to_string(),
-                }));
+                let _ = aref.cast(AgentMsg::Input(
+                    LiveInput::Steer(instruction.to_string()),
+                    None,
+                ));
             }
         }
     }
@@ -221,7 +221,10 @@ impl ChildRunHandle {
             if self.actor_ref.lock().ok().and_then(|g| g.clone()).is_some() {
                 break;
             }
-            notified.await;
+            tokio::select! {
+                _ = notified => {},
+                _ = self.wait_completion() => return rx,
+            }
         }
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
@@ -291,8 +294,8 @@ pub struct RunHandle {
     pub(crate) delivery_stats: super::delivery::SharedDeliveryStats,
     /// Current worker actor reference.
     ///
-    /// The supervisor writes this after the initial worker spawn and rewrites it
-    /// after a supervised restart. The mutex is required because public handle
+    /// A worker publishes itself only after successful initialization.
+    /// The supervisor clears it on restart. The mutex is required because public handle
     /// methods and watcher reattachment tasks can read the current actor
     /// concurrently while the supervisor swaps in the restarted actor.
     pub(crate) actor_ref: Arc<Mutex<Option<ActorRef<AgentMsg>>>>,
@@ -302,6 +305,7 @@ pub struct RunHandle {
     /// Background task that owns the actor lifecycle.
     pub(crate) actor_join: JoinHandle<()>,
     pub(crate) task_done: watch::Receiver<()>,
+    pub(super) result: watch::Receiver<Option<super::RunOutcome>>,
     pub(crate) request_bus: RequestBus,
     /// Shared delegated-child registry for this run tree.
     pub(crate) child_registry: ChildRunRegistry,
@@ -352,10 +356,12 @@ impl RunHandle {
     /// dropped, and no further tool call is dispatched. A tool that is not
     /// interruptible finishes and its result is recorded. The run then ends
     /// with `RunAborted` carrying `cancellation.reason`, unless it had already
-    /// finished. Returns `false` when the run was already cancelled; repeated
-    /// calls have no further effect.
+    /// finished. Returns `false` after shutdown or a previous cancellation.
+    /// A true return confirms the request. Read [`Self::outcome`] for the result.
     pub fn cancel(&self, cancellation: Cancellation) -> bool {
-        cancel_run(&self.cancel, &self.actor_ref, cancellation)
+        self.task_done.has_changed().is_ok()
+            && self.result.has_changed().is_ok()
+            && cancel_run(&self.cancel, &self.actor_ref, cancellation)
     }
 
     /// Why the run was cancelled, once it is.
@@ -377,13 +383,12 @@ impl RunHandle {
             .clone()
     }
 
+    /// Best effort only. Use [`Self::submit_live`] when acceptance matters.
     /// Inject a user-role message into the running agent's conversation.
     pub fn inject_message(&self, msg: &str) {
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
-                let _ = aref.cast(AgentMsg::Inject(InjectCmd {
-                    message: msg.to_string(),
-                }));
+                let _ = aref.cast(AgentMsg::Input(LiveInput::Message(msg.to_string()), None));
             }
         }
     }
@@ -392,9 +397,10 @@ impl RunHandle {
     pub fn steer(&self, instruction: &str) {
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
-                let _ = aref.cast(AgentMsg::Steer(SteerCmd {
-                    instruction: instruction.to_string(),
-                }));
+                let _ = aref.cast(AgentMsg::Input(
+                    LiveInput::Steer(instruction.to_string()),
+                    None,
+                ));
             }
         }
     }
@@ -418,7 +424,10 @@ impl RunHandle {
             if self.actor_ref.lock().ok().and_then(|g| g.clone()).is_some() {
                 break;
             }
-            notified.await;
+            tokio::select! {
+                _ = notified => {},
+                _ = self.wait_for_task() => return rx,
+            }
         }
         if let Ok(guard) = self.actor_ref.lock() {
             if let Some(ref aref) = *guard {
@@ -453,7 +462,10 @@ impl RunHandle {
                 let _ = ack_rx.await;
                 return;
             }
-            notified.await;
+            tokio::select! {
+                _ = notified => {},
+                _ = self.wait_for_task() => return,
+            }
         }
     }
 

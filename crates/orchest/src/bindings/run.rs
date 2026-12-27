@@ -179,7 +179,6 @@ pub struct BindingRunStream {
     reading: AsyncMutex<Option<EventReceiver>>,
     closing: CancellationToken,
     exhausted: AtomicBool,
-    terminal: Mutex<Option<RuntimeEvent>>,
 }
 
 impl BindingRunStream {
@@ -194,7 +193,6 @@ impl BindingRunStream {
             reading: AsyncMutex::new(Some(events)),
             closing: CancellationToken::new(),
             exhausted: AtomicBool::new(false),
-            terminal: Mutex::new(None),
         }
     }
 
@@ -209,24 +207,9 @@ impl BindingRunStream {
             }
             event = receiver.recv() => event,
         };
-        match &event {
-            Some(event @ RuntimeEvent::RequestOpened { request, .. })
-                if request.kind.as_str() == crate::run::RequestKind::DURABLE_APPROVAL
-                    && request.payload.get("key").is_some() =>
-            {
-                *self.terminal() = Some(event.clone())
-            }
-            Some(RuntimeEvent::RunRestarted { .. }) => *self.terminal() = None,
-            Some(
-                event @ (RuntimeEvent::RunCompleted { .. }
-                | RuntimeEvent::RunFailed { .. }
-                | RuntimeEvent::RunAborted { .. }),
-            ) => *self.terminal() = Some(event.clone()),
-            Some(_) => {}
-            None => {
-                reading.take();
-                self.exhausted.store(true, Ordering::Release);
-            }
+        if event.is_none() {
+            reading.take();
+            self.exhausted.store(true, Ordering::Release);
         }
         event
     }
@@ -240,9 +223,11 @@ impl BindingRunStream {
             });
         }
         self.run.join().await;
-        self.terminal()
-            .clone()
-            .ok_or(BindingRunError::MissingResult)
+        self.run
+            .handle
+            .outcome()
+            .map(RuntimeEvent::from)
+            .map_err(|_| BindingRunError::MissingResult)
     }
 
     pub fn cancel(&self, cancellation: Cancellation) -> bool {
@@ -279,11 +264,5 @@ impl BindingRunStream {
         self.stop_reading();
         self.reading.lock().await.take();
         self.run.join().await;
-    }
-
-    fn terminal(&self) -> MutexGuard<'_, Option<RuntimeEvent>> {
-        self.terminal
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
     }
 }
