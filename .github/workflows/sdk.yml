@@ -30,6 +30,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "scripts/pack-node-sdk.sh"
+      - "scripts/check-sdk-wait-types.sh"
       - "scripts/check-static-openssl.sh"
       - "scripts/prune-sdist-lock.sh"
       - ".github/workflows/sdk.yml"
@@ -272,6 +273,13 @@ jobs:
           cd "$sdk"
           node --test js/tests/*.test.cjs
 
+      - name: Type-check consumers of the installed wheel and npm package
+        if: matrix.platform == 'linux-x64-gnu' && matrix.node == '22'
+        run: |
+          "$RUNNER_TEMP/python-sdk/venv/bin/python" -m pip install 'mypy>=1.15,<3'
+          npm install --no-save --ignore-scripts --no-audit --no-fund
+          bash scripts/check-sdk-wait-types.sh "$RUNNER_TEMP/python-sdk" "$RUNNER_TEMP/node-sdk"
+
       # One job exercises both installed packages on the same Rust-created DB.
       - name: Four-stage session recovery across Rust, Python and Node
         env:
@@ -281,4 +289,4 @@ jobs:
           export ORCHEST_TEST_PYTHON="$RUNNER_TEMP/python-sdk/venv/bin/python"
           export ORCHEST_TEST_NODE="$RUNNER_TEMP/node-sdk/node_modules/orchest-sdk"
           cargo test --locked -p orchest --features sqlite-session \
-            --test approval_recovery cross_language -- --ignored --exact
+            --test approval_recovery -- --ignored --exact cross_language cross_language_denied

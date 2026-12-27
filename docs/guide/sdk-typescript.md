@@ -82,7 +82,7 @@ const events = await agent.runSync("What's the weather in Tokyo?");
 
 用 `await agent.startRun(input)` 启动运行，用 `for await (const event of run)` 消费事件。收到 `approval_requested` 时，按 `event.request_id` 调用 `await run.respond(event.request_id, { decision: "approve" })`，也可拒绝或提供结构化答案。用 `run.capabilities()` 查询目标运行的能力。
 
-消费到迭代结束后，`await run.wait()` 返回根运行最终的完成、失败或取消事件。过早等待会返回 `RunError`，其 `code` 为 `run_events_pending`，之后仍可继续消费。调用 `run.cancel()` 后仍可读到终止事件。提前退出循环时，迭代器会关闭并清理运行，也可显式调用 `await run.close()`。
+读完事件后，`await run.wait()` 返回根运行的 `run_completed`、`run_failed` 或 `run_aborted`。如果进入[首次派发前持久审批](#首次派发前持久审批)，则返回 `request_opened`，审批仍待处理。过早等待会返回 `RunError`，其 `code` 为 `run_events_pending`，之后仍可继续消费。调用 `run.cancel()` 后仍可读到终止事件。提前退出循环时，迭代器会关闭并清理运行，也可显式调用 `await run.close()`。
 
 持久化运行用 `agent.startRun(input, undefined, { sqlitePath, sessionId })`。重建 Agent 和工具后，调用 `agent.resumeSession(session)` 恢复，或用 `agent.resumeSession(session, input)` 追加用户输入。同一数据库中的同一 Session 同时只允许一个写入者，冲突返回 `session_writer_conflict`，已有会话重复新建返回 `session_already_exists`。
 
@@ -429,6 +429,8 @@ if ("error" in state && state.error === "missing") await reliableInput(session, 
 工作位置过大时保留十进制字符串。更正使用 `{ correction: { work: active } }` 指向当前工作，撤回命令为 `{ withdraw: "next-17" }`。离线追加不会启动模型，前项失败或取消后用 `await agent.resumeSession(session)` 显式继续。busy 时等待写者，conflict、stale、unsupported 时停止重试。error 为 pending 或 receipt.pending 为真时保留原请求并稍后查询。
 
 ### 首次派发前持久审批
+
+0.4.0 的声明遗漏了持久审批等待分支。以下示例使用修正后的开发版声明。消费完事件后，`wait()` 返回根运行的完成、失败、取消或持久审批等待。只有最后一种需要查询持久审批记录。即时审批在事件流中处理。
 
 按[目录和权限要求](quickstart.md#工具首次调用前暂停)准备 privateDir，给 probe 注册 approval 为 always。下例假定单个等待且宿主已核实用户授权。
 

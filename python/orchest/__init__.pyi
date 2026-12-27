@@ -359,6 +359,22 @@ class RequestOpenedEvent(TypedDict):
     child_run_id: str | None
 
 
+# wait() only exposes the durable subset of request_opened.
+class _DurableApprovalRequest(TypedDict):
+    id: str
+    run_id: str
+    kind: Literal["durable_tool_approval"]
+    payload: JsonValue
+    target: JsonValue
+
+
+class _DurableApprovalWait(TypedDict):
+    type: Literal["request_opened"]
+    request: _DurableApprovalRequest
+    run_depth: int
+    child_run_id: str | None
+
+
 class ToolDispatchedEvent(TypedDict):
     type: Literal["tool_dispatched"]
     tool_use_id: str
@@ -605,6 +621,7 @@ RuntimeEvent: TypeAlias = (
     | ApprovalGrantedEvent
     | ApprovalDeniedEvent
     | RequestOpenedEvent
+    | _DurableApprovalWait
     | RequestResolvedEvent
     | BudgetWarningEvent
     | RuntimeWarningEvent
@@ -1044,7 +1061,7 @@ class Run:
     async def reliable_input(self, request: InputRequest) -> InputResult: ...
 
     def capabilities(self) -> Capabilities: ...
-    async def wait(self) -> RunCompletedEvent | RunFailedEvent | RunAbortedEvent: ...
+    async def wait(self) -> RunCompletedEvent | RunFailedEvent | RunAbortedEvent | _DurableApprovalWait: ...
     async def aclose(self) -> None: ...
 
 class Agent:

@@ -17,6 +17,7 @@ import type {
   DecisionResponse,
   HistoryMessage,
   RequestResponse,
+  RunResult,
   RuntimeEvent,
   LocalSession,
   ToolEffect,
@@ -63,7 +64,7 @@ export function reliableInput(session: LocalSession, request: import("./types").
 export class NativeRun {
   reliableInput(request: import("./types").InputRequest): Promise<import("./types").InputResult>;
   nextEvent(): Promise<RuntimeEvent | null | undefined>;
-  wait(): Promise<Extract<RuntimeEvent, { type: "run_completed" | "run_failed" | "run_aborted" }>>;
+  wait(): Promise<RunResult>;
   close(): Promise<void>;
   cancel(reason?: CancelReason, message?: string): boolean;
   respond(requestId: string, payload: RequestResponse): Promise<void>;

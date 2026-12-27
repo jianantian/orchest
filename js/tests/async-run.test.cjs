@@ -201,7 +201,12 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
       for await (const e of paused) {
         if (e.type === "request_opened") await assert.rejects(paused.respond(e.request.id, { decision: "approve" }));
       }
-      assert.equal((await paused.wait()).request.kind, "durable_tool_approval");
+      const end = await paused.wait();
+      assert.equal(end.type, "request_opened");
+      assert.equal(end.run_depth, 0);
+      assert.equal(end.child_run_id, null);
+      assert.equal(end.request.kind, "durable_tool_approval");
+      assert.equal(sends, 0);
       await paused.close();
       const { key } = (await approvalSession(durable)).report.approvals[0];
       const reply = { key, action: "approve", audit: "test" };
