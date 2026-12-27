@@ -93,7 +93,7 @@ Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。
 
 ### SDK 运行完成语义 P2
 
-[P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 候选实现](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。后续先核对流式预览与最终正文的差异。
+[P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 已合入主线](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。[P2.2 预览参考实现](sdk-productization/issues/013-message-preview/spec.md)通过同一事件流对照两个宿主。下一步优先核对真实请求次数和缺失用量，暂缓扩展展示 API。
 
 ### SDK 宿主接入 P1.2
 

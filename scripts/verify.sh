@@ -18,3 +18,4 @@ bash scripts/check-ts-event-variants.sh
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 bash scripts/verify-sdk.sh
+bash scripts/check-message-preview.sh
