@@ -91,6 +91,8 @@ if continue_requested && !report.usage.needs_reconciliation && report.open_step.
 }
 ```
 
+自有存储可以先运行[宿主会话一致性检查](../../examples/rust/session-store-contract/README.md)，分别验证普通日志、条件恢复和可靠输入。
+
 `SessionReader` 允许宿主提供一致快照。独立只读后端只需实现这一接口。要允许条件恢复，写入后端还须实现 `SessionStore::acquire_writer` 与 `guarded_reader`，并确保所有写入者遵守同一把锁。直接用 SQL 或底层 append 绕开写锁的操作不在此保证内。会话末序号、存储范围、会话键或实例变化会返回 `StaleObservation`，请重新检查。旧会话没有实例证明时 observation 为空，不能把空值传给普通恢复来代替条件检查。
 
 `observed_seq` 是可读末尾。内置后端不推断历史刷盘状态，`durable_seq` 为未知。检查不会补写、flush、关闭中断步骤或查询远端。终态仅有种类与事件位置，不能用它直接显示正文。开放步骤不证明执行者已经退出，历史请求不能凭此答复。若有未结算派发，请先核实外部副作用。普通日志不能证明全部尝试的费用。严格预算下应先核对 `usage.unconfirmed_steps`。
