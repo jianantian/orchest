@@ -157,3 +157,10 @@ async fn admission_refusal_unconfirmed_usage_and_cancellation_do_not_replay() {
     .await
     .unwrap();
 }
+
+#[cfg(all(feature = "session-evidence", feature = "sqlite-session"))]
+#[path = "model_attempt/attribution.rs"]
+mod attribution;
+
+#[path = "model_attempt/receipts.rs"]
+mod receipts;

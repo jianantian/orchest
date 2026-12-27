@@ -95,7 +95,9 @@ Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见
 
 [P3.0 领域设计](sdk-productization/execution-evidence.md)明确原生执行、宿主任务与 ATIF v2 交换视图的边界。[三端正式包实验](sdk-productization/issues/017-execution-evidence/verification.md)复现一次运行中两份已提交回答与一个根结果的差异。[P3.1 已提交结果补读](sdk-productization/issues/018-committed-results/spec.md)复用存储提供的身份与确认位置，验证[三端只读接入](../guide/committed-results.md)和宿主成本。
 
-[SQLite 兼容性](sdk-productization/issues/019-sqlite-compat/spec.md)验证内置存储与 galac 的 SQLx 共存及旧库恢复。[P3.2 ATIF v2 参考适配](sdk-productization/issues/020-atif/verification.md)用授权来源复核每段交互、动作和终态。[独立示例](../../examples/atif/README.md)按需离线运行。下一步先验证已有尝试与失败证据能否支持复查。
+[SQLite 兼容性](sdk-productization/issues/019-sqlite-compat/spec.md)验证内置存储与 galac 的 SQLx 共存及旧库恢复。[P3.2 ATIF v2 参考适配](sdk-productization/issues/020-atif/verification.md)用授权来源复核每段交互、动作和终态。[独立示例](../../examples/atif/README.md)按需离线运行。
+
+[P3.3 尝试与费用归属](sdk-productization/issues/021-attribution/verification.md)验证同一候选调用可有多个尝试，只有原始准入拥有调用归属。沿用现有 SDK 与[诊断指南](../guide/host-diagnostics.md)。P3.4 回到普通任务、对话与委托的完整接手，核对工作区版本、权限、未决效果和实际交付。
 
 ### SDK 运行完成语义 P2
 
