@@ -174,3 +174,4 @@ export function _openTtsStream(
   options: import("./types").TtsOptions,
   text?: string,
 ): Promise<NativeTtsStream>;
+export function readResults(session: LocalSession, query: import("./types").ResultQuery): Promise<string>;

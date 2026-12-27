@@ -21,3 +21,22 @@ async function checkWait(run: Run): Promise<RuntimeEvent> {
   }
   return result;
 }
+
+import { readResults, type ResultQuery, type LocalSession } from "orchest-sdk";
+async function checkResults(session: LocalSession, query: ResultQuery) {
+  const page = await readResults(session, query);
+  if (page.kind === "error") return page.error;
+  for (const { outcome } of page.results) {
+    // @ts-expect-error Only a completed result has output.
+    outcome.output;
+    switch (outcome.kind) {
+      case "completed": return outcome.output;
+      case "failed": return outcome.failure_kind;
+      case "aborted": return outcome.cancel_reason;
+      default: {
+        const unexpected: never = outcome;
+        return unexpected;
+      }
+    }
+  }
+}

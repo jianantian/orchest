@@ -289,4 +289,4 @@ jobs:
           export ORCHEST_TEST_PYTHON="$RUNNER_TEMP/python-sdk/venv/bin/python"
           export ORCHEST_TEST_NODE="$RUNNER_TEMP/node-sdk/node_modules/orchest-sdk"
           cargo test --locked -p orchest --features sqlite-session \
-            --test approval_recovery -- --ignored --exact cross_language cross_language_denied
+            --test approval_recovery --test committed_results -- --ignored --exact cross_language cross_language_denied cross_language_results

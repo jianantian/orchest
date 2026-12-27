@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Rust `session::results::read_results`, Python `read_results` and Node `readResults` return confirmed Session results within an instance-bound event range. See [reading committed results](docs/guide/committed-results.md).
+
 ## [0.7.0]
 
 See the [0.7.0 migration guide](docs/releases/0.7.0.md).

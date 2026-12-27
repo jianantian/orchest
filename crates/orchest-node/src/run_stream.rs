@@ -114,7 +114,10 @@ fn preserve_integers(value: &mut Value) {
     match value {
         Value::Array(a) => a.iter_mut().for_each(preserve_integers),
         Value::Object(m) => m.values_mut().for_each(preserve_integers),
-        Value::Number(n) if n.as_u64().is_some_and(|v| v > 9_007_199_254_740_991) => {
+        Value::Number(n)
+            if n.as_u64().is_some_and(|v| v > 9_007_199_254_740_991)
+                || n.as_i64().is_some_and(|v| v < -9_007_199_254_740_991) =>
+        {
             *value = Value::String(n.to_string())
         }
         _ => {}
@@ -155,4 +158,16 @@ pub async fn reliable_input(session: SessionOptions, request: Value) -> napi::Re
         .await;
     preserve_integers(&mut result);
     Ok(result)
+}
+
+#[napi]
+pub async fn read_results(session: SessionOptions, query: Value) -> napi::Result<String> {
+    let mut result = session
+        .into_binding()
+        .map_err(run_error)?
+        .read_results(query)
+        .await;
+    preserve_integers(&mut result);
+    // Let JSON.parse create own data properties even for output keys like __proto__.
+    Ok(result.to_string())
 }

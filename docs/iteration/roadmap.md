@@ -93,7 +93,7 @@ Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见
 
 ### SDK 执行证据与轨迹 P3
 
-[P3.0 领域设计](sdk-productization/execution-evidence.md)明确原生执行、宿主任务与 ATIF v2 交换视图的边界。[三端正式包实验](sdk-productization/issues/017-execution-evidence/verification.md)复现一次运行中两份已提交回答与一个根结果的差异。下一步先验证已提交结果的只读补查，再决定 SDK 增量。
+[P3.0 领域设计](sdk-productization/execution-evidence.md)明确原生执行、宿主任务与 ATIF v2 交换视图的边界。[三端正式包实验](sdk-productization/issues/017-execution-evidence/verification.md)复现一次运行中两份已提交回答与一个根结果的差异。[P3.1 已提交结果补读](sdk-productization/issues/018-committed-results/spec.md)复用存储提供的身份与确认位置，验证[三端只读接入](../guide/committed-results.md)和宿主成本。
 
 ### SDK 运行完成语义 P2
 

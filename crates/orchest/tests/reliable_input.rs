@@ -6,7 +6,11 @@ use orchest::{
         RequestOptions, Role, StopReason, StreamEvent, TokenUsage,
     },
     run::{AgentConfig, AgentRun},
-    session::{input::*, SessionLog, SessionStore, SqliteSessionStore},
+    session::{
+        input::*,
+        results::{read_results, ResultOutcome, ResultQuery},
+        SessionLog, SessionStore, SqliteSessionStore,
+    },
     tool::{registry::ToolRegistry, ToolDef},
 };
 use std::sync::{Arc, Mutex};
@@ -382,6 +386,20 @@ async fn interrupted(fail: bool) {
         query("later").await.unwrap().status.unwrap().state,
         State::Accepted
     );
+    let mut range = ResultQuery::new(r.address.clone());
+    let first = read_results(&*store, &range).await.unwrap();
+    assert_eq!(first.results.len(), 1);
+    let terminal = &first.results[0];
+    assert_eq!(
+        Some(terminal.seq),
+        query("now").await.unwrap().status.unwrap().terminal
+    );
+    assert_eq!(terminal.work_seq, r.active);
+    if fail {
+        assert!(matches!(terminal.outcome, ResultOutcome::Failed { .. }));
+    } else {
+        assert!(matches!(terminal.outcome, ResultOutcome::Aborted { .. }));
+    }
     let (h, _rx) = AgentRun::resume(config(store.clone()), model.clone(), ToolRegistry::new())
         .await
         .unwrap();
@@ -390,6 +408,19 @@ async fn interrupted(fail: bool) {
         query("later").await.unwrap().status.unwrap().state,
         State::Completed
     );
+    range.through = Some(first.through);
+    assert_eq!(read_results(&*store, &range).await.unwrap(), first);
+    range.after = first.through;
+    range.through = None;
+    let next = read_results(&*store, &range).await.unwrap();
+    assert_eq!(next.results.len(), 1);
+    let later = query("later").await.unwrap().status.unwrap();
+    assert_eq!(later.terminal, Some(next.results[0].seq));
+    assert_eq!(later.work, next.results[0].work_seq);
+    assert!(matches!(
+        next.results[0].outcome,
+        ResultOutcome::Completed { .. }
+    ));
     assert_eq!(model.calls.lock().unwrap().len(), 2);
 }
 
@@ -435,6 +466,11 @@ async fn retry_does_not_duplicate_turn() {
             .count(),
         1
     );
+    let page = read_results(&*store, &ResultQuery::new(r.address))
+        .await
+        .unwrap();
+    assert_eq!(page.results.len(), 1);
+    assert_eq!(page.results[0].work_seq, r.active);
     let calls = model.calls.lock().unwrap();
     assert_eq!(calls.len(), 3);
     assert_eq!(calls[1], calls[2]);

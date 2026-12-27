@@ -569,6 +569,24 @@ class Agent extends native.Agent {
 
 // Explicit `exports.X = ...` assignments: cjs-module-lexer only detects these
 // for ESM consumers, so `import { decide } from "orchest-sdk"` works.
+/** Read terminal outputs from an authorized SQLite session without resuming it.
+ * @param {import("./types").LocalSession} session
+ * @param {import("./types").ResultQuery} query
+ * @returns {Promise<import("./types").CommittedResults>}
+ */
+async function readResults(session, query) {
+  for (const position of [query.after, query.through]) {
+    if (typeof position === "number" && !Number.isSafeInteger(position)) {
+      return { kind: "error", error: "invalid" };
+    }
+  }
+  try {
+    return JSON.parse(await native.readResults(session, query));
+  } catch (error) {
+    throw normalizeRunError(error);
+  }
+}
+
 /** Read a SQLite session without starting a run.
  * @param {import("./types").LocalSession} session
  */
@@ -602,6 +620,7 @@ async function approvalSession(session, reply) {
 exports.approvalSession = approvalSession;
 exports.reliableInput = reliableInput;
 exports.inspectSession = inspectSession;
+exports.readResults = readResults;
 exports.Agent = Agent;
 exports.EvidenceStore = EvidenceStore;
 exports.Run = Run;
