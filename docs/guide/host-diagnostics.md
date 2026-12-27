@@ -1,6 +1,6 @@
 # 宿主怎样排查一次运行
 
-[可执行示例](../../examples/rust/resilience/host_diagnostics.rs)使用公开 Rust SDK 0.6.0。它创建临时 SQLite 会话和独立证据库，用本地适配器演示四次根运行。无需密钥或外网请求。
+[可执行示例](../../examples/rust/resilience/host_diagnostics.rs)使用公开 Rust SDK 0.7.0。它创建临时 SQLite 会话和独立证据库，用本地适配器演示四次根运行。无需密钥或外网请求。
 
 ```sh
 cargo run -p orchest --features session-evidence,sqlite-session --example host_diagnostics
@@ -11,7 +11,7 @@ cargo test -p orchest --features session-evidence,sqlite-session --example host_
 
 ```toml
 [dependencies]
-orchest = { version = "=0.6.0", features = ["session-evidence", "sqlite-session"] }
+orchest = { version = "=0.7.0", features = ["session-evidence", "sqlite-session"] }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -19,9 +19,9 @@ tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 ```
 
-## 在准入前关联宿主调用（Rust 0.7.0 候选）
+## 在准入前关联宿主调用（Rust 0.7.0）
 
-使用 0.6.0 正式包时请跳到下一节。候选版本的 Rust 适配器可在 `ModelAdapter::complete` 内取得当前尝试，无需 Session、SQLite 或额外事件订阅。例如在宿主创建 `call_id` 后、检查额度前，取出以下关联字段，随宿主的准入记录一起保存。
+使用 0.6.0 正式包时请跳到下一节。自 0.7.0 起，Rust 适配器可在 `ModelAdapter::complete` 内取得当前尝试，无需 Session、SQLite 或额外事件订阅。例如在宿主创建 `call_id` 后、检查额度前，取出以下关联字段，随宿主的准入记录一起保存。
 
 ```rust
 use orchest::run::ModelAttempt;

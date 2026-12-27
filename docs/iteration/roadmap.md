@@ -89,7 +89,7 @@
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。[0.7.0 发布准备](../releases/0.7.0.md)以正式版本号复验三端制品、旧会话升级和 galac 接入，见[验收条件](sdk-productization/issues/015-release-070/spec.md)。
+Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见[发布前验收](sdk-productization/issues/015-release-070/spec.md)与[正式包复验](sdk-productization/issues/016-registry-070/spec.md)。
 
 ### SDK 运行完成语义 P2
 

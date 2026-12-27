@@ -32,21 +32,23 @@ Tool / MCP / Skill are distinct layers:
 
 | You use | Packages | Availability |
 |---------|----------|----------------|
-| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.6.0](https://github.com/jianantian/orchest/releases/tag/v0.6.0) |
-| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.6.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.6.0) |
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.7.0](https://github.com/jianantian/orchest/releases/tag/v0.7.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.7.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.7.0) |
 
-For 0.6.0, see the [upgrade guide](docs/releases/0.6.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+For 0.7.0, see the [upgrade guide](docs/releases/0.7.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+
+Use the [root run result](docs/guide/run-completion.md) to read a validated JSON object or final text. The [preview examples](examples/message-preview/README.md) show how to discard an interrupted stream. Rust adapters can [correlate model attempts](docs/guide/host-diagnostics.md) with host admission records.
 
 Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. See the [0.3.0 migration guide](docs/guide/migration-0.3.0.md) before upgrading persisted sessions. The [SDK changelog](./CHANGELOG-SDK.md) lists the Rust version used for each released SDK.
 
 ### Rust
 
-Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.6.0).
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.7.0).
 
 ```toml
 [dependencies]
-orchest = "0.6"
-orchest-provider = { version = "0.6", features = ["llm"] }
+orchest = "0.7"
+orchest-provider = { version = "0.7", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
