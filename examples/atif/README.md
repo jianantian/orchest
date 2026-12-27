@@ -1,6 +1,10 @@
 # 从已确认的 Session 导出 ATIF v2
 
-这是一个独立的离线参考程序。Rust 端使用本分支的[只读结果查询](../../docs/guide/committed-results.md)和 Session 快照，Python 端生成 [ATIF v2.0](https://atif.harborframework.com/spec/v2.0) 合并文档。SDK 运行时不依赖 ATIF。已发布的 0.7.0 可以生成源文件，编译读取端需要本分支。
+Orchest 在本仓库维护这个**可选的文件导出示例**。运行、恢复、日常查询和交接都可以直接使用原生记录，无需部署服务、安装 ATIF 或额外写一份日志。仅在需要把一段执行交给评测或复查工具时运行本例。
+
+例如一轮运行留下两份已提交回答，宿主可以直接补读两份回答。若要给外部评测工具一份文件，宿主先选定可披露的范围，[Rust 读取端](src/main.rs)从 Session 取出获准的事实，[Python 转换端](adapter.py)将消息、工具调用和结果映射到 [ATIF v2.0](https://atif.harborframework.com/spec/v2.0)，校验后输出一个 `.atif.jsonl` 文件。
+
+本例随源码提供。0.7.0 正式包可以写出源会话，编译本例需要包含[只读结果查询](../../docs/guide/committed-results.md)的主线源码。只有 Python 转换端需要 ATIF 依赖。接收端须支持目标版本。文件不包含可恢复的运行状态，也不会自动合并多个运行时的任务历史。
 
 ## 先用合成数据跑通
 
