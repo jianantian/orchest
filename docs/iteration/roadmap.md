@@ -91,13 +91,17 @@
 
 Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。
 
+### SDK 运行完成语义 P2
+
+[P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。下一步验证单步结构化结果的接纳条件，保留宿主对业务操作的最终决定权。
+
 ### SDK 宿主接入 P1.2
 
 [最小 Skill 授权](../guide/skill-permissions.md)与[宿主诊断示例](../guide/host-diagnostics.md)已可使用正式包。迁移权限配置前，先确认所有运行端均支持新策略。
 
-### 上下文管理（待评审，#467–#469）
+### 上下文管理（#467–#469）
 
-[一个迭代，三项交付](context-management/prd.md)。修复子 Agent 的历史继承，用同一份超窗历史验证请求方案，再接入 Rust、Python 和 Node。目标是同版文件读十次，只发一份正文和九条回执，无需额外摘要。跨轮增量和缓存定价待实测后决定。
+[一个迭代，三项交付](context-management/prd.md)。已接入 Rust、Python 和 Node，使用方式见[上下文管理指南](../guide/context-management.md)。跨轮增量和缓存定价待实测后决定。
 
 ### v1.2 — 语音契约补齐与新 provider（历史发行，Git 标签 `v1.2.0`）
 
