@@ -12,6 +12,7 @@ use crate::session::evidence::{
 };
 
 use super::config::{AgentConfig, RunId};
+use super::{AttemptPurpose, ModelAttempt};
 
 use super::context_budget::{tokens, ContextBudget};
 
@@ -161,6 +162,7 @@ pub(super) struct Request<'a> {
     pub history: &'a [Message],
     pub tx: &'a mpsc::Sender<RuntimeEvent>,
     pub run_id: RunId,
+    pub step: u32,
     pub budget: ContextBudget,
     pub used: u64,
 }
@@ -175,6 +177,7 @@ pub(super) async fn prepare(
         history,
         tx,
         run_id,
+        step,
         budget,
         used,
     } = request;
@@ -248,16 +251,22 @@ pub(super) async fn prepare(
             return Err(Rejection::SummaryTooLarge);
         }
     }
+    let identity = ModelAttempt::new(run_id, step, 0, AttemptPurpose::CompactionSummary);
     #[cfg(feature = "session-evidence")]
     let old_messages = &non_system[..split_at];
     #[cfg(feature = "session-evidence")]
     let attempt = evidence.as_mut().map(|evidence| {
-        evidence.start_summary(model.as_ref(), &input, &config.model.options, old_messages)
+        evidence.start_summary(
+            identity,
+            model.as_ref(),
+            (old_messages, &input),
+            &config.model.options,
+        )
     });
     let complete = model.complete(&input, &[], &config.model.options, None);
     #[cfg(feature = "session-evidence")]
     let complete = AttemptObservation::adapter_scope(attempt, complete);
-    let summary_response = complete.await;
+    let summary_response = identity.scope(complete).await;
     #[cfg(feature = "session-evidence")]
     if let Some(attempt) = attempt {
         attempt.returned(&summary_response);
@@ -366,6 +375,7 @@ mod tests {
                 history: messages,
                 tx,
                 run_id,
+                step: 0,
                 budget,
                 used: usage.input_tokens,
             },

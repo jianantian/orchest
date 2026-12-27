@@ -22,6 +22,7 @@ use crate::tool::registry::ToolRegistry;
 
 #[derive(Default)]
 struct FakeEvidenceModel {
+    attempts: Mutex<Vec<super::ModelAttempt>>,
     seen: Mutex<Vec<Value>>,
     fail_first: bool,
     transport: bool,
@@ -47,6 +48,10 @@ impl ModelAdapter for FakeEvidenceModel {
         options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        self.attempts
+            .lock()
+            .unwrap()
+            .push(super::ModelAttempt::current().unwrap());
         let call = {
             let mut seen = self.seen.lock().unwrap();
             seen.push(json!([messages, tools, options]));
@@ -77,6 +82,30 @@ impl ModelAdapter for FakeEvidenceModel {
             stop_reason: StopReason::EndTurn,
             option_adjustments: vec![],
         })
+    }
+}
+
+impl FakeEvidenceModel {
+    fn assert_attempts(&self, records: &[crate::session::evidence::EvidenceRecord]) {
+        let observed = self.attempts.lock().unwrap();
+        let mut attempts = observed.iter();
+        for record in records {
+            if let EvidenceKind::AttemptStarted {
+                attempt_id,
+                ordinal,
+                purpose,
+                ..
+            } = record.kind
+            {
+                let seen = attempts.next().unwrap();
+                assert_eq!((seen.run_id, seen.step), (record.run_id, record.step));
+                assert_eq!(
+                    (seen.attempt_id, seen.ordinal, seen.purpose),
+                    (attempt_id, ordinal, purpose)
+                );
+            }
+        }
+        assert!(attempts.next().is_none());
     }
 }
 
@@ -138,6 +167,7 @@ async fn evidence_rebuilds_actual_adapter_input_after_retry() {
         .read(None, 64)
         .await
         .unwrap();
+    model.assert_attempts(&page.records);
     let reconstructed: Vec<_> = page
         .records
         .iter()
@@ -408,6 +438,7 @@ async fn evidence_correlates_summary_input_and_applied_compaction() {
     );
     drain(run, events).await;
     let page = capture.read(None, 64).await.unwrap();
+    model.assert_attempts(&page.records);
     let summary = page
         .records
         .iter()

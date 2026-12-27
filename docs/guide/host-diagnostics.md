@@ -19,6 +19,25 @@ tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 ```
 
+## 在准入前关联宿主调用（Rust 主线候选）
+
+使用 0.6.0 正式包时请跳到下一节。候选版本的 Rust 适配器可在 `ModelAdapter::complete` 内取得当前尝试，无需 Session、SQLite 或额外事件订阅。例如在宿主创建 `call_id` 后、检查额度前，取出以下关联字段，随宿主的准入记录一起保存。
+
+```rust
+use orchest::run::ModelAttempt;
+
+let correlation = ModelAttempt::current().map(|attempt| {
+    (attempt.run_id, attempt.attempt_id, attempt.purpose)
+});
+```
+
+- 用 `attempt_id` 关联可选证据里的同名字段。普通步骤和压缩摘要各有自己的 ID。同一步重试会换 ID，恢复或监督重启可能重复步骤和序号。子运行保留自己的运行 ID。
+- 该值只在运行适配器的异步调用范围内可见。直接独立调用返回 `None`。在同一调用内转交给下层适配器可沿用它。另起任务前显式复制，跨队列时由宿主决定如何传递。
+- 保留宿主的调用 ID 和幂等键。一次适配器尝试可能在本地被拒绝，也可能发出多次请求。已开始的尝试甚至可能在进入适配器前被取消。按独立的发送与结算记录核对，缺少记录时保留未知状态。
+- 若准入后结算未确认，先按原调用 ID 核对。重放模型调用可能产生重复费用。脱敏错误时，只有宿主确认可重试的安全类别才应传递给重试策略。不要导出原始错误、请求正文或凭证。
+
+[独立消费者测试](../../crates/orchest/tests/model_attempt.rs)覆盖并发、拒绝、重试、取消与未确认结算。Python、Node 的事后诊断入口保持不变。
+
 ## 从交付追到派发
 
 1. 宿主私下保存交付、会话实例和根运行 ID 的对应关系。在启动和恢复时显式绑定证据，按存储实例隔离证据库。示例为每次运行新建会话，便于测试。

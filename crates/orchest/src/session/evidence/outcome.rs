@@ -11,7 +11,7 @@ use super::{
 use crate::model::{
     ContentBlock, ModelAdapter, ModelError, ModelResponse, ModelStreamChunk, StopReason,
 };
-use crate::run::RunId;
+use crate::run::{AttemptPurpose, ModelAttempt, RunId};
 use crate::session::{SessionEvent, SessionEventKind};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -22,14 +22,6 @@ pub enum HookDisposition {
     Rewritten,
     Rejected,
     Unknown,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum AttemptPurpose {
-    AgentStep,
-    CompactionSummary,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -129,12 +121,16 @@ pub(crate) struct AttemptObservation {
 impl AttemptObservation {
     pub(crate) fn start(
         evidence: &RunEvidence,
-        (run_id, step): (RunId, u32),
-        ordinal: u32,
-        purpose: AttemptPurpose,
+        attempt: ModelAttempt,
         model: &dyn ModelAdapter,
     ) -> Self {
-        let id = Uuid::new_v4();
+        let ModelAttempt {
+            attempt_id: id,
+            run_id,
+            step,
+            ordinal,
+            purpose,
+        } = attempt;
         evidence.record(
             run_id,
             step,

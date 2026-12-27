@@ -3,6 +3,7 @@
 pub(crate) mod action_arbitration;
 pub(crate) mod actor;
 mod approval;
+mod attempt;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
@@ -27,6 +28,7 @@ pub mod watcher;
 pub(crate) mod webhook;
 
 pub use action_arbitration::{arbitrate_watcher_actions, ArbitratedActions};
+pub use attempt::{AttemptPurpose, ModelAttempt};
 pub use cancel::{CancelReason, CancelToken, Cancellation};
 pub use config::{
     AgentConfig, AgentConfigBuilder, AgentRun, ApprovalMode, CompactionConfig, ConfigError,

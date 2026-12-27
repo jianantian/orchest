@@ -95,6 +95,8 @@ Rust、Python 和 Node 当前公开版本为 [0.6.0](../releases/0.6.0.md)。
 
 [P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 已合入主线](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。[P2.2 预览参考实现](sdk-productization/issues/013-message-preview/spec.md)通过同一事件流对照两个宿主。下一步优先核对真实请求次数和缺失用量，暂缓扩展展示 API。
 
+[P2.3 请求核对](sdk-productization/issues/014-attempt-identity/spec.md)让 Rust 宿主在准入前关联模型尝试，费用与外部效果由宿主核对。见[诊断指南](../guide/host-diagnostics.md)。下一步按三端兼容性和升级成本收敛发布范围。
+
 ### SDK 宿主接入 P1.2
 
 [最小 Skill 授权](../guide/skill-permissions.md)与[宿主诊断示例](../guide/host-diagnostics.md)已可使用正式包。迁移权限配置前，先确认所有运行端均支持新策略。

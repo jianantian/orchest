@@ -3,12 +3,13 @@
 mod response;
 mod result;
 mod turn;
+use super::{AttemptPurpose, ModelAttempt};
 use response::ResponseGuard;
 
 #[cfg(feature = "session-evidence")]
 use crate::session::evidence::{
-    AttemptObservation, AttemptOutcome, AttemptPurpose, CompactionObservation, EvidenceField,
-    EvidenceKind, HookDisposition, LocalDecision, RunEvidence,
+    AttemptObservation, AttemptOutcome, CompactionObservation, EvidenceField, EvidenceKind,
+    HookDisposition, LocalDecision, RunEvidence,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -1514,10 +1515,10 @@ async fn call_model_phase(
         let raw_response = dispatch_model_call(
             state,
             &call_messages,
-            &message_id,
-            guard.clone(),
+            (&message_id, guard.clone()),
+            retry_attempt,
             #[cfg(feature = "session-evidence")]
-            (&mut evidence_attempt, retry_attempt),
+            &mut evidence_attempt,
         )
         .await;
         #[cfg(feature = "session-evidence")]
@@ -1732,15 +1733,21 @@ async fn preflight(
 async fn dispatch_model_call(
     state: &AgentRunState,
     call_messages: &[Message],
-    message_id: &str,
-    guard: ResponseGuard,
-    #[cfg(feature = "session-evidence")] capture: (&mut Option<AttemptObservation>, u32),
+    (message_id, guard): (&str, ResponseGuard),
+    retry: u32,
+    #[cfg(feature = "session-evidence")] capture: &mut Option<AttemptObservation>,
 ) -> Option<Result<ModelResponse, crate::model::ModelError>> {
     if state.cancel.is_cancelled() {
         return None;
     }
+    let identity = ModelAttempt::new(
+        state.run_id,
+        state.log.step(),
+        retry,
+        AttemptPurpose::AgentStep,
+    );
     #[cfg(feature = "session-evidence")]
-    let attempt = start_evidence_attempt(state, call_messages, capture);
+    let attempt = start_evidence_attempt(state, call_messages, capture, identity);
     let (stream_tx, forward_task) = guard.stream_channel(
         &state.event_subs,
         message_id,
@@ -1762,7 +1769,7 @@ async fn dispatch_model_call(
     let raw_response = tokio::select! {
         biased;
         () = state.cancel.cancelled() => return None,
-        response = complete.instrument(span) => response,
+        response = identity.scope(complete).instrument(span) => response,
     };
     #[cfg(feature = "session-evidence")]
     if let Some(attempt) = attempt {
@@ -1788,15 +1795,14 @@ async fn dispatch_model_call(
 fn start_evidence_attempt<'a>(
     state: &AgentRunState,
     call_messages: &[Message],
-    (slot, retry): (&'a mut Option<AttemptObservation>, u32),
+    slot: &'a mut Option<AttemptObservation>,
+    identity: ModelAttempt,
 ) -> Option<&'a AttemptObservation> {
     let evidence = state.evidence.as_ref()?;
     let step = state.log.step();
     let attempt = slot.insert(AttemptObservation::start(
         evidence,
-        (state.run_id, step),
-        retry,
-        AttemptPurpose::AgentStep,
+        identity,
         state.model.as_ref(),
     ));
     evidence.record(
@@ -2320,6 +2326,7 @@ async fn prepare_compaction(
         history: state.log.messages(),
         tx: primary(subs),
         run_id: state.run_id,
+        step: state.log.step(),
         budget,
         used,
     };
