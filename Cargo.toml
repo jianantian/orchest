@@ -14,6 +14,7 @@ members = [
     "examples/demo/briefing-desk",
     "examples/demo/research-pipeline",
     "examples/rust/session-store-contract",
+    "examples/atif",
 ]
 
 # Shared package metadata (ADR-0003). Published crates are released in

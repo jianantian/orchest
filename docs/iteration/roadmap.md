@@ -95,6 +95,8 @@ Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见
 
 [P3.0 领域设计](sdk-productization/execution-evidence.md)明确原生执行、宿主任务与 ATIF v2 交换视图的边界。[三端正式包实验](sdk-productization/issues/017-execution-evidence/verification.md)复现一次运行中两份已提交回答与一个根结果的差异。[P3.1 已提交结果补读](sdk-productization/issues/018-committed-results/spec.md)复用存储提供的身份与确认位置，验证[三端只读接入](../guide/committed-results.md)和宿主成本。
 
+[SQLite 兼容性](sdk-productization/issues/019-sqlite-compat/spec.md)验证内置存储与 galac 的 SQLx 共存及旧库恢复。[P3.2 ATIF v2 参考适配](sdk-productization/issues/020-atif/verification.md)用授权来源复核每段交互、动作和终态。[独立示例](../../examples/atif/README.md)按需离线运行。下一步先验证已有尝试与失败证据能否支持复查。
+
 ### SDK 运行完成语义 P2
 
 [P2.0 宿主基线](sdk-productization/issues/011-host-completion/spec.md)对照普通任务、Avatar 流式对话和委托决策。[P2.1 已合入主线](sdk-productization/issues/012-result/spec.md)在正常结束时校验结构化对象，宿主保留业务接纳与提交权。见[接入指南](../guide/run-completion.md)。[P2.2 预览参考实现](sdk-productization/issues/013-message-preview/spec.md)通过同一事件流对照两个宿主。

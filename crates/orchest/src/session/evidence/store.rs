@@ -278,16 +278,20 @@ impl Database {
             .map_err(storage)?;
         conn.pragma_update(None, "secure_delete", "ON")
             .map_err(storage)?;
-        let page_bytes: usize = conn
+        let page_bytes: i64 = conn
             .pragma_query_value(None, "page_size", |r| r.get(0))
             .map_err(storage)?;
-        let max_pages = limits.database_bytes / page_bytes;
-        let cap: usize = conn
+        let page_bytes = usize::try_from(page_bytes).map_err(|_| EvidenceError::Storage)?;
+        let max_pages = limits
+            .database_bytes
+            .checked_div(page_bytes)
+            .ok_or(EvidenceError::Storage)?;
+        let cap: i64 = conn
             .query_row(&format!("PRAGMA max_page_count = {max_pages}"), [], |r| {
                 r.get(0)
             })
             .map_err(storage)?;
-        if cap > max_pages {
+        if usize::try_from(cap).map_err(|_| EvidenceError::Storage)? > max_pages {
             return Err(EvidenceError::InvalidLimits);
         }
         let mut database = Self { conn, limits };
@@ -374,7 +378,7 @@ impl Database {
     ) -> Result<EvidencePage, EvidenceError> {
         // Use one snapshot for revocation and the page, including across store handles.
         let tx = self.conn.transaction().map_err(storage)?;
-        let (revoked, expired_records) = tx
+        let (revoked, expired_records): (bool, i64) = tx
             .query_row(
                 "SELECT revoked, expired_records FROM captures WHERE instance = ?1",
                 [instance.0.to_string()],
@@ -403,7 +407,7 @@ impl Database {
             records: Vec::new(),
             next_cursor: None,
             invalid_records: 0,
-            expired_records,
+            expired_records: u64::try_from(expired_records).map_err(|_| EvidenceError::Storage)?,
             revoked,
             observed_drops: 0,
         };

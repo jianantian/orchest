@@ -129,7 +129,8 @@ fn read(conn: &mut Connection, id: &str) -> Result<Snapshot, E> {
             .map_err(db)?;
         let mut rows = stmt.query([id]).map_err(db)?;
         while let Some(row) = rows.next().map_err(db)? {
-            let seq: u64 = row.get(0).map_err(db)?;
+            let seq =
+                u64::try_from(row.get::<_, i64>(0).map_err(db)?).map_err(|_| E::CorruptLog)?;
             let raw: String = row.get(1).map_err(db)?;
             let event: SessionEvent = serde_json::from_str(&raw).map_err(|_| E::CorruptLog)?;
             if seq != event.seq || seq != events.len() as u64 + 1 {
