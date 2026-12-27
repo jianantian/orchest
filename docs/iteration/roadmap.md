@@ -85,7 +85,7 @@
 
 ## 规划中
 
-[SDK 产品化路线图与实施清单](sdk-productization/prd.md)从 [#472 持久审批等待类型](sdk-productization/issues/001-approval-wait/spec.md)开始，随后验证三端候选制品、Rust 嵌入和自有存储。
+[SDK 产品化路线图与实施清单](sdk-productization/prd.md)已完成 [#472 持久审批等待类型](sdk-productization/issues/001-approval-wait/spec.md)与 [#473 三端候选制品和 galac 本机验收](sdk-productization/candidate.md)。候选尚未发布，下一项为 Rust 宿主嵌入。
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 

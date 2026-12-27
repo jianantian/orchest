@@ -17,6 +17,8 @@ struct Adapter {
     seen: Mutex<Vec<Vec<Message>>>,
     summaries: AtomicUsize,
     finish: bool,
+    withdraw: Option<ContextConfig>,
+    hold_stream: Option<mpsc::Sender<mpsc::Sender<StreamEvent>>>,
 }
 
 #[async_trait::async_trait]
@@ -37,12 +39,25 @@ impl ModelAdapter for Adapter {
         o: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if let Some(grant) = &self.withdraw {
+            grant.revoke();
+            if let Some(tx) = &tx {
+                let _ = tx
+                    .send(StreamEvent::Text {
+                        delta: "restricted".into(),
+                    })
+                    .await;
+            }
+        }
         if tx.is_none() {
             self.summaries.fetch_add(1, Ordering::SeqCst);
         } else {
             self.seen.lock().unwrap().push(m.to_vec());
         }
         if self.finish && tx.is_some() {
+            if let (Some(hold), Some(sender)) = (&self.hold_stream, tx.as_ref()) {
+                hold.try_send(sender.clone()).unwrap();
+            }
             return Ok(ModelResponse {
                 content: vec![ContentBlock::Text("done".into())],
                 stop_reason: StopReason::EndTurn,
@@ -327,4 +342,287 @@ async fn same_overflowing_log_only_needs_summary_without_a_verified_read() {
             assert_eq!(summaries, 1, "{mode}");
         }
     }
+}
+
+#[tokio::test]
+async fn reject_inconsistent_grants_before_model() {
+    for case in ["scope", "policy", "empty", "versions", "merge", "selector"] {
+        let adapter = Arc::new(Adapter {
+            finish: true,
+            ..Default::default()
+        });
+        let mut cfg = config(Arc::new(InMemorySessionStore::new()));
+        let source = Arc::new(Source(AtomicUsize::new(0)));
+        let policy = cfg.context.as_mut().unwrap();
+        let facts = &mut policy.facts;
+        match case {
+            "scope" => cfg.execution_description.authorization_domain = Some("  ".into()),
+            "policy" => cfg.execution_description.policy_revision = Some(String::new()),
+            "empty" => facts.current.push(resource("A", " ")),
+            "merge" => {
+                facts.current.push(resource("A", "1"));
+                policy.require_current.push(resource("A", "2"));
+                policy.source = Some(source.clone());
+            }
+            "selector" => {
+                policy.require_current.push(resource("A", " "));
+                policy.source = Some(source.clone());
+            }
+            _ => facts
+                .current
+                .extend([resource("A", "1"), resource("A", "2")]),
+        }
+        assert!(
+            drain(AgentRun::start(
+                cfg,
+                "go".into(),
+                adapter.clone(),
+                registry()
+            ))
+            .await
+            .is_err(),
+            "{case}"
+        );
+        assert!(adapter.seen.lock().unwrap().is_empty());
+        assert_eq!(
+            source.0.load(Ordering::SeqCst),
+            usize::from(case == "merge")
+        );
+    }
+}
+
+struct Withdraw(ContextConfig);
+#[async_trait::async_trait]
+impl Hook for Withdraw {
+    async fn after_model(&self, _: &mut ModelHookContext) -> crate::hook::HookAction {
+        self.0.revoke();
+        crate::hook::HookAction::Continue
+    }
+}
+
+#[tokio::test]
+async fn revoked_response_never_becomes_an_answer_or_tool() {
+    for in_hook in [false, true] {
+        for finish in [false, true] {
+            let db = Arc::new(InMemorySessionStore::new());
+            let mut cfg = config(db.clone());
+            let grant = cfg.context.clone().unwrap();
+            let adapter = Arc::new(Adapter {
+                finish,
+                withdraw: (!in_hook).then_some(grant.clone()),
+                ..Default::default()
+            });
+            if in_hook {
+                cfg = cfg.with_hook(Arc::new(Withdraw(grant)));
+            }
+            let (h, mut rx) = AgentRun::start(cfg, "go".into(), adapter, registry());
+            let (mut failed, mut metered) = (false, false);
+            while let Some(e) = rx.recv().await {
+                match e {
+                    RuntimeEvent::MessageEnded { content, .. } if !in_hook => {
+                        assert!(content.is_empty())
+                    }
+                    RuntimeEvent::ModelStreamChunk { .. } | RuntimeEvent::MessageUpdated { .. }
+                        if !in_hook =>
+                    {
+                        panic!("post-revocation stream")
+                    }
+                    RuntimeEvent::RunFailed { error, .. } => failed = error.contains("revoked"),
+                    RuntimeEvent::ModelCallCompleted { .. } => metered = true,
+                    RuntimeEvent::RunCompleted { .. } => panic!("accepted revoked answer"),
+                    _ => {}
+                }
+            }
+            h.wait().await;
+            assert!(failed && metered);
+            assert!(!db.read("s", 1).await.unwrap().iter().any(|e| matches!(
+                e.kind,
+                Event::AssistantMessage { .. }
+                    | Event::ToolDispatched { .. }
+                    | Event::RunEnded { .. }
+            )));
+        }
+    }
+}
+
+#[tokio::test]
+async fn expired_result_cannot_authorize_current_on_resume() {
+    let db = Arc::new(InMemorySessionStore::new());
+    let adapter = Arc::new(Adapter::default());
+    drain(AgentRun::start(
+        config(db.clone()),
+        "read".into(),
+        adapter.clone(),
+        registry(),
+    ))
+    .await
+    .unwrap();
+    let before = db.read("s", 1).await.unwrap();
+    let mut cfg = config(db.clone());
+    let policy = cfg.context.as_mut().unwrap();
+    let file = resource("A", "v1");
+    policy.facts.current.push(file.clone());
+    policy.require_current.push(file);
+    for e in &before {
+        if matches!(e.kind, Event::ToolResult { .. }) {
+            policy
+                .facts
+                .evidence
+                .push(crate::run::context::ContextEvidence {
+                    result_seq: e.seq,
+                    depends_on: vec![],
+                    valid_until_ms: 1,
+                });
+        }
+    }
+    assert_eq!(policy.facts.evidence.len(), 10);
+    let n = adapter.seen.lock().unwrap().len();
+    let error = drain(
+        AgentRun::resume_with_input(cfg, "only current".into(), adapter.clone(), registry())
+            .await
+            .unwrap(),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("required context unavailable"), "{error}");
+    assert!(db.read("s", 1).await.unwrap().starts_with(&before));
+    assert_eq!(adapter.seen.lock().unwrap().len(), n);
+}
+
+#[derive(Default)]
+struct PauseResponse {
+    entered: tokio::sync::Notify,
+}
+
+#[async_trait::async_trait]
+impl Hook for PauseResponse {
+    async fn after_model(&self, _: &mut ModelHookContext) -> crate::hook::HookAction {
+        self.entered.notify_one();
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn cancel_before_acceptance_is_metered_but_not_replayed() {
+    for managed in [false, true] {
+        for finish in [true, false] {
+            let db = Arc::new(InMemorySessionStore::new());
+            let configure = || {
+                let mut cfg = config(db.clone());
+                if !managed {
+                    cfg.context = None;
+                }
+                cfg
+            };
+            let pause = Arc::new(PauseResponse::default());
+            let adapter = Arc::new(Adapter {
+                finish,
+                ..Default::default()
+            });
+            let (run, mut events) = AgentRun::start(
+                configure().with_hook(pause.clone()),
+                "original".into(),
+                adapter,
+                registry(),
+            );
+            tokio::time::timeout(std::time::Duration::from_secs(5), pause.entered.notified())
+                .await
+                .unwrap();
+            run.abort();
+            let (mut charges, mut aborted) = (0, 0);
+            while let Some(event) =
+                tokio::time::timeout(std::time::Duration::from_secs(5), events.recv())
+                    .await
+                    .unwrap()
+            {
+                match event {
+                    RuntimeEvent::RunAborted { .. } => aborted += 1,
+                    RuntimeEvent::ModelCallCompleted { .. } => charges += 1,
+                    RuntimeEvent::RunCompleted { .. }
+                    | RuntimeEvent::RunFailed { .. }
+                    | RuntimeEvent::ToolCallStarted { .. } => panic!("accepted cancelled response"),
+                    _ => {}
+                }
+            }
+            run.wait().await;
+            assert_eq!((charges, aborted), (1, 1));
+            let before = db.read("s", 1).await.unwrap();
+            assert_eq!(
+                before
+                    .iter()
+                    .filter(|e| matches!(e.kind, Event::RunAborted { .. }))
+                    .count(),
+                1
+            );
+            assert!(!before.iter().any(|e| matches!(
+                e.kind,
+                Event::AssistantMessage { .. }
+                    | Event::ToolDispatched { .. }
+                    | Event::RunEnded { .. }
+            )));
+            let fresh = Arc::new(Adapter {
+                finish: true,
+                ..Default::default()
+            });
+            drain(
+                AgentRun::resume_with_input(
+                    configure(),
+                    "corrected".into(),
+                    fresh.clone(),
+                    registry(),
+                )
+                .await
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+            assert!(db.read("s", 1).await.unwrap().starts_with(&before));
+            let seen = fresh.seen.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert!(!seen[0]
+                .iter()
+                .any(|m| m.role == crate::model::Role::Assistant));
+            assert!(seen[0]
+                .iter()
+                .any(|m| m.content.contains(&ContentBlock::Text("corrected".into()))));
+        }
+    }
+}
+
+#[tokio::test]
+async fn cancel_during_stream_drain_keeps_usage_and_closes_the_forwarder() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let adapter = Arc::new(Adapter {
+        finish: true,
+        hold_stream: Some(tx),
+        ..Default::default()
+    });
+    let (run, mut events) = AgentRun::start(
+        config(Arc::new(InMemorySessionStore::new())),
+        "go".into(),
+        adapter,
+        registry(),
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        // Keep an adapter sender alive after complete() has returned.
+        let sender = rx.recv().await.unwrap();
+        run.abort();
+        sender.closed().await;
+        let mut metered = 0;
+        while let Some(event) = events.recv().await {
+            match event {
+                RuntimeEvent::ModelCallCompleted { .. } => metered += 1,
+                RuntimeEvent::MessageEnded { content, .. } => assert!(content.is_empty()),
+                RuntimeEvent::RunAborted { .. } => break,
+                RuntimeEvent::RunCompleted { .. } | RuntimeEvent::RunFailed { .. } => {
+                    panic!("unexpected outcome")
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(metered, 1);
+        run.wait().await;
+    })
+    .await
+    .unwrap();
 }

@@ -217,6 +217,50 @@ impl Hook for RewriteResponse {
     }
 }
 
+#[cfg(feature = "sqlite-session")]
+#[tokio::test]
+async fn revoking_diagnostics_preserves_the_accepted_sqlite_session() {
+    use crate::session::{SessionEventKind, SqliteSessionStore};
+
+    let folder = tempfile::tempdir().unwrap();
+    let history = folder.path().join("session.sqlite");
+    let evidence = folder.path().join("evidence.sqlite");
+    let model = Arc::new(FakeEvidenceModel::default());
+    let original = {
+        let storage = Arc::new(SqliteSessionStore::open(&history).unwrap());
+        let database = EvidenceStore::open(&evidence, EvidenceLimits::default())
+            .await
+            .unwrap();
+        let capture = database.bind(storage.clone(), "local");
+        let cfg = config(storage.clone(), capture.clone()).with_hook(Arc::new(RewriteResponse));
+        let (handle, events) =
+            AgentRun::start(cfg, "prompt".into(), model.clone(), ToolRegistry::new());
+        drain(handle, events).await;
+        let events = storage.read("local", 1).await.unwrap();
+        assert!(events.iter().any(|event| matches!(
+            &event.kind,
+            SessionEventKind::AssistantMessage { content }
+                if matches!(content.as_slice(), [ContentBlock::Text(text)] if text == "accepted answer")
+        )));
+        assert!(!capture.read(None, 64).await.unwrap().records.is_empty());
+        capture.revoke().await.unwrap();
+        events
+    };
+
+    let reader = Arc::new(SqliteSessionStore::open_reader(history).await.unwrap());
+    let database = EvidenceStore::open(evidence, EvidenceLimits::default())
+        .await
+        .unwrap();
+    let page = database
+        .bind(reader.clone(), "local")
+        .read(None, 64)
+        .await
+        .unwrap();
+    assert!(page.revoked && page.records.is_empty());
+    assert_eq!(reader.read("local", 1).await.unwrap(), original);
+    assert_eq!(model.seen.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn evidence_distinguishes_retry_stream_and_confirmed_assistant_event() {
     use crate::session::evidence::{

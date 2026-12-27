@@ -1,6 +1,8 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
+mod response;
 mod turn;
+use response::ResponseGuard;
 
 #[cfg(feature = "session-evidence")]
 use crate::session::evidence::{
@@ -19,12 +21,8 @@ use tokio::sync::mpsc;
 use tracing::Instrument;
 
 use crate::budget::{BudgetConfig, BudgetGuard};
-use crate::events::{
-    ApprovalContext, EventSink, FanoutWaveBus, MessageDelta, RunFailureKind, RuntimeEvent,
-};
-use crate::model::{
-    ContentBlock, Message, ModelAdapter, ModelResponse, ModelStreamChunk, Role, StopReason,
-};
+use crate::events::{ApprovalContext, EventSink, FanoutWaveBus, RunFailureKind, RuntimeEvent};
+use crate::model::{ContentBlock, Message, ModelAdapter, ModelResponse, Role, StopReason};
 use crate::session::{
     summarize_args, CheckpointPolicy, SessionError, SessionEventKind, SessionLog, SessionMeta,
     SessionStore,
@@ -1356,7 +1354,7 @@ async fn call_model_phase(
     state: &mut AgentRunState,
     subs: &[EventSink],
     limits: &mut Preflight,
-) -> Option<ModelResponse> {
+) -> Option<(ModelResponse, ResponseGuard)> {
     let step = state.log.step();
     let run_id = state.run_id;
 
@@ -1480,21 +1478,14 @@ async fn call_model_phase(
             },
         )
         .await;
-        let cancel = state.cancel.clone();
         #[cfg(feature = "session-evidence")]
         let mut evidence_attempt = None;
-        if state.config.context.as_ref().is_some_and(|c| !c.granted())
-            || planned.as_ref().is_some_and(|p| p.expired())
-        {
-            emit(
-                subs,
-                RuntimeEvent::MessageEnded {
-                    message_id,
-                    content: Vec::new(),
-                    stop_reason: None,
-                },
-            )
-            .await;
+        let guard = ResponseGuard {
+            cancel: state.cancel.clone(),
+            validity: planned.map(|p| p.validity).unwrap_or_default(),
+        };
+        if guard.validity.invalid() {
+            guard.end_message(subs, message_id, None).await;
             emit_run_failed(
                 state,
                 subs,
@@ -1504,17 +1495,15 @@ async fn call_model_phase(
             .await;
             return None;
         }
-        let raw_response = tokio::select! {
-            biased;
-            () = cancel.cancelled() => None,
-            response = dispatch_model_call(
-                state, subs, &call_messages, &message_id,
-                #[cfg(feature = "session-evidence")]
-                (&mut evidence_attempt, retry_attempt),
-            ) => {
-                Some(response)
-            }
-        };
+        let raw_response = dispatch_model_call(
+            state,
+            &call_messages,
+            &message_id,
+            guard.clone(),
+            #[cfg(feature = "session-evidence")]
+            (&mut evidence_attempt, retry_attempt),
+        )
+        .await;
         #[cfg(feature = "session-evidence")]
         {
             if let Some(attempt) = &evidence_attempt {
@@ -1529,19 +1518,13 @@ async fn call_model_phase(
             state.evidence_attempt = evidence_attempt;
         }
 
-        let (content, stop_reason) = match &raw_response {
-            Some(Ok(response)) => (response.content.clone(), Some(response.stop_reason.clone())),
-            _ => (Vec::new(), None),
-        };
-        emit(
-            subs,
-            RuntimeEvent::MessageEnded {
+        guard
+            .end_message(
+                subs,
                 message_id,
-                content,
-                stop_reason,
-            },
-        )
-        .await;
+                raw_response.as_ref().and_then(|r| r.as_ref().ok()),
+            )
+            .await;
         let Some(raw_response) = raw_response else {
             abort_run(state).await;
             return None;
@@ -1549,7 +1532,18 @@ async fn call_model_phase(
 
         match raw_response {
             Ok(response) => {
-                return apply_after_model_hooks(state, subs, call_messages, response).await;
+                // Already billed. Skip hooks after revocation and let the caller
+                // account for the attempt before rejecting it.
+                if !guard.allows_output() {
+                    return Some((response, guard));
+                }
+                return apply_after_model_hooks(state, subs, call_messages, response)
+                    .await
+                    .map(|response| (response, guard));
+            }
+            Err(_) if guard.cancel.is_cancelled() => {
+                abort_run(state).await;
+                return None;
             }
             Err(error) => {
                 if is_context_error(&error) {
@@ -1721,15 +1715,18 @@ async fn preflight(
 
 async fn dispatch_model_call(
     state: &AgentRunState,
-    subs: &[EventSink],
     call_messages: &[Message],
     message_id: &str,
+    guard: ResponseGuard,
     #[cfg(feature = "session-evidence")] capture: (&mut Option<AttemptObservation>, u32),
-) -> Result<ModelResponse, crate::model::ModelError> {
+) -> Option<Result<ModelResponse, crate::model::ModelError>> {
+    if state.cancel.is_cancelled() {
+        return None;
+    }
     #[cfg(feature = "session-evidence")]
     let attempt = start_evidence_attempt(state, call_messages, capture);
-    let (stream_tx, forward_task) = model_stream_channel(
-        subs,
+    let (stream_tx, forward_task) = guard.stream_channel(
+        &state.event_subs,
         message_id,
         #[cfg(feature = "session-evidence")]
         attempt.cloned(),
@@ -1746,7 +1743,11 @@ async fn dispatch_model_call(
     );
     #[cfg(feature = "session-evidence")]
     let complete = AttemptObservation::adapter_scope(attempt, complete);
-    let raw_response = complete.instrument(span).await;
+    let raw_response = tokio::select! {
+        biased;
+        () = state.cancel.cancelled() => return None,
+        response = complete.instrument(span) => response,
+    };
     #[cfg(feature = "session-evidence")]
     if let Some(attempt) = attempt {
         attempt.returned(&raw_response);
@@ -1758,8 +1759,13 @@ async fn dispatch_model_call(
         }
         Err(_) => telemetry::record_model_error(&provider, &model, duration),
     }
-    let _ = forward_task.await;
-    raw_response
+    // After the adapter returns, cancellation can stop the remaining stream
+    // but must not erase the response's usage. Dropping the handle stops forwarding.
+    tokio::select! {
+        () = state.cancel.cancelled() => {}
+        _ = forward_task => {}
+    }
+    Some(raw_response)
 }
 
 #[cfg(feature = "session-evidence")]
@@ -1799,47 +1805,6 @@ fn start_evidence_attempt<'a>(
     Some(attempt)
 }
 
-fn model_stream_channel(
-    subs: &[EventSink],
-    message_id: &str,
-    #[cfg(feature = "session-evidence")] attempt: Option<AttemptObservation>,
-) -> (mpsc::Sender<ModelStreamChunk>, tokio::task::JoinHandle<()>) {
-    let (stream_tx, mut stream_rx) = mpsc::channel::<ModelStreamChunk>(64);
-    let event_tx_clone = primary(subs).clone();
-    let message_id = message_id.to_string();
-    let forward_task = tokio::spawn(async move {
-        #[cfg(feature = "session-evidence")]
-        let (mut chunks, mut text_chunks, mut in_band_error) = (0_u64, 0_u64, false);
-        while let Some(chunk) = stream_rx.recv().await {
-            #[cfg(feature = "session-evidence")]
-            if let Some(attempt) = &attempt {
-                chunks = chunks.saturating_add(1);
-                if matches!(chunk, ModelStreamChunk::Text { .. }) {
-                    text_chunks = text_chunks.saturating_add(1);
-                }
-                in_band_error |= matches!(chunk, ModelStreamChunk::Error { .. });
-                attempt.observe_stream(&chunk, chunks, text_chunks);
-            }
-            let update =
-                MessageDelta::from_stream(&chunk).map(|delta| RuntimeEvent::MessageUpdated {
-                    message_id: message_id.clone(),
-                    delta,
-                });
-            for event in
-                std::iter::once(RuntimeEvent::ModelStreamChunk { delta: chunk }).chain(update)
-            {
-                // Lossless: a slow host makes the model stream wait.
-                let _ = event_tx_clone.send(event).await;
-            }
-        }
-        #[cfg(feature = "session-evidence")]
-        if let Some(attempt) = &attempt {
-            attempt.stream_closed(chunks, text_chunks, in_band_error);
-        }
-    });
-    (stream_tx, forward_task)
-}
-
 async fn apply_after_model_hooks(
     state: &mut AgentRunState,
     subs: &[EventSink],
@@ -1852,10 +1817,15 @@ async fn apply_after_model_hooks(
         model_spec: state.config.model.spec.clone(),
         response: Some(response.content.clone()),
     };
-    if let crate::hook::HookAction::Abort(reason) =
-        crate::hook::runner::run_after_model(&state.config.hooks, &mut model_ctx, primary(subs))
-            .await
-    {
+    let action = tokio::select! {
+        biased;
+        // Return to the accounting boundary without accepting a partial rewrite.
+        () = state.cancel.cancelled() => return Some(response),
+        action = crate::hook::runner::run_after_model(
+            &state.config.hooks, &mut model_ctx, primary(subs)
+        ) => action,
+    };
+    if let crate::hook::HookAction::Abort(reason) = action {
         #[cfg(feature = "session-evidence")]
         if let Some(attempt) = &state.evidence_attempt {
             attempt.hook(HookDisposition::Rejected);
@@ -2027,7 +1997,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
     }
 
     let mut limits = Preflight::default();
-    let Some(response) = call_model_phase(state, &subs, &mut limits).await else {
+    let Some((response, guard)) = call_model_phase(state, &subs, &mut limits).await else {
         return false;
     };
 
@@ -2043,6 +2013,23 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
     )
     .await;
 
+    // The provider may have returned before cancellation arrived during a
+    // hook or a blocked event send. Account for usage before closing the step.
+    if guard.cancel.is_cancelled() {
+        abort_run(state).await;
+        return false;
+    }
+    if guard.validity.invalid() {
+        end_step(state);
+        emit_run_failed(
+            state,
+            &subs,
+            "context revoked or expired before response acceptance",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
     if response.stop_reason == StopReason::ContextWindowExceeded {
         fail_context(
             state,

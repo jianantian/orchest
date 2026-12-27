@@ -2,7 +2,7 @@
 use super::{
     facts::{Facts, Gap, RegisteredRead},
     plan::{Evidence, Selection},
-    ContextConfig, ContextUpdate,
+    ContextConfig, ContextUpdate, Resource,
 };
 use crate::model::{ContentBlock, Message, Role};
 use crate::run::{actor::AgentRunState, AgentConfig};
@@ -38,6 +38,14 @@ pub(crate) fn check_history(config: &AgentConfig, log: Option<&SessionLog>) -> b
 pub(crate) struct Prepared {
     pub messages: Vec<Message>,
     pub can_summarize: bool,
+    pub validity: Validity,
+}
+
+/// Only the grant and earliest applicable deadline travel with the stream.
+/// An unmanaged attempt has no deadline or grant to revoke.
+#[derive(Clone, Default)]
+pub(crate) struct Validity {
+    revoked: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     expires_at: Option<u64>,
 }
 fn now_ms() -> Result<u64, Gap> {
@@ -47,12 +55,25 @@ fn now_ms() -> Result<u64, Gap> {
         .map_err(|_| Gap::Unavailable)
 }
 
-impl Prepared {
-    pub fn expired(&self) -> bool {
-        self.expires_at
-            .is_some_and(|end| !now_ms().is_ok_and(|now| now < end))
+impl Validity {
+    pub(in crate::run) fn new(cfg: &ContextConfig, expires_at: Option<u64>) -> Self {
+        Self {
+            revoked: Some(cfg.revoked.clone()),
+            expires_at,
+        }
     }
 
+    pub fn invalid(&self) -> bool {
+        self.revoked
+            .as_ref()
+            .is_some_and(|r| r.load(std::sync::atomic::Ordering::Acquire))
+            || self
+                .expires_at
+                .is_some_and(|end| !now_ms().is_ok_and(|now| now < end))
+    }
+}
+
+impl Prepared {
     // A host may prepend/append instructions. Never infer identity across edits.
     pub fn accepts(&self, actual: &[Message]) -> bool {
         if self.messages.is_empty() {
@@ -82,6 +103,15 @@ impl Prepared {
 }
 
 async fn load(cfg: &ContextConfig) -> Result<ContextUpdate, Gap> {
+    // Never send an ambiguous selector to a host backend.
+    if !cfg
+        .required
+        .iter()
+        .chain(&cfg.require_current)
+        .all(Resource::complete)
+    {
+        return Err(Gap::Conflict);
+    }
     let mut update = cfg.facts.clone();
     if let Some(source) = &cfg.source {
         let mut requested = cfg.required.clone();
@@ -150,15 +180,7 @@ fn assemble(
     for read in update.reads {
         if read.text_sha256.len() != 64
             || !read.text_sha256.bytes().all(|c| c.is_ascii_hexdigit())
-            || [
-                &read.resource.scope,
-                &read.resource.object,
-                &read.resource.generation,
-                &read.resource.revision,
-                &read.resource.range,
-            ]
-            .iter()
-            .any(|s| s.trim().is_empty())
+            || !read.resource.complete()
         {
             return Err(Gap::Conflict);
         }
@@ -192,6 +214,9 @@ fn assemble(
         }
     }
     for (r, ranges) in update.invalid_ranges {
+        if !r.complete() || ranges.is_empty() || ranges.iter().any(|r| r.trim().is_empty()) {
+            return Err(Gap::Conflict);
+        }
         if selection.require_current.contains(&r) {
             return Err(Gap::Unavailable);
         }
@@ -302,7 +327,7 @@ fn assemble(
         .map(|e| e.valid_until)
         .min();
     Ok(Prepared {
-        expires_at,
+        validity: Validity::new(cfg, expires_at),
         messages: plan.messages,
         can_summarize,
     })

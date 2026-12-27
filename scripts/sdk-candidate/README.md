@@ -1,0 +1,35 @@
+# Orchest SDK 候选包
+
+这是本地验收用的候选制品，尚未推送到公开注册表。使用 macOS arm64、Python 3.12、Node 22、Cargo 1.99 验证。先对照随包提供方单独给出的压缩包摘要，再在解压目录校验全部包。
+
+```bash
+(cd packages && shasum -a 256 -c ../SHA256SUMS)
+```
+
+## galac 验收
+
+用已有的 galac 仓库作为只读输入。先在原仓库用原锁文件完成依赖缓存，包含私有 Git 依赖。需要标准 crates.io sparse 缓存、Python 3.9+ 和可编译 galac 的 Rust 工具链。下列命令在解压目录创建临时注册表和一份 galac 已提交源码的副本。运行时保持解压目录位置不变。
+
+```bash
+python3 registry.py .
+bash host.sh . /path/to/galac
+```
+
+只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
+
+## Python 与 Node
+
+在独立环境使用随包的 wheel，npm 需要同时安装主包和匹配平台的原生包。此处 Node 命令在新建的空目录安装。
+
+```bash
+python3.12 -m venv sdk-env
+sdk-env/bin/python -m pip install --no-index packages/*.whl
+mkdir consumer
+(cd consumer && npm init -y >/dev/null && npm install --offline --ignore-scripts --no-audit --no-fund ../packages/*.tgz)
+```
+
+## 旧会话
+
+先停写、按 SQLite 备份流程保留一致副本和原审批目录。运行检查，重新读取接管位置，核对业务身份、策略和工具版本。已派发但未确认的操作先对账。模型返回 run_completed 或审批流程 settled 都不能单独证明外部动作成功。unknown 必须保持未决，禁止盲目重新派发。
+
+先以原策略恢复旧会话。所有读写端同步升级后再在新会话显式启用受管上下文，每次恢复都要重授历史访问权。旧端无法检查受管标记，回退时隔离新库，核对外部效果再决定如何恢复原备份。

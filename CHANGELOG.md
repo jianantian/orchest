@@ -23,6 +23,8 @@ except for the items `orchest-provider` re-exports.
 
 ### Fixed
 
+- Reject conflicting current context revisions and stale evidence on managed recovery. Recheck grants and evidence deadlines before forwarding model output and accepting a result (#469).
+
 - Agent-as-tool Fork excludes open calls, partial tool groups and parent system instructions. Pass required constraints explicitly in the child input (#467).
 
 ## [0.4.0]

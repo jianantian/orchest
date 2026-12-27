@@ -11,4 +11,4 @@ pub use policy::{
     ContextConfig, ContextEvidence, ContextRead, ContextSource, ContextUpdate, CurrentValue,
     Replacement,
 };
-pub(crate) use runtime::{check_history, prepare};
+pub(crate) use runtime::{check_history, prepare, Validity};

@@ -621,16 +621,23 @@ impl std::fmt::Debug for EventSink {
 /// [`crate::tool::ToolContext::emit_event`], which uses this helper so
 /// attached watchers observe the same stream as the primary receiver.
 pub async fn deliver_to_subscribers(subscribers: &[EventSink], event: RuntimeEvent) {
+    deliver_with(subscribers, || event.clone()).await;
+}
+
+// Construct each copy at the point of enqueue. The primary and loss reports
+// can suspend delivery; a previously valid payload can expire while waiting.
+pub(crate) async fn deliver_with(subscribers: &[EventSink], event: impl Fn() -> RuntimeEvent) {
     let seq = subscribers.first().map(EventSink::alloc_seq).unwrap_or(0);
 
     if let Some(primary) = subscribers.first() {
-        // Lossless: waits for capacity. A closed receiver is not an error.
-        let _ = primary.tx.send(event.clone()).await;
+        if let Ok(permit) = primary.tx.reserve().await {
+            permit.send(event());
+        }
     }
 
     let mut wave_bus_to_seal: Option<std::sync::Arc<dyn FanoutWaveBus>> = None;
     for sink in subscribers.iter().skip(1) {
-        let lost = sink.offer_secondary(event.clone(), seq);
+        let lost = sink.offer_secondary(event(), seq);
         if !lost {
             if let Some(bus) = sink.wave_bus.as_ref() {
                 wave_bus_to_seal = Some(std::sync::Arc::clone(bus));
