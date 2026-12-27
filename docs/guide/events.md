@@ -50,7 +50,7 @@ observation stream; the session log stays the run's execution state.
 |---|---|
 | `run_started` | The run began. |
 | `run_restarted` | The supervisor restarted a crashed worker (`attempt`). |
-| `run_completed` | Finished normally. Check `stop_reason`: `max_tokens` means `output` is truncated. |
+| `run_completed` | Finished normally. Check `stop_reason`. `MaxTokens` means the text is truncated. |
 | `run_failed` | Finished with an error (`kind` classifies it). A local capacity rejection or explicit provider overflow ends the run with `ContextWindowExceeded` and skips retries and tool dispatch for that response. |
 | `run_aborted` | Stopped early. `cancel_reason` is set for a cancellation (`user`, `timeout`, `upstream`, `host_disconnected`, `watcher`), unset when the supervisor gave up. |
 | `processes_terminated` | The injected `ProcessTerminator` ran on cancellation: `terminated` count or `error`. |
@@ -58,17 +58,17 @@ observation stream; the session log stays the run's execution state.
 
 ## Messages
 
-Each model call produces one assistant message with a fresh `message_id`.
+Each attempt gets a fresh `message_id`, including retries of the same step. See the [replayable preview example](../../examples/message-preview/README.md) for invalidation, control handling and root delivery.
 
 | Event | Meaning |
 |---|---|
-| `model_call_started` | A step's model call began (`step`). |
+| `model_call_started` | The model phase of a step began (`step`). Retries inside it do not emit another start. Do not use this count for billing. |
 | `message_started` | Message `message_id` began (`step`). |
 | `message_updated` | An increment: `delta` is `text`, `thinking` (reasoning, kept apart from visible text) or `tool_use_args` (JSON argument chunk for `tool_use_id`). |
 | `message_ended` | Message complete: final `content` blocks and model `stop_reason`. On a failed or cancelled call `stop_reason` is unset and `content` is empty. |
 | `model_stream_chunk` | The raw provider chunk the deltas come from. Prefer the message events. |
 | `model_call_completed` | Token usage and any option adjustments for the call. |
-| `model_retry` | The call failed retryably and restarts; drop the deltas buffered for the current message: the retry restarts it under the same `message_id`. |
+| `model_retry` | Discard any remaining draft. If the next attempt starts, it emits a new `message_started` with a different ID. |
 | `context_compacted` | Older messages were summarised. |
 
 ## Requests

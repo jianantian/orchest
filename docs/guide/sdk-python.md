@@ -4,6 +4,8 @@ Orchest 的 Python SDK 是 PyPI 上的 `orchest-py` 包，导入名 `orchest`（
 
 普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。结构化完成参数需要候选版。
 
+需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
+
 ## 1. 安装
 
 ```bash

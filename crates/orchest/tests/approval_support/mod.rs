@@ -104,6 +104,10 @@ impl FakeHost {
                 _ => (),
             }
         }
+        assert!(matches!(
+            h.outcome(),
+            Ok(orchest::run::RunOutcome::WaitingForApproval { .. })
+        ));
         h.wait().await;
         key.unwrap()
     }

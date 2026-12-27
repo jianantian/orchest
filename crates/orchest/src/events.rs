@@ -92,9 +92,8 @@ pub enum RuntimeEvent {
     ModelCallStarted {
         step: u32,
     },
-    /// The model started producing assistant message `message_id` (one per
-    /// model call; a `ModelRetry` restarts the same message, so drop its
-    /// buffered deltas).
+    /// A new attempt starts with a fresh `message_id`, even on a retry of
+    /// the same step. Replace any previous preview.
     MessageStarted {
         message_id: String,
         step: u32,
@@ -327,7 +326,8 @@ pub enum RuntimeEvent {
         attempt: u32,
     },
 
-    /// The run finished normally; `output` is the final assistant text.
+    /// The run finished normally. Output is text by default or a validated
+    /// object when the caller configured a result schema.
     ///
     /// `stop_reason` carries the model's stop reason for the completing turn:
     /// [`StopReason::EndTurn`] means the output is complete, while

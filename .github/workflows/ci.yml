@@ -93,6 +93,9 @@ jobs:
           node-version: "22"
           cache: npm
 
+      - name: Replay message previews in Rust, Python and Node
+        run: bash scripts/check-message-preview.sh
+
       - name: TypeScript typecheck
         run: |
           # Platform packages become resolvable after publication. Match sdk.yml.

@@ -171,3 +171,7 @@ name = "host_diagnostics"
 path = "../../examples/rust/resilience/host_diagnostics.rs"
 required-features = ["session-evidence", "sqlite-session"]
 test = true
+
+[[test]]
+name = "message_preview"
+path = "../../examples/message-preview/replay.rs"
