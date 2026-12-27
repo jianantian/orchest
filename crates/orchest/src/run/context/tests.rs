@@ -200,6 +200,7 @@ async fn actual_dispatches_survive_v2_roundtrip() {
             history: log.messages(),
             tx: &tx,
             run_id: RunId::new(),
+            step: 0,
             budget,
             used: budget.messages,
         },

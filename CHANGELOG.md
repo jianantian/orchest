@@ -16,6 +16,7 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Rust adapters can call `orchest::run::ModelAttempt::current()` during agent steps and compaction summaries to correlate host admission with optional Session evidence. See the [host diagnostics guide](docs/guide/host-diagnostics.md).
 - AgentConfigBuilder::result_schema and RuntimeConfig::result_schema opt in to a locally validated JSON object on EndTurn. Truncation, duplicate keys and validation failures cannot complete the run. Existing text runs and wire-only output schemas keep their behavior. See the [completion guide](docs/guide/run-completion.md).
 - orchest_protocol::parse_unique_json rejects duplicate keys at any nesting level.
 

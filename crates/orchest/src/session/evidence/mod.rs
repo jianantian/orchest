@@ -11,6 +11,7 @@ mod outcome;
 mod records;
 mod store;
 
+pub use crate::run::AttemptPurpose;
 pub use binding::EvidenceSession;
 pub(crate) use binding::RunEvidence;
 pub use content::{
@@ -21,8 +22,7 @@ pub use lineage::{projection_origin, CompactionOutcome, MessageOrigin, Projectio
 pub use metadata::{AttemptMetadata, AttemptPage, AttemptReader};
 pub(crate) use outcome::AttemptObservation;
 pub use outcome::{
-    mark_request_sent, AdapterFailure, AttemptPurpose, EvidenceEventKind, EvidenceEventRef,
-    HookDisposition,
+    mark_request_sent, AdapterFailure, EvidenceEventKind, EvidenceEventRef, HookDisposition,
 };
 pub use records::{
     AttemptOutcome, EvidenceError, EvidenceKind, EvidenceLimits, EvidencePage, EvidenceRecord,

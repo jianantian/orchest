@@ -36,6 +36,7 @@ pub(super) enum Turn {
 /// A model that plays `turns` in order and records the messages of every
 /// call.
 pub(super) struct ScriptedModel {
+    attempts: Mutex<Vec<ModelAttempt>>,
     turns: Vec<Turn>,
     calls: AtomicUsize,
     seen: Mutex<Vec<Vec<Message>>>,
@@ -44,6 +45,7 @@ pub(super) struct ScriptedModel {
 impl ScriptedModel {
     pub(super) fn new(turns: Vec<Turn>) -> Arc<Self> {
         Arc::new(Self {
+            attempts: Mutex::default(),
             turns,
             calls: AtomicUsize::new(0),
             seen: Mutex::new(Vec::new()),
@@ -73,6 +75,10 @@ impl ModelAdapter for ScriptedModel {
         _options: &RequestOptions,
         _tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        self.attempts
+            .lock()
+            .unwrap()
+            .push(ModelAttempt::current().unwrap());
         self.seen.lock().unwrap().push(messages.to_vec());
         let index = self.calls.fetch_add(1, Ordering::SeqCst);
         let usage = TokenUsage {
@@ -500,20 +506,18 @@ async fn local_evidence_survives_resume_without_reusing_attempt_identity() {
         .unwrap();
     let capture = database.bind(storage.clone(), "observed");
     let cfg = config(&storage, "observed").with_session_evidence(capture.clone());
+    let initial = ScriptedModel::new(vec![Turn::Crash]);
+    let resumed = ScriptedModel::new(vec![Turn::Answer]);
     let (handle, rx) = AgentRun::start(
         cfg.clone(),
         "private prompt".into(),
-        ScriptedModel::new(vec![Turn::Crash]),
+        initial.clone(),
         ToolRegistry::new(),
     );
     drain(handle, rx).await;
-    let (handle, rx) = AgentRun::resume(
-        cfg,
-        ScriptedModel::new(vec![Turn::Answer]),
-        ToolRegistry::new(),
-    )
-    .await
-    .unwrap();
+    let (handle, rx) = AgentRun::resume(cfg, resumed.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
     drain(handle, rx).await;
 
     capture.read(None, 64).await.unwrap();
@@ -539,6 +543,8 @@ async fn local_evidence_survives_resume_without_reusing_attempt_identity() {
     assert_ne!(starts[0].0, starts[1].0);
     assert_eq!(starts[0].1, starts[1].1);
     assert_ne!(starts[0].2, starts[1].2);
+    assert_eq!(starts[0].2, initial.attempts.lock().unwrap()[0].attempt_id);
+    assert_eq!(starts[1].2, resumed.attempts.lock().unwrap()[0].attempt_id);
     assert!(!serde_json::to_string(&page.records)
         .unwrap()
         .contains("private prompt"));
@@ -576,7 +582,7 @@ async fn evidence_attempt_identity_survives_supervisor_restart() {
     let mut cfg = config(&storage, "restart").with_session_evidence(capture.clone());
     cfg.supervision_strategy = SupervisionStrategy::Restart { max_retries: 1 };
     let model = ScriptedModel::new(vec![Turn::Crash, Turn::Answer]);
-    let (run, events) = AgentRun::start(cfg, "prompt".into(), model, ToolRegistry::new());
+    let (run, events) = AgentRun::start(cfg, "prompt".into(), model.clone(), ToolRegistry::new());
     let live = drain(run, events).await;
     assert!(live
         .iter()
@@ -608,6 +614,14 @@ async fn evidence_attempt_identity_survives_supervisor_restart() {
     );
     assert_ne!(starts[0].3, starts[1].3);
     assert_ne!(starts[0].4, starts[1].4);
+    let observed: Vec<_> = model
+        .attempts
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|a| a.attempt_id)
+        .collect();
+    assert_eq!(observed, [starts[0].4, starts[1].4]);
 }
 
 #[cfg(feature = "session-evidence")]
