@@ -2,7 +2,7 @@
 
 从 0.5.0 开始，宿主可以保留一个主事件消费者，把 RunHandle 放进 Arc 供其他请求共享。无需为等待就绪而调用 subscribe_events。参见[可运行的独立消费者](../../crates/orchest/tests/host_controls.rs)。
 
-普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。结构化完成参数需要候选版。
+普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。结构化完成参数从 [0.7.0](../releases/0.7.0.md) 开始提供。
 
 ## 启动和输入
 
