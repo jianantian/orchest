@@ -25,8 +25,14 @@ async fn send(handle: &RunHandle, text: String) -> Result<(), RunControlError> {
 ```rust
 use orchest::run::{EventReceiver, RunHandle, RunOutcome, RunOutcomeError};
 
-async fn finish(handle: &RunHandle, events: &mut EventReceiver)
-    -> Result<RunOutcome, RunOutcomeError>
+async fn finish<F, Fut>(
+    handle: &RunHandle,
+    events: &mut EventReceiver,
+    mut observe: F,
+) -> Result<RunOutcome, RunOutcomeError>
+where
+    F: FnMut(orchest::events::RuntimeEvent) -> Fut,
+    Fut: std::future::Future<Output = ()>,
 {
     while let Some(event) = events.recv().await {
         // 在此处理即时审批、流式预览和用量。不要在第一次 RunFailed 时退出。

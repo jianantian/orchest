@@ -36,4 +36,7 @@ RS
 cp "$root"/crates/orchest-provider/tests/{discovery,chat_routes,model_protocols}.rs tests/
 cp -R "$root"/crates/orchest-provider/tests/model_protocols tests/
 cp "$root"/crates/orchest/tests/protocol_mcp.rs tests/
+if [[ "$version" == 0.5.* ]]; then
+  cp "$root"/crates/orchest/tests/host_controls.rs tests/
+fi
 cargo test

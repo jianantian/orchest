@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.5.0]
+
+See the [0.5.0 migration guide](docs/releases/0.5.0.md).
+
 ### Fixed
 
 - **Breaking:** Python and TypeScript consumers matching `Run.wait()` exhaustively

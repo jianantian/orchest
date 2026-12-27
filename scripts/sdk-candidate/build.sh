@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build an isolated, unpublished RC from a commit (or an explicit staged tree).
+# Build isolated, unpublished archives from a commit (or an explicit staged tree).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=${2:-0.5.0-rc.1}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || exit 2
+version=${2:-0.5.0}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 2
 mkdir "${1:?new output directory}"
 out=$(cd "$1" && pwd)
 src=$(git rev-parse --verify "${3:-HEAD}^{tree}")
@@ -12,6 +12,7 @@ git archive "$src" | tar -xf - -C "$out/source"
 printf '%s\n' "$src" > "$out/tree"
 printf '%s\n' "$version" > "$out/VERSION"
 cd "$out/source"
+if [[ $version == *-rc.* ]]; then
 python3 - "$version" <<'PY'
 from pathlib import Path
 import json, re, sys
@@ -36,6 +37,11 @@ for p in [Path('Cargo.toml'), Path('crates/orchest-py/Cargo.toml'), Path('crates
 PY
 bash scripts/release-check.sh --skip-changelog "v$version"
 bash scripts/sdk-release-check.sh --skip-changelog "sdk-v$version"
+else
+  # A stable rehearsal must use committed manifests and complete release notes.
+  bash scripts/release-check.sh "v$version"
+  bash scripts/sdk-release-check.sh "sdk-v$version"
+fi
 cargo metadata --offline --format-version 1 > /dev/null
 cargo package --offline --locked --no-verify --target-dir "$out/pack" \
   -p orchest -p orchest-protocol -p orchest-provider -p orchest-storage \
