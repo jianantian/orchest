@@ -19,7 +19,7 @@ tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 ```
 
-## 在准入前关联宿主调用（Rust 主线候选）
+## 在准入前关联宿主调用（Rust 0.7.0 候选）
 
 使用 0.6.0 正式包时请跳到下一节。候选版本的 Rust 适配器可在 `ModelAdapter::complete` 内取得当前尝试，无需 Session、SQLite 或额外事件订阅。例如在宿主创建 `call_id` 后、检查额度前，取出以下关联字段，随宿主的准入记录一起保存。
 
