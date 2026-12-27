@@ -48,7 +48,12 @@ for name in sorted(node.id for node in ast.walk(union) if isinstance(node, ast.N
         field.annotation for field in classes[name].body
         if isinstance(field, ast.AnnAssign) and field.target.id == "type"
     )
-    print(ast.literal_eval(declaration.slice))
+    tag = ast.literal_eval(declaration.slice)
+    # wait() narrows the request payload without adding a wire variant.
+    if name == "_DurableApprovalWait":
+        assert tag == "request_opened"
+        continue
+    print(tag)
 PYTHON
 )"
 py_variants="$(echo "$py_variants" | sort)"

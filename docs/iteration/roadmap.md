@@ -85,9 +85,11 @@
 
 ## 规划中
 
+[SDK 产品化路线图与实施清单](sdk-productization/prd.md)已完成 [#472 持久审批等待类型](sdk-productization/issues/001-approval-wait/spec.md)与 [#473 三端候选制品和 galac 本机验收](sdk-productization/candidate.md)。[#474 Rust 运行控制与 #475 发布预演](sdk-productization/controls.md)本机验收通过。[0.5.0](../releases/0.5.0.md) 尚未发布，下一项为 P1.1 存储一致性验证。
+
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-Rust、Python 和 Node 的下一公开版本统一为 `0.3.0`。候选范围、标签和安装验证见[发布计划](../releases/0.3.0.md)。
+Rust、Python 和 Node 当前公开版本为 [0.4.0](../releases/0.4.0.md)。后续发版范围单独确定。
 
 ### 上下文管理（待评审，#467–#469）
 

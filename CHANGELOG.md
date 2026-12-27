@@ -14,7 +14,16 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.5.0]
+
+See the [0.5.0 migration guide](docs/releases/0.5.0.md).
+
 ### Added
+
+- Rust hosts can await command readiness, submit a live message or trusted
+  instruction with an acceptance ticket, and read the final root outcome
+  from a shared handle. See [run controls](docs/guide/run-controls.md) (#474).
+- Aliyun Qwen4 Chat supports mode-specific output limits and explicit overrides.
 
 - `orchest_provider::routing::bind_explicit` binds a versioned API root,
   credential and raw model ID to Responses or Messages without model discovery (#466).
@@ -22,6 +31,11 @@ except for the items `orchest-provider` re-exports.
 - Opt into verified context assembly through `AgentConfig.context`. Reuse complete read results in model requests while retaining original Session events. See the [context guide](docs/guide/context-management.md) (#469).
 
 ### Fixed
+
+- RunHandle cancellation returns false after shutdown. Supervised restarts
+  clear the preceding result before publishing a root outcome (#474).
+
+- Reject conflicting current context revisions and stale evidence on managed recovery. Recheck grants and evidence deadlines before forwarding model output and accepting a result (#469).
 
 - Agent-as-tool Fork excludes open calls, partial tool groups and parent system instructions. Pass required constraints explicitly in the child input (#467).
 

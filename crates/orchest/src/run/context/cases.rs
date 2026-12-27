@@ -347,3 +347,32 @@ fn repeated_ids_in_separate_groups_cannot_anchor_receipts() {
         facts.messages
     );
 }
+
+#[test]
+fn partial_invalidation_reaches_dependent_evidence_only() {
+    let week = resource("calendar", "v0");
+    let mut day = resource("calendar", "v1");
+    day.range = "Thu".into();
+    let log = history(&[&week, &day]);
+    let facts =
+        Facts::collect(&log, &registry(), &[read(week.clone()), read(day.clone())]).unwrap();
+    let mut s = selection();
+    s.current.extend([week.clone(), day.clone()]);
+    s.invalid_ranges.insert(week.clone(), ["Tue".into()].into());
+    for (i, dependency) in [week.clone(), day.clone()].into_iter().enumerate() {
+        s.evidence.push(Evidence {
+            slot: Slot(i * 2 + 1, 0),
+            depends_on: vec![dependency],
+            valid_until: 10,
+        });
+    }
+    s.require_current.insert(day.clone());
+    let p = facts.plan(&s, &model(8000), &[]).unwrap();
+    assert_eq!(p.stale, [Slot(1, 0)].into());
+    s.invalid_ranges.clear();
+    s.now = 10;
+    assert_eq!(facts.plan(&s, &model(8000), &[]), Err(Gap::Unavailable));
+    s.require_current.clear();
+    s.required.insert(day);
+    assert_eq!(facts.plan(&s, &model(8000), &[]).unwrap().stale.len(), 2);
+}

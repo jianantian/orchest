@@ -425,7 +425,10 @@ class Run {
     return this.#native.capabilities();
   }
 
-  /** Return the final root-run event after the iterator reaches EOF. */
+  /**
+   * After event EOF, return the root terminal event or durable approval pause.
+   * @returns {Promise<import("./types").RunResult>}
+   */
   async wait() {
     try {
       return await this.#native.wait();

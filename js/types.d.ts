@@ -369,11 +369,18 @@ export interface PendingRequest {
   id: string;
   /** The run that raised it (a child run for delegated work). */
   run_id: string;
-  /** "tool_approval", "retry_approval", or a host-defined kind. */
+  /** "tool_approval", "durable_tool_approval", "retry_approval", or a host-defined kind. */
   kind: string;
   payload: unknown;
   target: unknown;
 }
+
+/** A root terminal event or the durable approval pause returned by Run.wait(). */
+export type RunResult =
+  | Extract<RuntimeEvent, { type: "run_completed" | "run_failed" | "run_aborted" }>
+  | (Extract<RuntimeEvent, { type: "request_opened" }> & {
+      request: { kind: "durable_tool_approval" };
+    });
 
 /**
  * Events on the run stream, in the binding wire shape: serde's externally

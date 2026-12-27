@@ -9,7 +9,7 @@ fixtures=(crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evi
 
 uv venv --python "${PYO3_PYTHON:-3.12}" "$work/venv"
 python="$work/venv/bin/python"
-uv pip install --python "$python" 'maturin>=1.9,<2' pytest
+uv pip install --python "$python" 'maturin>=1.9,<2' pytest 'mypy>=1.15,<3'
 "$work/venv/bin/maturin" build --release --locked --interpreter "$python" --out "$work/wheels"
 uv pip install --python "$python" --no-deps "$work"/wheels/*.whl
 cp -R python/tests "$work/tests"
@@ -34,6 +34,7 @@ mkdir "$work/node"
     "$work"/packages/orchest-sdk-[0-9]*.tgz "$work"/packages/orchest-sdk-"$platform"-*.tgz
   test -d "node_modules/orchest-sdk-$platform"
 )
+bash scripts/check-sdk-wait-types.sh "$work" "$work/node"
 sdk="$work/node/node_modules/orchest-sdk"
 mkdir -p "$sdk/js/tests"
 cp js/tests/*.test.cjs "${fixtures[@]}" "$sdk/js/tests/"
@@ -46,4 +47,4 @@ cp js/tests/*.test.cjs "${fixtures[@]}" "$sdk/js/tests/"
 
 ORCHEST_TEST_PYTHON="$python" ORCHEST_TEST_NODE="$sdk" \
   cargo test --locked -p orchest --features sqlite-session \
-    --test approval_recovery cross_language -- --ignored --exact
+    --test approval_recovery -- --ignored --exact cross_language cross_language_denied

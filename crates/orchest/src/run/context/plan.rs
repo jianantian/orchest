@@ -48,6 +48,14 @@ impl Facts {
         if !selection.authorized || !selection.denied.is_empty() {
             return Err(Gap::Forbidden);
         }
+        // A dynamic snapshot cannot silently confirm two revisions of one range.
+        // Versions pinned for comparison are historical, not competing heads.
+        let mut heads = BTreeSet::new();
+        for r in &selection.current {
+            if !r.complete() || !heads.insert((&r.scope, &r.generation, &r.object, &r.range)) {
+                return Err(Gap::Conflict);
+            }
+        }
         let present: BTreeSet<_> = self.observations.values().collect();
         for r in selection.required.iter().chain(&selection.require_current) {
             if !present.contains(r) && !selection.supplied.contains(r) {
@@ -62,11 +70,32 @@ impl Facts {
             if !self.results.contains_key(&e.slot) {
                 return Err(Gap::Unavailable);
             }
+            if !e.depends_on.iter().all(Resource::complete) {
+                return Err(Gap::Conflict);
+            }
             if selection.now >= e.valid_until
-                || e.depends_on.iter().any(|r| !selection.current.contains(r))
+                || e.depends_on.iter().any(|r| {
+                    !selection.current.contains(r)
+                        || selection.invalid_ranges.contains_key(r)
+                        || selection.superseded.contains_key(r)
+                })
             {
                 stale.insert(e.slot);
             }
+        }
+        // A stale result may still be quoted as history. It cannot by itself
+        // satisfy an obligation to supply a current observation.
+        let valid: BTreeSet<_> = self
+            .observations
+            .iter()
+            .filter_map(|(slot, r)| (!stale.contains(slot)).then_some(r))
+            .collect();
+        if selection.require_current.iter().any(|r| {
+            selection.invalid_ranges.contains_key(r)
+                || selection.superseded.contains_key(r)
+                || (!valid.contains(r) && !selection.supplied.contains(r))
+        }) {
+            return Err(Gap::Unavailable);
         }
         Ok(stale)
     }

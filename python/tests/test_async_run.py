@@ -232,7 +232,11 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             assert paused.capabilities()["durable_approval"]
             async for _ in paused:
                 pass
-            assert (await paused.wait())["request"]["kind"] == "durable_tool_approval"
+            end = await paused.wait()
+            assert end["type"] == "request_opened"
+            assert end["run_depth"] == 0 and end["child_run_id"] is None
+            assert end["request"]["kind"] == "durable_tool_approval"
+            assert not sends
         key = (await approval_session(durable))["report"]["approvals"][0]["key"]
         reply = {"key": key, "action": "approve", "audit": "test"}
         decision = await approval_session(durable, reply)

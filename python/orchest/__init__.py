@@ -313,7 +313,7 @@ class Run:
         return self._native.capabilities()
 
     async def wait(self) -> RuntimeEvent:
-        """Return the final root-run event after the iterator reaches EOF."""
+        """After event EOF, return the root terminal event or durable approval pause."""
         return await self._native.wait()
 
     async def aclose(self) -> None:

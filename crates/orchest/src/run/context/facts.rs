@@ -50,6 +50,18 @@ pub(super) fn bound_digest(key: &Value, hash: &str) -> String {
     digest(&serde_json::json!([key, hash]).to_string())
 }
 impl Resource {
+    pub(super) fn complete(&self) -> bool {
+        [
+            &self.scope,
+            &self.generation,
+            &self.object,
+            &self.revision,
+            &self.range,
+        ]
+        .iter()
+        .all(|field| !field.trim().is_empty())
+    }
+
     pub(super) fn key(&self) -> Value {
         serde_json::json!([
             self.scope,

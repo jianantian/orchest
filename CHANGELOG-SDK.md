@@ -13,6 +13,16 @@ from.
 
 ## [Unreleased]
 
+## [0.5.0]
+
+See the [0.5.0 migration guide](docs/releases/0.5.0.md).
+
+### Fixed
+
+- **Breaking:** Python and TypeScript consumers matching `Run.wait()` exhaustively
+  must also handle `request_opened` with kind `durable_tool_approval`. This
+  corrects the 0.4.0 declarations. Runtime behavior is unchanged (#472).
+
 ### Added
 
 - Python and Node SQLite sessions accept optional `context` grants, verified reads and current resource snapshots. Rebind the grant when resuming. See the [context guide](docs/guide/context-management.md) (#469).

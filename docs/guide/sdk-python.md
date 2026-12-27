@@ -66,7 +66,7 @@ events = agent.run("What's the weather in Tokyo?")
 
 宿主需要边接收事件边处理审批时，用 `await agent.start_run(input)` 返回的 `Run`。在 `async with run` 内用 `async for` 读取事件。收到 `approval_requested` 时，按 `request_id` 调用 `await run.respond(request_id, {"decision": "approve"})`，也可拒绝或提供结构化答案。用 `run.capabilities()` 查询当前运行的能力。
 
-读完事件后调用 `await run.wait()`，取得根运行最终的 `run_completed`、`run_failed` 或 `run_aborted`。过早等待会返回 `AgentError`，其 `code` 为 `run_events_pending`，之后仍可继续读。用 `run.cancel()` 请求取消后可以读到终止事件。退出上下文或调用 `await run.aclose()` 会释放接收器并等待运行清理。
+读完事件后，`await run.wait()` 返回根运行的 `run_completed`、`run_failed` 或 `run_aborted`。如果进入[首次派发前持久审批](#首次派发前持久审批)，则返回 `request_opened`，审批仍待处理。过早等待会返回 `AgentError`，其 `code` 为 `run_events_pending`，之后仍可继续读。用 `run.cancel()` 请求取消后可以读到终止事件。退出上下文或调用 `await run.aclose()` 会释放接收器并等待运行清理。
 
 配置本地会话时，将 `{"sqlite_path": "/path/to/sessions.sqlite", "session_id": "example"}` 作为 `start_run` 的关键字参数 `session`。重建 Agent 和工具后，用 `await agent.resume_session(session)` 恢复，或传入第二个参数追加新用户输入。SQLite 存储由宿主管理。同一数据库中的同一 Session 同时只允许一个写入者。占用时收到 `session_writer_conflict`，已有会话重复新建时收到 `session_already_exists`。
 
@@ -401,6 +401,8 @@ if state.get("error") == "missing":
 
 ### 首次派发前持久审批
 
+0.4.0 的声明遗漏了持久审批等待分支。以下示例使用 [0.5.0](../releases/0.5.0.md) 修正后的声明。消费完事件后，`wait()` 返回根运行的完成、失败、取消或持久审批等待。只有最后一种需要查询持久审批记录。即时审批在事件流中处理。
+
 给需要审批的 probe 工具注册 `approval="always"`，按[目录和权限要求](quickstart.md#工具首次调用前暂停)预备 private_dir。下例假定单个等待且宿主已核实用户授权。
 
 ```python
@@ -413,7 +415,10 @@ cfg = {**session, "durable_approval": options, "description": {
 async with await agent.start_run("publish", session=cfg) as run:
     async for event in run:
         pass
-    assert (await run.wait())["request"]["kind"] == "durable_tool_approval"
+    end = await run.wait()
+    if end["type"] != "request_opened":
+        raise RuntimeError(f"expected approval pause, got {end['type']}")
+    assert end["request"]["kind"] == "durable_tool_approval"
 
 view, = (await approval_session(session))["report"]["approvals"]
 assert view["stage"] == "waiting"

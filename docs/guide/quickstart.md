@@ -8,6 +8,8 @@
 > Rust 自动选路见[模型发现与协议选择](model-protocols.md)。生成选项和原生接口见[三种生成协议](protocol-conformance.md)。
 > OpenAI 调用见 [流式函数与推理](openai-streaming.md)。
 
+> 使用 0.5.0 的宿主可直接[等待就绪、确认输入并读取根结果](run-controls.md)。发布状态和升级步骤见[版本说明](../releases/0.5.0.md)。
+
 ## 1. 前置条件
 
 - Rust toolchain（stable）

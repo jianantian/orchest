@@ -183,26 +183,11 @@ declare class Run {
     /** @param {import("./types").InputRequest} request */
     reliableInput(request: import("./types").InputRequest): Promise<import("./types").InputResult>;
     capabilities(): import("./types").Capabilities;
-    /** Return the final root-run event after the iterator reaches EOF. */
-    wait(): Promise<{
-        type: "run_completed";
-        output: unknown;
-        stop_reason: import("./types").StopReason;
-        run_depth: number;
-        child_run_id: string | null;
-    } | {
-        type: "run_failed";
-        error: string;
-        kind: import("./types").RunFailureKind;
-        run_depth: number;
-        child_run_id: string | null;
-    } | {
-        type: "run_aborted";
-        reason: string | null;
-        cancel_reason: import("./types").CancelReason | null;
-        run_depth: number;
-        child_run_id: string | null;
-    }>;
+    /**
+     * After event EOF, return the root terminal event or durable approval pause.
+     * @returns {Promise<import("./types").RunResult>}
+     */
+    wait(): Promise<import("./types").RunResult>;
     /** Release the event receiver and wait for active work to finish. */
     close(): Promise<void>;
 }

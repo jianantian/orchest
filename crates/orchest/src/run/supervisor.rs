@@ -112,12 +112,11 @@ impl Actor for SupervisorActor {
         let original_resume = args.worker_args.resume.clone();
         let cancel = args.worker_args.cancel.clone();
 
-        let (worker_ref, worker_handle) =
-            Actor::spawn_linked(None, WorkerActor, args.worker_args, myself.get_cell()).await?;
-
-        if let Ok(mut guard) = args.actor_ref_shared.lock() {
-            *guard = Some(worker_ref);
-        }
+        let worker = WorkerActor {
+            endpoint: args.actor_ref_shared.clone(),
+        };
+        let (_, worker_handle) =
+            Actor::spawn_linked(None, worker, args.worker_args, myself.get_cell()).await?;
         args.ready.notify_waiters();
 
         Ok(SupervisorState {
@@ -249,6 +248,9 @@ async fn maybe_restart_worker(
                 return Ok(());
             }
 
+            if let Ok(mut slot) = state.actor_ref_shared.lock() {
+                *slot = None;
+            }
             let _ = state
                 .event_tx
                 .send(RuntimeEvent::RunRestarted {
@@ -263,12 +265,11 @@ async fn maybe_restart_worker(
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let new_args = build_restart_args(state).await;
 
+            let worker = WorkerActor {
+                endpoint: state.actor_ref_shared.clone(),
+            };
             let (worker_ref, worker_handle) =
-                Actor::spawn_linked(None, WorkerActor, new_args, myself.get_cell()).await?;
-
-            if let Ok(mut guard) = state.actor_ref_shared.lock() {
-                *guard = Some(worker_ref.clone());
-            }
+                Actor::spawn_linked(None, worker, new_args, myself.get_cell()).await?;
             state.ready.notify_waiters();
             state.worker_handle = Some(worker_handle);
 
@@ -372,7 +373,9 @@ pub(crate) fn spawn_supervised(
     args.initial_event_subs = initial_event_subs;
     let args_cancel = args.cancel.clone();
     let capabilities = args.config.capabilities();
+    let (final_tx, result) = watch::channel(None);
     let (event_rx, delivery_stats) = super::delivery::spawn_relay(
+        final_tx,
         event_rx,
         args.config.runtime.event_channel_capacity,
         args.config.runtime.event_sink.clone(),
@@ -410,9 +413,11 @@ pub(crate) fn spawn_supervised(
     let (task_done, task_completion) = watch::channel(());
     let actor_join = tokio::spawn(async move {
         let _done = task_done;
-        let (sup_ref, sup_handle) = Actor::spawn(None, SupervisorActor, sup_args)
-            .await
-            .expect("SupervisorActor spawn failed");
+        let Ok((sup_ref, sup_handle)) = Actor::spawn(None, SupervisorActor, sup_args).await else {
+            // Dropping task_done wakes control waiters. The relay reports
+            // Missing unless a root event established an outcome.
+            return;
+        };
         if let Ok(mut guard) = supervisor_ref_shared.lock() {
             *guard = Some(sup_ref);
         }
@@ -431,6 +436,7 @@ pub(crate) fn spawn_supervised(
         ready,
         actor_join,
         task_done: task_completion,
+        result,
         request_bus,
         child_registry,
         supervisor_ref: supervisor_ref_for_handle,

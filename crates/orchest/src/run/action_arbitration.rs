@@ -32,9 +32,10 @@ use tokio::sync::Notify;
 
 use crate::events::FanoutWaveBus;
 
-use super::actor::{AgentMsg, InjectCmd, SteerCmd};
+use super::actor::AgentMsg;
 use super::cancel::{CancelReason, CancelToken, Cancellation};
 use super::watcher::WatcherAction;
+use super::LiveInput;
 
 /// Ticket correlating a received channel message with its fan-out wave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,10 +270,10 @@ impl ActionArbitrator {
                 for action in effects {
                     match action {
                         WatcherAction::Inject(message) => {
-                            let _ = aref.cast(AgentMsg::Inject(InjectCmd { message }));
+                            let _ = aref.cast(AgentMsg::Input(LiveInput::Message(message), None));
                         }
                         WatcherAction::Steer(instruction) => {
-                            let _ = aref.cast(AgentMsg::Steer(SteerCmd { instruction }));
+                            let _ = aref.cast(AgentMsg::Input(LiveInput::Steer(instruction), None));
                         }
                         WatcherAction::Continue | WatcherAction::Abort(_) => {}
                     }
