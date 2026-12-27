@@ -91,6 +91,10 @@
 
 Rust、Python 和 Node 当前公开版本为 [0.4.0](../releases/0.4.0.md)。后续发版范围单独确定。
 
+### SDK 宿主接入 P1.2
+
+[最小 Skill 授权](../guide/skill-permissions.md)与[宿主诊断示例](../guide/host-diagnostics.md)通过[本地验收](sdk-productization/prd.md#p12-本地验收)。诊断示例可用公开 0.5.0，授权选项待后续发布。
+
 ### 上下文管理（待评审，#467–#469）
 
 [一个迭代，三项交付](context-management/prd.md)。修复子 Agent 的历史继承，用同一份超窗历史验证请求方案，再接入 Rust、Python 和 Node。目标是同版文件读十次，只发一份正文和九条回执，无需额外摘要。跨轮增量和缓存定价待实测后决定。
