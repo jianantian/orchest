@@ -48,6 +48,11 @@ P0.1 的类型修复可以独立交付。P0.2 不依赖 P0.3 新增 API。P1.1 �
 | P1.1 | 用外部 crate 对内建 SQLite、最小外部实现和刻意缺失写者约束的实现运行同一套测试 | 从公开 trait 声明能力，验证观察位置、条件接管、幂等重交及中断。缺能力时在派发前拒绝。已派发但结果未知时提供核对依据，宿主决定何时关闭 |
 | P1.2 | 只授权一个 Skill，模拟一次模型重试和一次无价格调用，尝试读取无关文件 | 验证父子运行的工具可见性和拒绝原因。按 Session、Run、尝试和工具调用串联证据，未知价格不计为零。对诊断输出做敏感正文缺失断言 |
 
+### P1.2 本地验收
+
+- [#480 最小授权](issues/007-skills/spec.md)已通过 Rust 父子运行、Python 和 Node 安装包回环测试及 galac 隔离快照的 42 项检查。[接入方式](../../guide/skill-permissions.md)需要含新接口的后续版本。
+- [#481 宿主运行诊断](issues/008-diagnostics/spec.md)使用 0.5.0 正式包独立复验。[可执行示例](../../guide/host-diagnostics.md)区分用量缺失、价格缺失与未决派发。没有读写缓存计数时无法证明是否命中。真实业务首次验收率和累计实付仍由宿主采集。
+
 ## 业界对照如何影响取舍
 
 - [Bottega](https://github.com/botiverse/bottega) 和 [Headroom](https://github.com/headroomlabs-ai/headroom) 影响 P0.2 的验证顺序。先证明当前事实可重建、材料可按权限回查，再评估压缩比例。[MiniMax Code](https://github.com/MiniMax-AI/minimax-code) 的做法用于 P1.2，把重试和人工介入归到同一交付。

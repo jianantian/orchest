@@ -97,17 +97,25 @@ impl SkillScanner {
     /// name, with one warning per violation. Missing directories and
     /// empty scans are not errors.
     pub fn scan(dir: &Path) -> ScanOutcome {
+        Self::scan_tree(dir, true)
+    }
+
+    pub(crate) fn scan_without_links(dir: &Path) -> ScanOutcome {
+        Self::scan_tree(dir, false)
+    }
+
+    fn scan_tree(dir: &Path, follow_links: bool) -> ScanOutcome {
         let mut outcome = ScanOutcome::default();
 
         if !dir.exists() {
             return outcome;
         }
 
-        Self::scan_recursive(dir, &mut outcome);
+        Self::scan_recursive(dir, &mut outcome, follow_links);
         outcome
     }
 
-    fn scan_recursive(dir: &Path, outcome: &mut ScanOutcome) {
+    fn scan_recursive(dir: &Path, outcome: &mut ScanOutcome, follow_links: bool) {
         let entries = match std::fs::read_dir(dir) {
             // allow-blocking-io: called inside spawn_blocking
             Ok(e) => e,
@@ -132,9 +140,19 @@ impl SkillScanner {
                 }
             };
             let path = entry.path();
+            if !follow_links && !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
             if path.is_dir() {
                 let skill_md = Self::find_skill_md(&path);
                 if let Some(md_path) = skill_md {
+                    if !follow_links && !md_path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                        outcome.warnings.push(ScanWarning {
+                            path: md_path,
+                            reason: "expected a regular skill manifest".into(),
+                        });
+                        continue;
+                    }
                     match Self::parse_skill_md(&md_path, &path) {
                         Ok((manifest, spec_warnings)) => {
                             outcome.manifests.push(manifest);
@@ -143,7 +161,7 @@ impl SkillScanner {
                         Err(warning) => outcome.warnings.push(warning),
                     }
                 } else {
-                    Self::scan_recursive(&path, outcome);
+                    Self::scan_recursive(&path, outcome, follow_links);
                 }
             }
         }

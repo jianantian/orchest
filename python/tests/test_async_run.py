@@ -544,3 +544,48 @@ def test_read_only_inspection(tmp_path):
         assert path.read_bytes() == before
 
     asyncio.run(check())
+
+
+def test_selected_skills_without_implicit_tools(tmp_path: Path) -> None:
+    for name in ("selected", "private"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: {name}-summary\n---\nsecret-body"
+        )
+    requests = []
+    fixture = load_fixture()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for event, data in fixture["complete"]:
+                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+
+    async def exercise(port: int) -> None:
+        options = dict(name="skills", model="anthropic/claude-sonnet-4-6", system_prompt="brief",
+                       skills_dir=str(tmp_path), api_key="local-test", api_url=f"http://127.0.0.1:{port}")
+        with pytest.raises(ValueError, match="load_only"):
+            Agent(**options, skill_tool_policy="unknown")
+        for names in (["selected"], []):
+            agent = Agent(**options, allowed_skills=names, skill_tool_policy="load_only")
+            async with await agent.start_run("go") as run:
+                events = [event async for event in run]
+                assert await run.wait() == events[-1]
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            asyncio.run(exercise(server.server_port))
+        finally:
+            server.shutdown()
+            thread.join()
+    selected, empty = requests
+    assert [tool["name"] for tool in selected["tools"]] == ["load_skill"]
+    assert "selected-summary" in json.dumps(selected["system"])
+    assert not empty.get("tools") and "selected-summary" not in json.dumps(empty)
+    assert "private-summary" not in json.dumps(requests) and "secret-body" not in json.dumps(requests)

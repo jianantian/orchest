@@ -332,7 +332,14 @@ impl Actor for WorkerActor {
 
         let mut disclosed_skills = Vec::new();
         if config.skills.dir.is_some() {
-            match register_skills(&config.skills, &mut registry, primary(&event_subs)).await {
+            match register_skills(
+                &config.skills,
+                config.runtime.skill_tool_policy,
+                &mut registry,
+                primary(&event_subs),
+            )
+            .await
+            {
                 Ok(registration) => disclosed_skills = registration.disclosed,
                 Err(error) => {
                     return Ok(fail_pre_start(
@@ -356,6 +363,10 @@ impl Actor for WorkerActor {
 
         let unfiltered_registry = registry.clone();
         let mut registry = registry.filter_by_allowed(&config.runtime.allowed_tools);
+        // Do not direct the model to a loader excluded by the host.
+        if !registry.contains("load_skill") {
+            disclosed_skills.clear();
+        }
         if let Err(error) = registry.validate_metadata_links() {
             return Ok(fail_pre_start(
                 &myself,

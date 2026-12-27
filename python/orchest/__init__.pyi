@@ -1083,6 +1083,9 @@ class Agent:
         # timeout / stream-interrupt, 3 retries, exponential backoff
         # 1s→30s with jitter). Default: no retries.
         retry: bool | None = None,
+        *,
+        allowed_skills: list[str] | None = None,
+        skill_tool_policy: Literal["full", "load_only"] | None = None,
     ) -> None: ...
     def set_api_url(self, api_url: str | None) -> None: ...
     def tool(

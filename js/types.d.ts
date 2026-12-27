@@ -14,6 +14,10 @@ export interface AgentOptions {
   model: string;
   systemPrompt: string;
   skillsDir?: string;
+  /** Exact manifest names. An empty list permits no skills. */
+  allowedSkills?: string[];
+  /** load_only adds no general file reader or bundled executables. */
+  skillToolPolicy?: "full" | "load_only";
   /** Progressive skill disclosure; pass `false` to disable prompt injection and the load_skill tool. */
   skillDisclosure?: boolean;
   apiKey?: string;

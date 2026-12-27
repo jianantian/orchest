@@ -165,3 +165,9 @@ workspace = true
 [[example]]
 name = "protocol_audit"
 path = "../../scripts/protocol-audit/probe.rs"
+
+[[example]]
+name = "host_diagnostics"
+path = "../../examples/rust/resilience/host_diagnostics.rs"
+required-features = ["session-evidence", "sqlite-session"]
+test = true

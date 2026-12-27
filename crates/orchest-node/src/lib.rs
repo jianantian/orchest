@@ -44,7 +44,8 @@ use orchest::model::{
     RequestOptions as RustRequestOptions, ThinkingLevel,
 };
 use orchest::run::{
-    AgentConfig, AgentRun, ModelConfig, RetryPolicy, RunInput, SkillDisclosure, SkillsConfig,
+    AgentConfig, AgentRun, ModelConfig, RetryPolicy, RunInput, SkillDisclosure, SkillToolPolicy,
+    SkillsConfig,
 };
 use orchest::tool::async_job::{JobHandle, JobStatus, PollFn};
 use orchest::tool::registry::ToolRegistry;
@@ -108,6 +109,8 @@ pub struct AgentOptions {
     pub system_prompt: String,
     pub skills_dir: Option<String>,
     pub skill_disclosure: Option<bool>,
+    pub allowed_skills: Option<Vec<String>>,
+    pub skill_tool_policy: Option<String>,
     pub api_key: Option<String>,
     pub api_key_env: Option<String>,
     pub api_url: Option<String>,
@@ -449,6 +452,8 @@ pub struct Agent {
     request_options: RustRequestOptions,
     skills_dir: Option<String>,
     skill_disclosure: Option<bool>,
+    allowed_skills: Option<Vec<String>>,
+    skill_tool_policy: SkillToolPolicy,
     budget: Option<BudgetOptions>,
     approval_mode: Option<String>,
     retry: Option<bool>,
@@ -476,6 +481,14 @@ impl Agent {
                 .unwrap_or_default(),
             skills_dir: options.skills_dir,
             skill_disclosure: options.skill_disclosure,
+            allowed_skills: options.allowed_skills,
+            skill_tool_policy: options
+                .skill_tool_policy
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(napi::Error::from_reason)?
+                .unwrap_or_default(),
             budget: options.budget,
             approval_mode: options.approval_mode,
             retry: options.retry,
@@ -927,12 +940,14 @@ impl Agent {
         config.budget = budget_config;
         config.skills = SkillsConfig {
             dir: self.skills_dir.clone(),
+            allowed: self.allowed_skills.clone(),
             disclosure: match self.skill_disclosure {
                 Some(false) => SkillDisclosure::Off,
                 _ => SkillDisclosure::Progressive,
             },
             ..SkillsConfig::default()
         };
+        config.runtime.skill_tool_policy = self.skill_tool_policy;
         config.runtime.approval_mode =
             parse_binding_approval_mode(self.approval_mode.as_deref(), BindingNameStyle::Node)
                 .map_err(napi::Error::from_reason)?;
@@ -1076,6 +1091,8 @@ mod tests {
                 system_prompt: "test".into(),
                 skills_dir: None,
                 skill_disclosure: None,
+                allowed_skills: None,
+                skill_tool_policy: None,
                 api_key: Some("key".into()),
                 api_key_env: None,
                 api_url: None,
@@ -1303,6 +1320,8 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: Some("http://localhost".into()),
@@ -1326,6 +1345,8 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1350,6 +1371,8 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1373,6 +1396,8 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,

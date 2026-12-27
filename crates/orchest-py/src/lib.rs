@@ -38,7 +38,7 @@ use orchest::model::{
 };
 use orchest::run::{
     AgentConfig, AgentRun, ApprovalMode, ModelConfig, RetryPolicy, RunInput, SkillDisclosure,
-    SkillsConfig,
+    SkillToolPolicy, SkillsConfig,
 };
 use orchest::tool::async_job::{JobHandle, JobStatus};
 use orchest::tool::registry::ToolRegistry;
@@ -108,6 +108,8 @@ struct Agent {
     request_options: RequestOptions,
     skills_dir: Option<String>,
     skill_disclosure: Option<bool>,
+    allowed_skills: Option<Vec<String>>,
+    skill_tool_policy: SkillToolPolicy,
     budget: Option<PyBudget>,
     approval_mode: Option<String>,
     retry: Option<bool>,
@@ -517,12 +519,14 @@ impl Agent {
         config.budget = budget_config;
         config.skills = SkillsConfig {
             dir: self.skills_dir.clone(),
+            allowed: self.allowed_skills.clone(),
             disclosure: match self.skill_disclosure {
                 Some(false) => SkillDisclosure::Off,
                 _ => SkillDisclosure::Progressive,
             },
             ..SkillsConfig::default()
         };
+        config.runtime.skill_tool_policy = self.skill_tool_policy;
         config.runtime.approval_mode = parse_approval_mode(self.approval_mode.as_deref())?;
         // `retry=True` opts into the recommended policy (429/5xx/timeout/
         // stream-interrupt); default stays off (None) as before.
@@ -578,7 +582,7 @@ impl Agent {
 #[pymethods]
 impl Agent {
     #[new]
-    #[pyo3(signature = (name, model, system_prompt, skills_dir=None, budget=None, api_url=None, api_key=None, api_key_env=None, max_tokens=None, request_options=None, approval_mode=None, skill_disclosure=None, retry=None))]
+    #[pyo3(signature = (name, model, system_prompt, skills_dir=None, budget=None, api_url=None, api_key=None, api_key_env=None, max_tokens=None, request_options=None, approval_mode=None, skill_disclosure=None, retry=None, *, allowed_skills=None, skill_tool_policy=None))]
     #[allow(clippy::too_many_arguments)] // justified: pyo3 constructor maps Python kwargs 1:1
     fn new(
         name: String,
@@ -594,6 +598,8 @@ impl Agent {
         approval_mode: Option<String>,
         skill_disclosure: Option<bool>,
         retry: Option<bool>,
+        allowed_skills: Option<Vec<String>>,
+        skill_tool_policy: Option<String>,
     ) -> PyResult<Self> {
         let py_budget = if let Some(b) = budget {
             Some(PyBudget {
@@ -630,6 +636,13 @@ impl Agent {
             request_options,
             skills_dir,
             skill_disclosure,
+            allowed_skills,
+            skill_tool_policy: skill_tool_policy
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(pyo3::exceptions::PyValueError::new_err)?
+                .unwrap_or_default(),
             budget: py_budget,
             approval_mode,
             retry,

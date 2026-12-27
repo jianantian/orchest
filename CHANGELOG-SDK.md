@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Python and Node agents support selected skill names and an opt-in `load_only` skill tool policy. Existing registration defaults are unchanged. (#480)
+
 ## [0.5.0]
 
 See the [0.5.0 migration guide](docs/releases/0.5.0.md).
