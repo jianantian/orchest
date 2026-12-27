@@ -90,7 +90,7 @@ P0.1 的类型修复可以独立交付。P0.2 不依赖 P0.3 新增 API。P1.1 �
 
 ## P3 · 执行证据与轨迹互操作
 
-[P3.0 领域设计](execution-evidence.md)沿用 Session v2 和根运行契约，验证独立消费者能否找回已提交结果，并把有出处的事实用于跨 Runtime 复查。优先验证授权、确认位置、结果关联和不可补全的缺口。[范围与验收](issues/017-execution-evidence/spec.md)限定本批为设计及证据基线。后续按实测决定最小只读增量、仓外适配与宿主验证顺序。
+[P3.0 领域设计](execution-evidence.md)沿用 Session v2 和根运行契约，验证独立消费者能否找回已提交结果，并把有出处的事实用于跨 Runtime 复查。优先验证授权、确认位置、结果关联和不可补全的缺口。[范围与验收](issues/017-execution-evidence/spec.md)限定本批为设计及证据基线。后续按实测决定最小只读增量、可选文件导出与宿主验证顺序。
 
 [P3.1 已提交结果补读](issues/018-committed-results/spec.md)为已有持久会话增加独立的只读结果查询，按实例和确认范围取回各段终态。普通运行和诊断入口保持原有权限边界。
 
@@ -98,4 +98,6 @@ P0.1 的类型修复可以独立交付。P0.2 不依赖 P0.3 新增 API。P1.1 �
 
 [P3.2 ATIF v2 参考适配](issues/020-atif/spec.md)用真实运行段验证合并文档。保留离线消费者和[反例测试](issues/020-atif/verification.md)，不增加运行依赖。
 
-[P3.3 尝试与交付](issues/021-attribution/verification.md)验证宿主可在原准入事务中保留调用归属。SDK 沿用现有契约。P3.4 按完整任务验证跨 Runtime 接手，优先核对版本、权限、未决操作和迟到更正，再比较首过、累计代价及接入量。
+[P3.3 尝试与交付](issues/021-attribution/verification.md)验证宿主可在原准入事务中保留调用归属。SDK 沿用现有契约。
+
+[P3 阶段收口](issues/022-closeout/spec.md)明确正式包、主线与示例的交付边界。本阶段不再扩展执行证据接口。P3.4 已复验隔离接手条件，真实跨 Runtime 业务验收留待明确任务。
