@@ -5,8 +5,6 @@ out=$(cd "${1:?candidate directory}" && pwd)
 cd "$out/source"
 python="$out/venv/bin/python"
 uv pip install --python "$python" --no-deps "$out"/packages/*.whl
-uv venv --python "$python" "$out/old"
-uv pip install --python "$out/old/bin/python" --only-binary :all: 'orchest-py==0.4.0'
 mkdir "$out/node"
 (
   cd "$out/node"

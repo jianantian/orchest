@@ -12,10 +12,10 @@
 
 ```bash
 python3 registry.py .
-bash host.sh . /path/to/galac
+bash host.sh . /path/to/galac HEAD
 ```
 
-只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
+最后一个参数可指定已获取的提交，默认 HEAD。要求原依赖同为 0.4.0 或同为 0.5.0。只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
 
 ## Python 与 Node
 

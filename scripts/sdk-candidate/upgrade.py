@@ -24,6 +24,14 @@ cfg = {
 }
 
 
+if scenario == "managed":
+    resource = {"scope": "A", "generation": "1", "object": "guide", "revision": "2", "range": "all"}
+    cfg["context"] = {
+        "allow_history": True, "require_current": [resource],
+        "facts": {"current": [resource], "values": [{"resource": resource, "text": "current-guide"}]},
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -108,12 +116,27 @@ async def main(port):
     assert (await report())["approvals"][0]["stage"] == expected_stage
     if scenario == "changed-policy":
         options["description"] = {**cfg["description"], "policy_revision": "replacement"}
+    if scenario == "managed":
+        # Receipt of a durable approval cannot substitute for live history access.
+        for invalid in ("missing", "changed"):
+            denied = options.copy()
+            if invalid == "missing":
+                del denied["context"]
+            else:
+                denied["description"] = {**cfg["description"], "policy_revision": "replacement"}
+            rejected = await drain(await agent.resume_session(denied))
+            assert rejected["type"] == "run_failed", rejected
+            assert "context authorization" in rejected["error"], rejected
+            assert not requests and not calls.exists()
+            assert (await report())["observation"] == observation
     end = await drain(await agent.resume_session(options))
     # The model may finish after a synthetic tool error. That is not proof
     # of a successful side effect. Inspect the tool result and durable view.
     assert end["type"] == "run_completed", end
     assert len(requests) == 1
     body = json.dumps(requests[0])
+    if scenario == "managed":
+        assert body.count("current-guide") == 1
     if scenario == "corrected":
         assert body.count("correct-scope") == 1
     code = {"unknown": "TOOL_OUTCOME_UNKNOWN", "deny": "APPROVAL_DENIED",
