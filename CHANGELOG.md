@@ -16,6 +16,9 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- `orchest_provider::routing::bind_explicit` binds a versioned API root,
+  credential and raw model ID to Responses or Messages without model discovery (#466).
+
 - Opt into verified context assembly through `AgentConfig.context`. Reuse complete read results in model requests while retaining original Session events. See the [context guide](docs/guide/context-management.md) (#469).
 
 ### Fixed

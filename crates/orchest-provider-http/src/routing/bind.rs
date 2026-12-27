@@ -56,31 +56,37 @@ impl Plan<'_> {
         if !self.direct {
             caps.source = CapabilitySource::ProviderMetadata;
         }
-        let inner: Box<dyn ModelAdapter> = match api {
-            Api::Chat => Box::new(crate::chat::ChatAdapter::routed(
-                &cx,
-                target,
-                self.route.replay,
-            )),
-            Api::Messages => Box::new(crate::messages::MessagesAdapter::routed(&cx, target)),
-            Api::Responses => {
-                crate::responses::build(&cx, None, target, facts.clone(), caps.clone())?
-            }
-        };
-        Ok(Box::new(Bound {
-            inner,
-            caps,
-            request: self.request.clone(),
-            api,
-        }))
+        bind(&cx, target, caps, self.request.clone(), self.route.replay)
     }
+}
+
+pub(super) fn bind(
+    cx: &ResolvedModel<'_>,
+    target: super::Target,
+    caps: ModelCapabilities,
+    request: super::Requirements,
+    replay: Option<&'static str>,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    let inner: Box<dyn ModelAdapter> = match cx.protocol {
+        Protocol::Chat => Box::new(crate::chat::ChatAdapter::routed(cx, target, replay)),
+        Protocol::Messages => Box::new(crate::messages::MessagesAdapter::routed(cx, target)),
+        Protocol::Responses => {
+            crate::responses::build(cx, None, target, cx.facts.clone(), caps.clone())?
+        }
+    };
+    Ok(Box::new(Bound {
+        inner,
+        caps,
+        request,
+        protocol: cx.protocol,
+    }))
 }
 
 struct Bound {
     inner: Box<dyn ModelAdapter>,
     caps: ModelCapabilities,
     request: super::Requirements,
-    api: Api,
+    protocol: Protocol,
 }
 
 #[async_trait]
@@ -103,15 +109,28 @@ impl ModelAdapter for Bound {
     ) -> Result<ModelResponse, ModelError> {
         let invalid =
             || ModelError::internal("Request differs from the admitted route", "route_mismatch");
+        // Explicit deployments have no evidence for the SDK default effort.
+        let mut effective = opts.clone();
+        if self.caps.source == CapabilitySource::Assumed {
+            if opts.cache_policy == crate::CachePolicy::Long {
+                return Err(invalid());
+            }
+            effective.cache_policy = crate::CachePolicy::None;
+            if opts.compatibility_policy == crate::CompatibilityPolicy::Coerce
+                && opts.thinking == ThinkingLevel::default()
+            {
+                effective.thinking = ThinkingLevel::Off;
+            }
+        }
         if self
             .request
             .max_tokens
             .is_some_and(|n| opts.max_tokens.is_some_and(|m| m > n))
             || opts.max_tokens == Some(0)
-            || opts.thinking != self.request.effort.unwrap_or_default()
+            || effective.thinking != self.request.effort.unwrap_or_default()
             || opts.thinking_budget_tokens.is_some()
             || (!tools.is_empty() && !self.request.tools)
-            || (self.api == Api::Messages
+            || (self.protocol == Protocol::Messages
                 && opts.response_format == crate::ResponseFormat::JsonObject)
         {
             return Err(invalid());
@@ -122,11 +141,12 @@ impl ModelAdapter for Bound {
                 match block {
                     ContentBlock::Text(_) if self.request.inputs.contains(&Modality::Text) => {}
                     ContentBlock::AssistantPhase(_)
-                        if self.api == Api::Responses && msg.role == crate::Role::Assistant => {}
+                        if self.protocol == Protocol::Responses
+                            && msg.role == crate::Role::Assistant => {}
                     ContentBlock::Thinking { .. } => {}
                     ContentBlock::Audio {
                         source: crate::MediaSource::Base64 { .. },
-                    } if self.api == Api::Chat
+                    } if self.protocol == Protocol::Chat
                         && msg.role == crate::Role::User
                         && self.request.inputs.contains(&Modality::Audio) => {}
                     ContentBlock::Image { .. }
@@ -146,9 +166,9 @@ impl ModelAdapter for Bound {
         if !pending.is_empty() {
             return Err(invalid());
         }
-        let mut effective = opts.clone();
         effective.max_tokens = opts.max_tokens.or(self.request.max_tokens);
-        self.inner
+        let mut response = self
+            .inner
             .complete(messages, tools, &effective, tx)
             .await
             .map_err(|e| {
@@ -180,6 +200,15 @@ impl ModelAdapter for Bound {
                 err.status = e.status;
                 err.retry_after_secs = e.retry_after_secs;
                 err
-            })
+            })?;
+        if effective.thinking != opts.thinking {
+            response.option_adjustments.push(crate::OptionAdjustment {
+                option: "thinking".into(),
+                requested: serde_json::json!(opts.thinking),
+                applied: serde_json::json!(effective.thinking),
+                reason: "unverified_reasoning_effort".into(),
+            });
+        }
+        Ok(response)
     }
 }
