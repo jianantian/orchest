@@ -14,7 +14,7 @@ Rust 持续消费主流到 EOF 后取 handle.outcome()。Python 和 Node 读完�
 
 已启用持久会话的 [0.8.0](../releases/0.8.0.md) 消费者可在重连后[补读已提交的结果](committed-results.md)。
 
-需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
+查看[三端正式包示例](../../examples/sdk-maturity/README.md)，复验截断、取消、断流重试和再次调用。需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
 
 ## 一次决策
 

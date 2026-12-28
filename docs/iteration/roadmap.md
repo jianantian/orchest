@@ -89,7 +89,7 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-目标是让多个产品长期采用同一套执行核心，能靠公开接口接入、升级、排障和扩展。根据 [0.8.0 审查](sdk-productization/maturity-review.md)，先固定 galac、Motif、Murmur 三类完整任务的对照基线。各阶段按[整体验收表](sdk-maturity/prd.md#3-整体验收表)复核交付质量、累计成本和宿主接入代价。
+目标是让多个产品长期采用同一套执行核心，能靠公开接口接入、升级、排障和扩展。根据 [0.8.0 审查](sdk-productization/maturity-review.md)，已建立[三类任务基线](sdk-maturity/issues/002-host-baseline/results.md)，完成 [P0.1 三端交付对照](sdk-maturity/issues/003-delivery/results.md)。下一项是 P0.2 调用预算。各阶段按[整体验收表](sdk-maturity/prd.md#3-整体验收表)复核交付质量、累计成本和宿主接入代价。
 
 ### SDK 产品化历程与稳定基线
 

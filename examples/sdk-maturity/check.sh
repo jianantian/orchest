@@ -3,10 +3,18 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tests="$here/../../crates/orchest/tests"
+tsc="$here/../../node_modules/.bin/tsc"
+types="$here/../../node_modules/@types"
+if [[ ! -x "$tsc" || ! -d "$types/node" ]]; then
+    echo 'Install the repository TypeScript dev dependencies first.' >&2
+    exit 1
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 unset PYTHONPATH PYTHONHOME NODE_PATH PYTHONOPTIMIZE
+unset ORCHEST_APPROVAL_POINT ORCHEST_APPROVAL_DIR ORCHEST_APPROVAL_READY
+export NO_PROXY="${NO_PROXY:-},127.0.0.1,localhost" no_proxy="${no_proxy:-},127.0.0.1,localhost"
 uv venv --python 3.12 .venv
 export ORCHEST_TEST_PYTHON="$PWD/.venv/bin/python"
 uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.8.0'
@@ -16,14 +24,22 @@ export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 "$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.8.0"'
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
 
-mkdir tests
-cp -R "$tests"/{host_controls.rs,host_completion.rs,atomic_completion.rs,committed_results.rs,durable_approval.rs,approval_support} tests/
+cp "$here"/{delivery.ts,delivery.py,delivery.rs,check.py} .
+mkdir -p tests/fixtures
+cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
+"$tsc" --strict --target es2022 --module node16 --typeRoots "$types" --types node delivery.ts
+cp "$tests"/{host_controls.rs,host_completion.rs,atomic_completion.rs,committed_results.rs} tests/
+cp -R "$tests"/{durable_approval.rs,approval_support,approval_recovery.rs,approval_recovery} tests/
 cat > Cargo.toml <<'TOML'
 [workspace]
 [package]
 name = "sdk-maturity"
 version = "0.0.0"
 edition = "2021"
+
+[[bin]]
+name = "delivery"
+path = "delivery.rs"
 
 [features]
 default = ["sqlite-session"]
@@ -32,10 +48,12 @@ sqlite-session = ["orchest/sqlite-session"]
 [dependencies]
 orchest = "=0.8.0"
 orchest-protocol = "=0.8.0"
+orchest-provider = { version = "=0.8.0", features = ["llm"] }
 async-trait = "0.1"
 serde_json = "1"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
 tokio = { version = "1", features = ["full"] }
 TOML
 cargo metadata --format-version 1 > resolved.json
@@ -49,5 +67,7 @@ for p in packages:
     assert p["source"] == "registry+https://github.com/rust-lang/crates.io-index", p["name"]
     assert p["version"] == "0.8.0", p["name"]
 PY
-# Run the cross-language SQLite test too. It is ignored in workspace-only runs.
+# Include installed-package recovery and readback cases ignored in workspace runs.
 cargo test --locked --tests -- --include-ignored
+cargo build --locked --bin delivery --message-format=json > build.jsonl
+"$ORCHEST_TEST_PYTHON" check.py

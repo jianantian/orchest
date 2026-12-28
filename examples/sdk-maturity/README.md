@@ -1,6 +1,13 @@
 # 用公开 SDK 复查宿主任务
 
-从仓库根目录运行 `bash examples/sdk-maturity/check.sh`。需要 Rust stable、uv、Python 3.12 和 Node 22。首次运行需要访问包仓库。脚本在临时目录安装 0.8.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
+需要 Rust stable、uv、Python 3.12 和 Node 22。在仓库根目录准备 TypeScript 编译器及 Node 类型，然后运行检查。
+
+~~~sh
+npm install --ignore-scripts --no-audit --no-fund
+bash examples/sdk-maturity/check.sh
+~~~
+
+首次运行需要访问包仓库。脚本在临时目录安装 0.8.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
 
 临时项目直接复用[公开接口测试](../../crates/orchest/tests)，方便比较稳定包与仓库行为。
 
@@ -11,3 +18,20 @@
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
 这些是按任务组合的契约测试。产品隔离副本的执行记录及差异见[基线报告](../../docs/iteration/sdk-maturity/issues/002-host-baseline/results.md)。
+
+## P0.1 · 从预览到交付
+
+编译器来自仓库的开发依赖，SDK 来自新建的消费项目。脚本还会执行 approval_recovery，包括硬退出、写入失败、跨语言审批允许与拒绝。
+
+[同一套受控输入](check.py)分别驱动 [Rust](delivery.rs)、[Python](delivery.py) 和 [TypeScript](delivery.ts)。每端独立请求本机 HTTP 服务。检查首个预览、根结果、交付值、顺序及请求数。九个场景共十一条请求，断流和 503 各多尝试一次。输出中的预览仅用于核对合成文本，实际使用时不要记录业务正文。
+
+| 输入 | 宿主的文本接纳结果 |
+|---|---|
+| 正常回复、503 后成功、上次失败后再次调用 | 只交付本次最终文本 |
+| 已显示 discard 后断流，重试返回 done | 只交付 done |
+| 输出 partial 后达到 MaxTokens、仅有空白 | 即使运行已完成，也不交付 |
+| 首个片段后取消、HTTP 400、片段后收到损坏的事件 | 保留取消或失败类别，不交付 |
+
+这是要求完整普通文本的策略。用户界面可随时撤回预览。先排空主流，再读根结果，最后交给宿主按业务版本、授权和幂等键接纳。缺失或未识别的结果保持未知。审批等待需要单独处理。示例只验证交付选择，不会写入业务系统，也不保证外部效果恰好发生一次。
+
+[输入回执](../../docs/guide/run-controls.md)用于区分就绪、入队与接纳。断线后需要找回一次执行中的多份回答时，使用[持久结果补读](../../docs/guide/committed-results.md)。需要展示多条消息时，参考[可撤回预览](../message-preview/README.md)。
