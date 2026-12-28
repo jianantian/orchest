@@ -32,10 +32,12 @@ Tool / MCP / Skill are distinct layers:
 
 | You use | Packages | Availability |
 |---------|----------|----------------|
-| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.7.0](https://github.com/jianantian/orchest/releases/tag/v0.7.0) |
-| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.7.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.7.0) |
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.8.0](https://github.com/jianantian/orchest/releases/tag/v0.8.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.8.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.8.0) |
 
-For 0.7.0, see the [upgrade guide](docs/releases/0.7.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+For 0.8.0, see the [upgrade guide](docs/releases/0.8.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+
+After a disconnect, [read committed results](docs/guide/committed-results.md) from a durable Session in Rust, Python or Node.js. Rust hosts can opt into the `atif` feature to [archive ATIF v2.0 trajectories](docs/guide/trajectories.md).
 
 Use the [root run result](docs/guide/run-completion.md) to read a validated JSON object or final text. The [preview examples](examples/message-preview/README.md) show how to discard an interrupted stream. Rust adapters can [correlate model attempts](docs/guide/host-diagnostics.md) with host admission records.
 
@@ -43,12 +45,12 @@ Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. S
 
 ### Rust
 
-Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.7.0).
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.8.0).
 
 ```toml
 [dependencies]
-orchest = "0.7"
-orchest-provider = { version = "0.7", features = ["llm"] }
+orchest = "0.8"
+orchest-provider = { version = "0.8", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 ```
 

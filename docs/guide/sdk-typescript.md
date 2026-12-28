@@ -4,7 +4,7 @@ Orchest 的 TypeScript SDK 是 npm 上的 `orchest-sdk` 包（napi-rs 绑定到 
 
 普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。[0.7.0](../releases/0.7.0.md) 支持在正常结束时校验结构化结果。
 
-已启用持久会话的 [0.8.0 候选版](../releases/0.8.0.md)消费者可在重连后[补读已提交的结果](committed-results.md)。
+已启用持久会话的 [0.8.0](../releases/0.8.0.md) 消费者可在重连后[补读已提交的结果](committed-results.md)。
 
 需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
 
@@ -27,9 +27,9 @@ npm install orchest-sdk
 
 ### 版本
 
-当前发布的 Node SDK 是 npm 上的 `orchest-sdk 0.7.0`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
+当前发布的 Node SDK 是 npm 上的 `orchest-sdk 0.8.0`。Rust、Python 和 Node 使用同一个发布版本号。[版本对照](../../README.md#choose-your-package-version)
 
-0.7.0 保留默认工具行为。只需读取技能和包内资料时，可以[限制自动注册的工具](skill-permissions.md)。升级与回退前请核对[旧会话和权限要求](../releases/0.7.0.md)。
+0.8.0 保留默认工具行为。只需读取技能和包内资料时，可以[限制自动注册的工具](skill-permissions.md)。升级与回退前请核对[旧会话和权限要求](../releases/0.8.0.md)。
 
 从 0.4.0 升级请先阅读[运行控制与旧会话恢复说明](../releases/0.5.0.md)。从 0.3.1 升级请参阅 [0.4.0 语音和审批恢复变更](../releases/0.4.0.md)。升级已有会话前请阅读[迁移说明](migration-0.3.0.md)。SDK 0.x 的 minor 版本可能改动 TypeScript API。兼容性变化在 [SDK 更新日志](../../CHANGELOG-SDK.md) 中标为 **Breaking**。预发布版本在 `next` dist-tag 下（`npm install orchest-sdk@next`）。
 
@@ -366,7 +366,7 @@ run_aborted
 
 ## Speech synthesis
 
-`orchest-sdk` 0.7.0 uses Rust Orchest 0.7.0 for TTS. Pass a provider,
+`orchest-sdk` 0.8.0 uses Rust Orchest 0.8.0 for TTS. Pass a provider,
 its voice ID, and an audio format. Omit `model` to use the provider default.
 MiniMax defaults to `speech-2.8-hd`. Select `speech-2.8-turbo` explicitly for Turbo.
 For Volcengine, use
