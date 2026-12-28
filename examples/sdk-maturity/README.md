@@ -1,13 +1,12 @@
 # 独立验收 Orchest SDK
 
-需要 Rust stable、uv、Python 3.12 和 Node 22。在仓库根目录准备 TypeScript 编译器及 Node 类型，然后运行检查。
+需要 Rust stable、uv、Python 3.12 和 Node 22。在仓库根目录运行检查。
 
 ~~~sh
-npm ci --ignore-scripts --no-audit --no-fund
 bash examples/sdk-maturity/check.sh
 ~~~
 
-首次运行需要访问包仓库。脚本在临时目录安装 0.8.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
+首次运行需要访问包仓库。临时消费项目同时安装 TypeScript 7.0.2 和 @types/node 26.6.2，不读取仓库根项目的 node_modules。脚本在临时目录安装 0.8.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
 
 临时项目直接复用[公开接口测试](../../crates/orchest/tests)，方便比较稳定包与仓库行为。
 
@@ -19,18 +18,17 @@ bash examples/sdk-maturity/check.sh
 
 ## 在仓外复现
 
-在 Orchest 仓库根目录运行以下命令。用同一个提交重跑所有用例，避免测试和被测包同时变化。只导出验收所需的示例、测试与工具依赖清单。没有 SDK 实现、产品源码或 Git 工作树。可在首次运行时保存打印的提交，后续通过环境变量 `SDK_REF` 指定。
+在 Orchest 仓库根目录运行以下命令。用同一个提交重跑所有用例，避免测试和被测包同时变化。只导出验收所需的示例和测试。没有 SDK 实现、产品源码或 Git 工作树。可在首次运行时保存打印的提交，后续通过环境变量 `SDK_REF` 指定。
 
 ~~~bash
 set -euo pipefail
 ref=$(git rev-parse --verify --end-of-options "${SDK_REF:-HEAD}^{commit}")
 work=$(mktemp -d)
 printf 'Orchest %s → %s\n' "$ref" "$work"
-git archive "$ref" examples/sdk-maturity crates/orchest/tests package.json package-lock.json |
+git archive "$ref" examples/sdk-maturity crates/orchest/tests |
   tar -x -C "$work"
 (
   cd "$work"
-  npm ci --ignore-scripts --no-audit --no-fund
   bash examples/sdk-maturity/check.sh
 )
 ~~~
@@ -46,7 +44,7 @@ git archive "$ref" examples/sdk-maturity crates/orchest/tests package.json packa
 
 ## 从预览到交付
 
-编译器来自仓库的开发依赖，SDK 来自新建的消费项目。脚本还会执行 approval_recovery，包括硬退出、写入失败、跨语言审批允许与拒绝。
+脚本还会执行 approval_recovery，包括硬退出、写入失败、跨语言审批允许与拒绝。
 
 [同一套受控输入](check.py)分别驱动 [Rust](delivery.rs)、[Python](delivery.py) 和 [TypeScript](delivery.ts)。每端独立请求本机 HTTP 服务。检查首个预览、根结果、交付值、顺序及请求数。九个场景共十一条请求，断流和 503 各多尝试一次。输出中的预览仅用于核对合成文本，实际使用时不要记录业务正文。
 

@@ -3,12 +3,6 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tests="$here/../../crates/orchest/tests"
-tsc="$here/../../node_modules/.bin/tsc"
-types="$here/../../node_modules/@types"
-if [[ ! -x "$tsc" || ! -d "$types/node" ]]; then
-    echo 'Install the repository TypeScript dev dependencies first.' >&2
-    exit 1
-fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -19,7 +13,9 @@ uv venv --python 3.12 .venv
 export ORCHEST_TEST_PYTHON="$PWD/.venv/bin/python"
 uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.8.0'
 echo '{"private":true}' > package.json
-npm install --ignore-scripts --no-audit --no-fund --include=optional --save-exact orchest-sdk@0.8.0
+# Compile only against the public consumer dependencies, even in a source checkout.
+npm install --ignore-scripts --no-audit --no-fund --include=optional --save-exact \
+    orchest-sdk@0.8.0 typescript@7.0.2 @types/node@26.6.2
 export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 "$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.8.0"'
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
@@ -27,7 +23,7 @@ node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./
 cp "$here"/{delivery.ts,delivery.py,delivery.rs,atomic.ts,atomic.py,atomic.rs,check.py} .
 mkdir -p tests/fixtures
 cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
-"$tsc" --strict --target es2022 --module node16 --typeRoots "$types" --types node delivery.ts atomic.ts
+./node_modules/.bin/tsc --strict --target es2022 --module node16 --types node delivery.ts atomic.ts
 cp "$tests"/{host_controls.rs,host_completion.rs,atomic_completion.rs,committed_results.rs} tests/
 cp -R "$tests"/{durable_approval.rs,approval_support,approval_recovery.rs,approval_recovery} tests/
 cat > Cargo.toml <<'TOML'

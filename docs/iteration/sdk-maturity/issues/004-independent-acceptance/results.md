@@ -24,7 +24,7 @@
 
 ## 可重复证据
 
-从 Orchest 单独导出示例、测试、package.json 和工具锁文件，在无 Git 工作树、无产品源码和无 Rust SDK 实现的目录执行。macOS arm64，使用注册表缓存。消费项目安装三端公开包 0.8.0。HTTP 只请求本机服务。此前的[产品快照](../002-host-baseline/results.md)未参与执行。
+最初导出 Orchest 示例、测试、package.json 和工具锁文件。按 [#521](../005-isolated-tooling/spec.md) 复查后，仅导出示例和测试。执行目录中没有 Git 工作树、产品源码或 Rust SDK 实现。macOS arm64，使用注册表缓存。消费项目安装三端公开包 0.8.0。HTTP 只请求本机服务。此前的[产品快照](../002-host-baseline/results.md)未参与执行。
 
 | 范围 | 本次结果 | 仍不能据此推断 |
 |---|---|---|
