@@ -1,11 +1,14 @@
 """Compare three independent clients with a fixed host acceptance policy."""
 import json
+import os
 import subprocess
 import sys
 import threading
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from feedback_report import read_report
 
 CHUNKS = json.loads(Path("tests/fixtures/sdk-runtime-events.json").read_text())["complete"]
 # Each row asserts the first synthetic preview, terminal category and the only deliverable.
@@ -101,6 +104,27 @@ class DeliveryHandler(BaseHTTPRequestHandler):
                 return
 
 
+def check_feedback(path):
+    report = json.loads(path.read_text())
+    expected = {
+        "schema": 1, "sdk": [0, 8, 0], "synthetic": True,
+        "started": 9, "active": 0, "write_errors": 0,
+        "outcomes": {
+            "end_turn": {"accepted": 4, "rejected": 1},
+            "truncated": {"rejected": 1},
+            "failed": {"unassessed": 2},
+            "cancelled": {"unassessed": 1},
+        },
+        "events": {"model_retries": 2, "tool_dispatches": 0, "compactions": 0, "runs_with_gap": 0},
+    }
+    if report != expected:
+        raise AssertionError(report)
+    summary = read_report(path, 60)
+    if summary["status"] != "observed" or summary["assessed"] != 6 or summary["review"]:
+        raise AssertionError(summary)
+    print("Synthetic SDK feedback", json.dumps(summary, sort_keys=True))
+
+
 def check(client, command, handler, cases, retries):
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.calls = Counter()
@@ -111,7 +135,13 @@ def check(client, command, handler, cases, retries):
             url = f"http://127.0.0.1:{server.server_port}"
             if handler is AtomicHandler:
                 url += "/v1/chat/completions"
-            output = subprocess.check_output([*command, url, *cases], text=True, timeout=45)
+            env = os.environ.copy()
+            if client == "delivery Rust":
+                path = Path("fixture-feedback.json").resolve()
+                env["FIXTURE_FEEDBACK_PATH"] = str(path)
+            output = subprocess.check_output([*command, url, *cases], text=True, timeout=45, env=env)
+            if client == "delivery Rust":
+                check_feedback(path)
         finally:
             server.finished.set()
             server.shutdown()
