@@ -1,6 +1,6 @@
 # 用 Orchest 积累 ATIF 轨迹
 
-在 [0.8.0 候选版](../releases/0.8.0.md)为 Rust 依赖启用 `atif`。公开版 0.7.0 尚无此功能。生成和保存 [ATIF v2.0](https://atif.harborframework.com/spec/v2.0) JSONL 都在进程内完成，正常运行不会自动写文件。可运行的[公开接口测试](../../crates/orchest/tests/trajectory.rs)覆盖临时会话和单次调用，[SQLite 示例](../../examples/atif/src/main.rs)覆盖持久会话。
+从 [0.8.0](../releases/0.8.0.md) 起，为 Rust 依赖启用 `atif` 即可使用。生成和保存 [ATIF v2.0](https://atif.harborframework.com/spec/v2.0) JSONL 都在进程内完成，正常运行不会自动写文件。可运行的[公开接口测试](../../crates/orchest/tests/trajectory.rs)覆盖临时会话和单次调用，[SQLite 示例](../../examples/atif/src/main.rs)覆盖持久会话。
 
 ## 选择记录来源
 

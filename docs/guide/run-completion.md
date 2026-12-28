@@ -12,7 +12,7 @@ Rust 持续消费主流到 EOF 后取 handle.outcome()。Python 和 Node 读完�
 
 遇到等待审批，保留等待状态，按会话记录继续。取消、失败、缺少根结果时停止交付。已经派发但效果未知的操作先查证。提前停止读取或调用取消无法撤销已发生的外部写入。
 
-已启用持久会话的开发版消费者可在重连后[补读已提交的结果](committed-results.md)。
+已启用持久会话的 [0.8.0](../releases/0.8.0.md) 消费者可在重连后[补读已提交的结果](committed-results.md)。
 
 需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
 

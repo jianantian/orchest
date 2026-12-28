@@ -1,6 +1,6 @@
 # 断线后找回已提交的回答
 
-[0.8.0 候选版](../releases/0.8.0.md)功能，0.7.0 正式包尚未提供。仅适用于有权读取结果正文、且事先启用了持久 Session 的消费者。
+从 [0.8.0](../releases/0.8.0.md) 起可用。仅适用于有权读取结果正文、且事先启用了持久 Session 的消费者。
 
 只关心眼前一次运行时继续用[根结果](run-completion.md)。假如 A 执行时又送入 FollowUp B，主流可以只在 B 后结束。要在重启后找回两份输出，用 read_results 按事件位置读取已经确认的终态。它不需要模型、工具、写锁或恢复运行。
 
@@ -73,6 +73,6 @@ Rust 按 ResultOutcome 枚举匹配。Python 与 Node 使用表中字段。Node 
 
 ## Rust 宿主已有 SQLite 时
 
-本分支的 sqlite-session 和 session-evidence 共用可选的 rusqlite 0.39。已验证 SQLx 0.9.0 与其共同解析到 libsqlite3-sys 0.37.0。用 `cargo tree -i libsqlite3-sys` 核对实际消费者。只在需要内置存储时开启对应功能。宿主已有业务库时，保持原有业务表、Session 文件与证据文件的归属和访问边界。
+0.8.0 的 sqlite-session 和 session-evidence 共用可选的 rusqlite 0.39。已验证 SQLx 0.9.0 与其共同解析到 libsqlite3-sys 0.37.0。用 `cargo tree -i libsqlite3-sys` 核对实际消费者。只在需要内置存储时开启对应功能。宿主已有业务库时，保持原有业务表、Session 文件与证据文件的归属和访问边界。
 
 直接锁定 rusqlite 0.31 或其他不兼容原生链接的程序，需要先统一驱动及锁文件，或继续使用自有 SessionStore。已发布的 0.7.0 仍用旧驱动。此次调整无需迁移表结构。升级前可在隔离副本测试恢复和未决操作，副本的存储域可能不同，不要沿用原文件的地址。见[兼容性记录](../iteration/sdk-productization/issues/019-sqlite-compat/spec.md)。

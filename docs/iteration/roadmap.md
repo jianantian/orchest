@@ -8,6 +8,8 @@
 
 ## 迭代节奏
 
+日常研发与正式发版分开安排。0.8.0 后以当前稳定版为接入基线，日常改进随评审合入。结合宿主反馈、实际收益和迁移成本，合并有价值的变化后再安排正式发布。严重回归或安全修复按影响单独处理。
+
 功能迭代和重构迭代不固定交替。原则：**功能堆叠产生足够结构熵时，停下来重构降熵，然后继续**。
 
 判断"该重构了"的信号：
@@ -89,11 +91,11 @@
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-Rust、Python 和 Node 当前公开版本为 [0.7.0](../releases/0.7.0.md)。见[发布前验收](sdk-productization/issues/015-release-070/spec.md)与[正式包复验](sdk-productization/issues/016-registry-070/spec.md)。
+Rust、Python 和 Node 当前稳定版为 [0.8.0](../releases/0.8.0.md)。见[发布前验收](sdk-productization/issues/024-release-080/spec.md)与[正式包复验](sdk-productization/issues/025-registry-080/spec.md)。
 
-### SDK 0.8.0 发布准备
+### SDK 0.8.0 共享轨迹与结果补读
 
-[0.8.0 候选版](../releases/0.8.0.md)包含三端已提交结果补读、SQLite 兼容调整与 Rust 可选 ATIF 轨迹。[发布前验收](sdk-productization/issues/024-release-080/spec.md)覆盖旧会话恢复与三个产品的归档接入。
+[0.8.0](../releases/0.8.0.md)包含三端已提交结果补读、SQLite 兼容调整与 Rust 可选 ATIF 轨迹。[发布前验收](sdk-productization/issues/024-release-080/spec.md)覆盖旧会话恢复与三个产品的归档接入。
 
 galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将 P3 的单段参考转换提升为 [Rust SDK 的可选能力](../guide/trajectories.md)。[三个入口的隔离验证](sdk-productization/issues/023-shared-trajectories/verification.md)覆盖已确认会话、临时运行和单次调用。产品继续持有授权、索引、版本与验收。下方 P3 记录描述各阶段当时的交付范围。
 
@@ -105,7 +107,7 @@ galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将
 
 [P3.3 尝试与费用归属](sdk-productization/issues/021-attribution/verification.md)验证同一候选调用可有多个尝试，只有原始准入拥有调用归属。沿用现有 SDK 与[诊断指南](../guide/host-diagnostics.md)。
 
-**[P3 阶段收口](sdk-productization/issues/022-closeout/spec.md)**后，主线已包含三端补读与 SQLite 兼容调整，尚未随正式包发布。最初的 ATIF v2 示例现用于独立核对 SDK 输出。P3.4 已复验隔离接手条件，真实跨 Runtime 交付对照留待业务任务触发。
+**[P3 阶段收口](sdk-productization/issues/022-closeout/spec.md)**后，三端补读与 SQLite 兼容调整已随 0.8.0 发布。最初的 ATIF v2 示例现用于独立核对 SDK 输出。P3.4 已复验隔离接手条件，真实跨 Runtime 交付对照留待业务任务触发。
 
 ### SDK 运行完成语义 P2
 
