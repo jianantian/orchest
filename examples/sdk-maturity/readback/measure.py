@@ -16,20 +16,33 @@ CASES = [(100, 128), (1000, 128), (12500, 128),
 STAGES = ("seed", "empty", "last", "all", "catchup", "split", "race", "restart")
 
 
-def build(out, lock):
+def build(out, lock, source):
     for name in ("Cargo.toml", "readback.rs", "measure.py"):
         shutil.copy(Path(__file__).with_name(name), out)
+    if source:
+        with (out / "Cargo.toml").open("a") as manifest:
+            print("\n[patch.crates-io]", file=manifest)
+            print("orchest = { path = " + json.dumps(str(source / "crates/orchest")) + " }",
+                  file=manifest)
     if lock:
         shutil.copy(lock, out / "Cargo.lock")
     else:
         subprocess.run(["cargo", "generate-lockfile"], cwd=out, check=True)
+    # Cargo needs to replace two registry entries with paths for a source build.
+    flags = [] if source else ["--locked"]
     metadata = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1"], cwd=out))
-    packages = [p for p in metadata["packages"] if p["name"].split("-")[0] == "orchest"]
-    if not packages or any(p["version"] != "0.8.0" or
-                           p["source"] != "registry+https://github.com/rust-lang/crates.io-index"
-                           for p in packages):
-        raise RuntimeError("Expected public Orchest 0.8.0 packages")
+        ["cargo", "metadata", *flags, "--format-version", "1"], cwd=out))
+    packages = {p["name"]: p for p in metadata["packages"] if p["name"].split("-")[0] == "orchest"}
+    if set(packages) != {"orchest", "orchest-protocol"}:
+        raise RuntimeError("Unexpected SDK dependencies")
+    for name, package in packages.items():
+        expected = "registry+https://github.com/rust-lang/crates.io-index"
+        if source:
+            expected = None
+            if Path(package["manifest_path"]).resolve() != source / "crates" / name / "Cargo.toml":
+                raise RuntimeError(f"Unexpected candidate path for {name}")
+        if package["version"] != "0.8.0" or package["source"] != expected:
+            raise RuntimeError(f"Unexpected SDK dependency: {name}")
     subprocess.run(["cargo", "build", "--locked", "--release"], cwd=out, check=True)
     return Path(metadata["target_directory"]) / "release/readback"
 
@@ -65,24 +78,29 @@ def summary(row):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path, help="new directory for source, lock and samples")
+    parser.add_argument("--source", type=Path, help="compare an Orchest source checkout")
+    parser.add_argument("--profile", action="store_true", help="compare equal call counts")
     parser.add_argument("--lock", type=Path, help="reuse a previous Cargo.lock")
     args = parser.parse_args()
     if sys.platform not in ("darwin", "linux"):
         parser.error("RSS conversion supports macOS and Linux")
     out = args.output.resolve()
     out.mkdir()
-    binary = build(out, args.lock)
-    info = {"platform": platform.platform(), "python": platform.python_version(),
+    source = args.source.resolve() if args.source else None
+    binary = build(out, args.lock, source)
+    info = {"sdk": "source" if source else "registry", "platform": platform.platform(), "python": platform.python_version(),
             "rustc": subprocess.check_output(["rustc", "-V"], text=True).strip()}
     (out / "system.json").write_text(json.dumps(info) + "\n")
     print("turns tool_bytes stage peak_RSS operation median_ms/p95_ms")
+    cases = [(12500, 128), (1000, 65536)] if args.profile else CASES
+    stages = ("seed", "snapshot", "restore", "first", "last", "all", "race", "restart") if args.profile else STAGES
     with (out / "samples.jsonl").open("x") as log:
-        for turns, size in CASES:
+        for turns, size in cases:
             with tempfile.TemporaryDirectory() as work:
                 previous = Path.cwd()
                 try:
                     os.chdir(work)
-                    for name in STAGES:
+                    for name in stages:
                         row = stage(binary, name, turns, size)
                         print(json.dumps(row), file=log, flush=True)
                         summary(row)

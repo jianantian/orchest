@@ -122,7 +122,20 @@ fn read(conn: &mut Connection, id: &str) -> Result<Snapshot, E> {
     } else {
         None
     };
+    // Reserve once in this same snapshot. Growing a large event vector on the
+    // blocking pool and dropping it on the caller can retain multiple buffers.
+    // Count actual rows, never trust a possibly corrupt maximum sequence as a size.
+    let count: i64 = tx
+        .query_row(
+            "SELECT count(*) FROM session_events WHERE session_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(db)?;
     let mut events = Vec::new();
+    events
+        .try_reserve_exact(usize::try_from(count).map_err(|_| E::StorageError)?)
+        .map_err(|_| E::StorageError)?;
     {
         let mut stmt = tx
             .prepare("SELECT seq,event_json FROM session_events WHERE session_id=?1 ORDER BY seq")
@@ -131,8 +144,12 @@ fn read(conn: &mut Connection, id: &str) -> Result<Snapshot, E> {
         while let Some(row) = rows.next().map_err(db)? {
             let seq =
                 u64::try_from(row.get::<_, i64>(0).map_err(db)?).map_err(|_| E::CorruptLog)?;
-            let raw: String = row.get(1).map_err(db)?;
-            let event: SessionEvent = serde_json::from_str(&raw).map_err(|_| E::CorruptLog)?;
+            let raw = row
+                .get_ref(1)
+                .map_err(db)?
+                .as_str()
+                .map_err(|_| E::CorruptLog)?;
+            let event: SessionEvent = serde_json::from_str(raw).map_err(|_| E::CorruptLog)?;
             if seq != event.seq || seq != events.len() as u64 + 1 {
                 return Err(E::CorruptLog);
             }

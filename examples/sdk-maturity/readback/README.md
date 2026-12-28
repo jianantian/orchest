@@ -1,6 +1,6 @@
 # 长会话补读验收
 
-只需本目录、Rust stable、Python 3.9+ 和本地 SQLite 可用的文件系统。脚本在 Linux 或 macOS 上用 wait4 收集子进程资源。首次构建需要访问 crates.io 或已有缓存。全程使用公开 Rust SDK 0.8.0，合成数据，无需模型、产品或业务数据库。
+只需本目录、Rust stable、Python 3.9+ 和本地 SQLite 可用的文件系统。脚本在 Linux 或 macOS 上用 wait4 收集子进程资源。首次构建需要访问 crates.io 或已有缓存。默认使用公开 Rust SDK 0.8.0，合成数据，无需模型、产品或业务数据库。
 
 从 Orchest 根目录运行，或先复制本目录到仓库外再从该目录执行 measure.py。选择新的输出目录。第二轮可以复用第一轮的依赖锁。
 
@@ -29,3 +29,19 @@ python3 examples/sdk-maturity/readback/measure.py "$work/repeat" --lock "$work/f
 rss_bytes 为该进程整个阶段的峰值，含启动和检查。event_bytes 为写入事件逐条编码的 JSON 总字节数，page_bytes 为返回页的 JSON 字节数，db_bytes 为阶段结束后的主文件大小。inblock 和 oublock 为操作系统报告的块 I/O 计数。缓存和平台支持会影响计数，零值不能证明没有读取或写入。以上数据无法给出物理磁盘流量。
 
 脚本覆盖正常进程交接和检查点落后。硬退出、审批和绑定一致性由[独立验收](../README.md)另测。实验结论见[迭代记录](../../../docs/iteration/sdk-maturity/issues/007-long-session-readback/results.md)。
+
+## 区分快照、投影和释放
+
+在 Orchest 根目录使用同一版本的消费者。直接传 `--profile` 使用已发布的包。额外指定 `--source` 才会从指定检出目录编译 orchest 与 orchest-protocol。此选项针对仍标为 0.8.0 的开发分支，输出目录独立于工作区。
+
+~~~sh
+work=$(mktemp -d)
+probe=examples/sdk-maturity/readback/measure.py
+python3 "$probe" "$work/public" --profile
+python3 "$probe" "$work/candidate" --profile --source "$PWD" --lock "$work/public/Cargo.lock"
+diff -u "$work/public/Cargo.lock" "$work/candidate/Cargo.lock" || true
+~~~
+
+检查锁文件差异。源码构建会移除两个本地包的注册表来源和校验和，其他差异应先排除再对比。重复实验使用同一份 public/Cargo.lock 和新输出目录，记录源码提交。去掉 `--profile` 可以用候选重跑原六组任务。
+
+此模式只比较十万事件和 64 KiB 工具正文两组。snapshot 测量取得完整快照和释放它的时间。restore 在快照上额外构造并释放完整 SessionProjection。这两项供诊断，不能绕过 read_results 的身份和确认检查交付正文。first、last 和 all 使用正式查询入口分别读最早一条、最后一条和所有终态。以上各用一个进程，预热一次再取二十次。race 和 restart 继续验证并发读写及换进程接续。见[候选对照与限制](../../../docs/iteration/sdk-maturity/issues/008-readback-cost/results.md)。

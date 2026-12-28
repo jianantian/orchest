@@ -5,7 +5,7 @@ use orchest::{
     session::{
         input::{request, Command, Fact},
         results::{read_results, CommittedResults, ResultOutcome, ResultQuery, ResultReadError},
-        Address, SessionEvent, SessionEventKind as K, SessionMeta, SessionStore,
+        Address, SessionEvent, SessionEventKind as K, SessionMeta, SessionProjection, SessionStore,
         SqliteSessionStore as Store,
     },
 };
@@ -129,6 +129,48 @@ async fn timed(reader: &Store, q: &ResultQuery) -> (CommittedResults, u128) {
         );
     }
     (page, us)
+}
+
+// Diagnose the cost of a full restore separately from the public result path.
+// Never deliver from these unverified snapshots.
+async fn profile(reader: &Store, turns: u64, restore: bool) {
+    let mut snapshots = vec![];
+    let mut drops = vec![];
+    let mut projections = vec![];
+    let mut releases = vec![];
+    for i in 0..=SAMPLES {
+        let start = Instant::now();
+        let snapshot = reader.input_snapshot(ID).await.unwrap();
+        let read = start.elapsed().as_micros();
+        assert_eq!(snapshot.durable_seq, Some(turns * WIDTH));
+        assert_eq!(snapshot.events.len() as u64, turns * WIDTH);
+        if restore {
+            let start = Instant::now();
+            let projection = SessionProjection::from_events(&snapshot.events);
+            let build = start.elapsed().as_micros();
+            assert_eq!(projection.messages.len() as u64, turns * 4);
+            let start = Instant::now();
+            drop(projection);
+            let release = start.elapsed().as_micros();
+            if i > 0 {
+                projections.push(build);
+                releases.push(release);
+            }
+        }
+        let start = Instant::now();
+        drop(snapshot);
+        let release = start.elapsed().as_micros();
+        if i > 0 {
+            snapshots.push(read);
+            drops.push(release);
+        }
+    }
+    let mut row = json!({"snapshot_us":snapshots, "drop_snapshot_us":drops});
+    if restore {
+        row["project_us"] = json!(projections);
+        row["drop_projection_us"] = json!(releases);
+    }
+    println!("{row}");
 }
 
 async fn serial(reader: &Store, mut q: ResultQuery, mode: &str, end: u64) {
@@ -284,6 +326,8 @@ async fn main() {
     let q = ResultQuery::new(address);
     let reader = Store::open_reader(DB.into()).await.unwrap();
     match mode {
+        "snapshot" | "restore" => profile(&reader, turns, mode == "restore").await,
+        "first" => serial(&reader, q, "last", WIDTH).await,
         "race" => race(&reader, q, turns, bytes).await,
         "restart" => restart(&reader, q, turns, bytes).await,
         _ => serial(&reader, q, mode, turns * WIDTH).await,

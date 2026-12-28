@@ -144,6 +144,93 @@ async fn incremental_reads_do_not_lock_write_or_confuse_work_and_launch() {
 }
 
 #[tokio::test]
+async fn cancellation_keeps_its_work_across_a_checkpoint_and_a_new_launch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let store = SqliteSessionStore::open(&path).unwrap();
+    store.put_meta(&SessionMeta::new("s", "a")).await.unwrap();
+    let mut log = SessionLog::new();
+    let launch = || K::RunStarted {
+        run_id: RunId::new(),
+        agent_name: "a".into(),
+    };
+    log.append(launch());
+    log.append(K::InputV1 { fact: Fact::Start });
+    log.append(K::UserMessage {
+        content: vec![ContentBlock::Text("private".into())],
+    });
+    store.append("s", log.events()).await.unwrap();
+    let address = request(&store, "s", None, Command::Inspect)
+        .await
+        .unwrap()
+        .address;
+    let mut q = ResultQuery::new(address);
+    let pending = read_results(&store, &q).await.unwrap();
+    assert!(pending.results.is_empty());
+    assert_eq!(pending.through, 3);
+    log.append(launch());
+    log.append(K::RunAborted {
+        reason: Some("private".into()),
+        cancel_reason: Some(CancelReason::User),
+    });
+    log.append(launch());
+    log.append(K::InputV1 { fact: Fact::Start });
+    log.append(K::RunEnded {
+        output: json!("fresh"),
+        stop_reason: StopReason::EndTurn,
+    });
+    store.append("s", &log.events()[3..]).await.unwrap();
+    drop(store);
+    let reader = SqliteSessionStore::open_reader(path).await.unwrap();
+    q.after = pending.through;
+    let page = read_results(&reader, &q).await.unwrap();
+    assert_eq!(page.results.len(), 2);
+    let cancelled = &page.results[0];
+    assert_eq!(
+        (cancelled.seq, cancelled.start_seq, cancelled.work_seq),
+        (5, 4, Some(2))
+    );
+    assert_eq!(
+        cancelled.outcome,
+        ResultOutcome::Aborted {
+            cancel_reason: Some(CancelReason::User)
+        }
+    );
+    let fresh = &page.results[1];
+    assert_eq!(
+        (fresh.seq, fresh.start_seq, fresh.work_seq),
+        (8, 6, Some(7))
+    );
+    assert_eq!(
+        fresh.outcome,
+        ResultOutcome::Completed {
+            output: json!("fresh"),
+            stop_reason: StopReason::EndTurn
+        }
+    );
+    assert!(!serde_json::to_string(&page).unwrap().contains("private"));
+}
+
+#[tokio::test]
+async fn a_small_range_still_rejects_malformed_sqlite_rows_outside_it() {
+    use orchest::session::inspection::InspectionError;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let (store, mut q) = fixture(&path).await;
+    q.through = Some(4);
+    assert_eq!(read_results(&store, &q).await.unwrap().results.len(), 1);
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    for invalid in ["'{'", "cast(x'FF' as text)", "cast('{}' as blob)"] {
+        let update = format!("UPDATE session_events SET event_json={invalid} WHERE seq=12");
+        assert_eq!(sql.execute(&update, []).unwrap(), 1);
+        assert_eq!(
+            read_results(&store, &q).await,
+            Err(ResultReadError::Inspection(InspectionError::CorruptLog))
+        );
+    }
+}
+
+#[tokio::test]
 #[ignore = "requires installed Python and Node packages"]
 async fn cross_language_results() {
     let dir = tempfile::tempdir().unwrap();
