@@ -189,6 +189,11 @@ pub(crate) fn project<'a>(
     use InspectionError::CorruptLog;
     // Fold the prefix even for incremental reads. Work can span a restart
     // or a checkpoint. Inspect its origin before the terminal clears it.
+    // Approval validation also needs the tool ledger and open step from before the
+    // first wait. Without approval facts, only the input state machine is needed.
+    let needs_approval_history = events
+        .iter()
+        .any(|e| matches!(e.kind, K::ApprovalV1 { .. }));
     let mut projection = SessionProjection::default();
     let mut start_seq = 0;
     for event in events {
@@ -198,9 +203,13 @@ pub(crate) fn project<'a>(
             _ => {}
         }
         visit(event, start_seq, projection.inputs.work());
-        projection.apply(event);
-        if projection.inputs.invalid || projection.approvals.invalid {
-            return Err(CorruptLog.into());
+        if needs_approval_history {
+            projection.apply(event);
+            if projection.inputs.invalid || projection.approvals.invalid {
+                return Err(CorruptLog.into());
+            }
+        } else {
+            projection.inputs.apply(event).map_err(|_| CorruptLog)?;
         }
     }
     Ok(())

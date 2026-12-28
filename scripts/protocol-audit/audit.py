@@ -11,7 +11,6 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-out = Path(sys.argv[1]).resolve()
 tool = "record_probe"
 args = {"nonce": "test-value"}
 enc = json.dumps
@@ -529,6 +528,29 @@ class Handler(BaseHTTPRequestHandler):
             )
 
 
+def tool_results(api, messages):
+    if api == "resp":
+        results = [
+            (m["call_id"], m["output"])
+            for m in messages
+            if m.get("type") == "function_call_output"
+        ]
+    elif api == "chat":
+        results = [
+            (m["tool_call_id"], m["content"])
+            for m in messages
+            if m.get("role") == "tool"
+        ]
+    else:
+        results = [
+            (part["tool_use_id"], part["content"])
+            for m in messages
+            for part in m["content"]
+            if isinstance(part, dict) and part["type"] == "tool_result"
+        ]
+    return results
+
+
 def run(s, api, backend, label, kind, stream):
     s.api = api
     s.first = wire(api, stream)
@@ -581,25 +603,7 @@ def run(s, api, backend, label, kind, stream):
             count = {"allow": 1, "pair": 2}[kind]
             second = s.requests[1] if len(s.requests) == 2 else {}
             messages = second.get("input", second.get("messages", []))
-            if api == "resp":
-                results = [
-                    (m["call_id"], m["output"])
-                    for m in messages
-                    if m.get("type") == "function_call_output"
-                ]
-            elif api == "chat":
-                results = [
-                    (m["tool_call_id"], m["content"])
-                    for m in messages
-                    if m.get("role") == "tool"
-                ]
-            else:
-                results = [
-                    (part["tool_use_id"], part["content"])
-                    for m in messages
-                    for part in m["content"]
-                    if isinstance(part, dict) and part["type"] == "tool_result"
-                ]
+            results = tool_results(api, messages)
             ok = (
                 actual == [args] * count
                 and record["approval"] == count * int(backend == "mcp")
@@ -633,25 +637,27 @@ def run(s, api, backend, label, kind, stream):
         }
 
 
-with (
-    HTTPServer(("127.0.0.1", 0), Handler) as server,
-    (out / "results.csv").open("w") as results,
-    (out / "trace.jsonl").open("w") as trace,
-):
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    writer = None
-    totals = Counter()
-    for api in ["chat", "msg", "resp"]:
-        for label, kind, stream in cases(api):
-            for backend in ["local", "mcp"]:
-                row, data = run(server, api, backend, label, kind, stream)
-                if not writer:
-                    writer = csv.DictWriter(results, fieldnames=row)
-                    writer.writeheader()
-                writer.writerow(row)
-                print(enc(data), file=trace)
-                totals[api, kind, row["verdict"]] += 1
-    server.shutdown()
-    print(totals)
-    if sum(totals.values()) != 420 or any(k[2] != "ok" for k in totals):
-        sys.exit(1)
+if __name__ == "__main__":
+    out = Path(sys.argv[1]).resolve()
+    with (
+        HTTPServer(("127.0.0.1", 0), Handler) as server,
+        (out / "results.csv").open("w") as results,
+        (out / "trace.jsonl").open("w") as trace,
+    ):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        writer = None
+        totals = Counter()
+        for api in ["chat", "msg", "resp"]:
+            for label, kind, stream in cases(api):
+                for backend in ["local", "mcp"]:
+                    row, data = run(server, api, backend, label, kind, stream)
+                    if not writer:
+                        writer = csv.DictWriter(results, fieldnames=row)
+                        writer.writeheader()
+                    writer.writerow(row)
+                    print(enc(data), file=trace)
+                    totals[api, kind, row["verdict"]] += 1
+        server.shutdown()
+        print(totals)
+        if sum(totals.values()) != 420 or any(k[2] != "ok" for k in totals):
+            sys.exit(1)

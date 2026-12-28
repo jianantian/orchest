@@ -52,6 +52,8 @@ Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.8.0)
 orchest = "0.8"
 orchest-provider = { version = "0.8", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+serde_json = "1"
 ```
 
 `orchest-provider` features select which providers are compiled in (`llm` pulls only the REST tier). The [Rust quickstart](./docs/guide/quickstart.md) walks from zero to a running agent with a tool and the event stream.
@@ -71,6 +73,11 @@ Orchest is at version 0.x. A minor release may change the Python or TypeScript A
 
 `orchest-py` imports as `orchest`, like the unrelated `orchest` package from orchest.io; the two cannot be installed in the same environment.
 
+Set `ANTHROPIC_API_KEY` before running these examples. They use a Run without
+tools and print only a complete, non-empty text answer. For one structured
+model request, see [atomic completion](docs/guide/run-completion.md).
+For interactive tools, handle requests while consuming events.
+
 ### Python
 
 ```bash
@@ -78,6 +85,7 @@ pip install orchest-py
 ```
 
 ```python
+import asyncio
 from orchest import Agent
 
 agent = Agent(
@@ -87,9 +95,19 @@ agent = Agent(
     api_key_env="ANTHROPIC_API_KEY",
 )
 
-for event in agent.run("What is 2 + 2?"):
-    if event["type"] == "model_stream_chunk":
-        print(event["delta"]["Text"]["delta"], end="")
+async def main():
+    async with await agent.start_run("What is 2 + 2?") as run:
+        async for _ in run:
+            pass
+        end = await run.wait()
+    if end["type"] != "run_completed":
+        raise RuntimeError(end["type"])
+    text = end["output"]
+    if end["stop_reason"] != "EndTurn" or not isinstance(text, str) or not text.strip():
+        raise RuntimeError(f"Unaccepted text ({end['stop_reason']})")
+    print(text)
+
+asyncio.run(main())
 ```
 
 ### TypeScript
@@ -108,12 +126,31 @@ const agent = new Agent({
   apiKeyEnv: "ANTHROPIC_API_KEY",
 });
 
-for (const event of agent.runSync("What is 2 + 2?")) {
-  if (event.type === "model_stream_chunk") {
-    process.stdout.write(event.delta.Text.delta);
+async function main() {
+  const run = await agent.startRun("What is 2 + 2?");
+  try {
+    for await (const _ of run) { /* drain events */ }
+    const end = await run.wait();
+    if (end.type !== "run_completed") throw Error(end.type);
+    if (end.stop_reason !== "EndTurn" || typeof end.output !== "string" || !end.output.trim()) {
+      throw Error("Unaccepted text (" + end.stop_reason + ")");
+    }
+    console.log(end.output);
+  } finally {
+    await run.close();
   }
 }
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
 ```
+
+For [cancellation and approvals](docs/guide/run-controls.md), keep reading
+after requesting cancellation. Check the root outcome before closing.
+To recover a saved answer, [read committed results](docs/guide/committed-results.md)
+without starting another turn.
 
 ### Provider format
 

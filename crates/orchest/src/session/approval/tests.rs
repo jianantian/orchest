@@ -57,6 +57,26 @@ pub(super) fn sample() -> (SessionLog, Wait) {
     (l, w)
 }
 #[test]
+fn result_projection_checks_tool_history_before_the_first_approval() {
+    use crate::session::{
+        inspection::InspectionError,
+        results::{project, ResultReadError},
+    };
+    let (log, _) = sample();
+    let mut events = log.events().to_vec();
+    project(&events, |_, _, _| {}).unwrap();
+    // The wait refers to a call in an earlier event. Replacing that call with
+    // an unrelated message must invalidate the whole prefix.
+    events[3].kind = K::AssistantMessage {
+        content: vec![ContentBlock::Text("other".into())],
+    };
+    assert_eq!(
+        project(&events, |_, _, _| {}),
+        Err(ResultReadError::Inspection(InspectionError::CorruptLog))
+    );
+}
+
+#[test]
 fn prefixes() {
     let (mut l, w) = sample();
     let decision = K::ApprovalV1 {

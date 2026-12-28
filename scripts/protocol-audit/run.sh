@@ -10,3 +10,4 @@ for line in sys.stdin:
     if event.get("executable") and event["target"]["name"] == "protocol_audit":
         print(event["executable"])' > "$out/path"
 python3 scripts/protocol-audit/audit.py "$out" "$(cat "$out/path")"
+python3 -B scripts/protocol-audit/routing.py "$(cat "$out/path")"
