@@ -16,6 +16,33 @@ bash examples/sdk-maturity/check.sh
 | 流式对话 | host_completion 区分预览、来源、根输出与宿主接纳 |
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
+## 自动反馈
+
+运行 `bash examples/sdk-maturity/check.sh`，查找 `Synthetic SDK feedback`。验收脚本会在隔离目录为 [Rust 文本消费者](delivery.rs) 启用写入，并自动核对[读回结果](feedback_report.py)。九组任务使用合成模型，临时目录结束即清理。Python 和 Node 仍只参加原有交付对照。
+
+### 接入位置
+
+[feedback.rs](feedback.rs) 是可复用的 Rust 宿主示例，使用 orchest 0.8.0、serde_json 1 和 tempfile 3。正式 SDK 默认不保存或传输这份反馈。宿主一次接入后无需用户逐项提交。参考 [delivery.rs](delivery.rs) 中的三个观察点。
+
+1. 启动时创建共享的 `Feedback::new([0, 8, 0], true)`。版本来自宿主核实的制品，第二项标出合成样本。将单个进程、制品、环境和工作流分开。每次根运行调用一次 `begin()`，不要在每次模型尝试、子事件或补读时重复调用。
+2. 在已有主流循环中调用 `observation.observe(&event)`。只数直接观察到的模型重试、工具派发、上下文压缩及存在丢事件提示的运行。事件数在观察结束后计入。未接主流或事件缺失时不能推断实际次数。
+3. 排空主流后复用根结果和宿主已有的接纳判定，调用 `observation.finish(outcome.as_ref().ok(), verdict)`。未做业务校验时传 `None`。提前退出使观察器被释放时计入未知。审批等待单列。不要由预览、结束事件或 EndTurn 自动推断业务成功。
+
+### 本地读取
+
+已有宿主指标出口可按周期读取 `feedback.snapshot()`。独立文件模式由宿主在启动时调用 `feedback.publish(path, period)`，保留返回的写入器，停机时在请求路径外 `close()`。选择宿主控制的私有目录和专用文件，每个进程实例使用新路径。按自定周期原子替换文件。失败只更新内存里的写入错误数，恢复后可见。启动和最终写入错误由宿主处理。
+
+例如，宿主每分钟写入一次，已有巡检任务可如下读取最新状态。路径由接入方提供。程序仅输出本地 JSON。
+
+~~~bash
+python3 examples/sdk-maturity/feedback_report.py "$SNAPSHOT" --max-age-seconds 180
+~~~
+
+- `observed` 和 `idle` 分别表示观察到启动、有效快照中没有启动。缺失、过期、不可读、格式错误会返回非零状态且不回显文件内容。只读可信的本地常规文件，按文件修改时间判断新鲜度。
+- 每份快照累计到当前进程的最近一次写入。读取端用最新值替换旧值，不能相加。启动数等于活动数加各根结果之和。`assessed` 是有判定的运行数。没有判定、没有账单、没有任务关联时不计算业务合格率和成本。
+- `review` 提示已接纳截断或观测缺口。只输出固定字段，拒绝陌生标签。生产样本即使经过聚合也应按宿主授权限制访问与保留。
+- 进程强杀可能丢失最后一个周期，旧快照里的活动项不能判为失败。示例没有跨进程去重、集中上传或持久重放。宿主需自行清理过期文件。详见[验证结果与边界](../../docs/iteration/sdk-feedback/issues/001-automatic-feedback/results.md)。
+
 ## Provider 选路与工具续接
 
 默认检查也会在临时项目中编译 [Rust 探针](../../scripts/protocol-audit/probe.rs)，由[回环服务](../../scripts/protocol-audit/routing.py)对照 Chat Completions、Responses 与 Messages。每种协议分别使用进程内和 MCP 工具，覆盖正常、返回工具结果后遇到 503、显示预览后断流、HTTP 400 和预检拒绝。对照默认关闭重试与最多一次模型重试。自动审批只用于本地合成工具。
