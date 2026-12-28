@@ -89,7 +89,7 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-P0 至 P3 [首轮工程验收](sdk-maturity/prd.md)完成，待评审。稳定基线维持 0.8.0。Orchest 独立维护单次调用、流式任务和持久恢复三类[可运行场景](../../examples/sdk-maturity/README.md)。保留[三端指南修正](sdk-maturity/issues/006-public-journeys/results.md)和[补读内存优化](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作](sdk-maturity/issues/009-foreground-controls/results.md)、[跨进程交接](sdk-maturity/issues/010-evidence-handoff/results.md)及[跨协议工具任务](sdk-maturity/issues/011-provider-journey/results.md)支持沿用现有公开接口。下一轮依据[整体验收表](sdk-maturity/prd.md#3-整体验收表)中的实际接入、生产等待与交付成本决定投入。
+P0 至 P3 [首轮工程验收](sdk-maturity/prd.md)已合入 [#515](https://github.com/jianantian/orchest/pull/515)，进入[稳定维护与使用反馈](sdk-maintenance/prd.md)。稳定基线维持 0.8.0。[自部署网关对照](sdk-maintenance/issues/001-explicit-binding/results.md)覆盖 0.6.0 和 0.8.0。Orchest 独立维护单次调用、流式任务和持久恢复三类[可运行场景](../../examples/sdk-maturity/README.md)。保留[三端指南修正](sdk-maturity/issues/006-public-journeys/results.md)和[补读内存优化](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作](sdk-maturity/issues/009-foreground-controls/results.md)、[跨进程交接](sdk-maturity/issues/010-evidence-handoff/results.md)及[跨协议工具任务](sdk-maturity/issues/011-provider-journey/results.md)支持沿用现有公开接口。下一轮依据[整体验收表](sdk-maturity/prd.md#3-整体验收表)中的实际接入、生产等待与交付成本决定投入。
 
 [产品接入审查](sdk-productization/maturity-review.md)与[交付验证](sdk-maturity/issues/003-delivery/results.md)是历史依据。产品自行升级。仅针对明确的兼容问题或共同需求，才使用固定版本联调。
 

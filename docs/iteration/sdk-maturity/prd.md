@@ -1,6 +1,6 @@
 # Orchest SDK 成熟度迭代 · 独立接入、可靠执行与长期演进
 
-2026-12-28 · 首轮工程验收完成，待评审 · 稳定基线 [0.8.0](../../releases/0.8.0.md) · [路线图](../roadmap.md) · [架构审查](../sdk-productization/maturity-review.md) · [本次调整](issues/004-independent-acceptance/spec.md)
+2026-12-28 · 首轮工程验收已合入 [#515](https://github.com/jianantian/orchest/pull/515) · 稳定基线 [0.8.0](../../releases/0.8.0.md) · [路线图](../roadmap.md) · [架构审查](../sdk-productization/maturity-review.md) · [本次调整](issues/004-independent-acceptance/spec.md)
 
 ## 1. 整轮要交付什么
 
@@ -12,7 +12,7 @@
 2. 一套只用 Orchest 源码、公开包和合成数据就能复验的场景。正常使用、失败、恢复和版本升级都有可比的预期。
 3. 根据证据保留的 SDK 改进、迁移说明和回归用例。能通过示例解决的问题到示例为止。
 
-**P0 至 P3 首轮工程验收完成。** 维持 0.8.0 稳定基线。候选改动留在同一份评审中，产品团队可独立安排接入。生产采用和发版另行判断。
+**P0 至 P3 首轮工程验收完成。** 维持 0.8.0 稳定基线。补读内存优化已合入主线，尚未进入公开包。产品团队可独立安排接入。生产采用和发版另行判断。
 
 | 阶段 | 保留的成果 | 暂缓事项 |
 |---|---|---|
