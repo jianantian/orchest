@@ -8,7 +8,7 @@
 
 ## 下一阶段 · SDK 成熟度
 
-[#514 审查与研发顺序](maturity-review.md)以三个产品现有调用为基线。优先用 0.8.0 验证流式收尾和单次调用预算，再按[隔离实验](issues/026-maturity-review/verification.md)验证长会话读取成本。下文 P0 至 P3 保留各次交付的历史顺序。
+下一轮以[SDK 成熟度迭代 PRD](../sdk-maturity/prd.md)为准。见[产品与架构审查](maturity-review.md)和[隔离实验](issues/026-maturity-review/verification.md)。下文 P0 至 P3 保留各次交付的历史顺序。
 
 ## 共享轨迹增量
 

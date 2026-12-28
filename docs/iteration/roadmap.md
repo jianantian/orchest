@@ -10,8 +10,6 @@
 
 日常研发与正式发版分开安排。0.8.0 后以当前稳定版为接入基线，日常改进随评审合入。结合宿主反馈、实际收益和迁移成本，合并有价值的变化后再安排正式发布。严重回归或安全修复按影响单独处理。
 
-[0.8.0 后的产品与架构审查](sdk-productization/maturity-review.md)（#514）将运行收尾和重试预算列为首要工作，其次验证长会话补读成本。轨迹和上下文按真实消费任务扩展。
-
 功能迭代和重构迭代不固定交替。原则：**功能堆叠产生足够结构熵时，停下来重构降熵，然后继续**。
 
 判断"该重构了"的信号：
@@ -88,6 +86,12 @@
 - 新迭代可用主题命名，独立跟踪任务与验收。公开包版本和实际交付范围记录在[发布计划](../releases/0.3.0.md)。
 
 ## 规划中
+
+### [SDK 成熟度迭代](sdk-maturity/prd.md)
+
+目标是让多个产品长期采用同一套执行核心，能靠公开接口接入、升级、排障和扩展。根据 [0.8.0 审查](sdk-productization/maturity-review.md)，先固定 galac、Motif、Murmur 三类完整任务的对照基线。各阶段按[整体验收表](sdk-maturity/prd.md#3-整体验收表)复核交付质量、累计成本和宿主接入代价。
+
+### SDK 产品化历程与稳定基线
 
 [SDK 产品化路线图与实施清单](sdk-productization/prd.md)已完成 [#472 持久审批等待类型](sdk-productization/issues/001-approval-wait/spec.md)与 [#473 三端候选制品和 galac 本机验收](sdk-productization/candidate.md)。[#474 Rust 运行控制与 #475 发布预演](sdk-productization/controls.md)本机验收通过。[0.5.0](../releases/0.5.0.md) 已[完成正式包复验](sdk-productization/issues/006-registry/spec.md)。P1.1 [#477 宿主存储一致性](sdk-productization/issues/005-store/spec.md)通过工作区与正式制品验证。P1.2 权限与诊断已通过 [0.6.0 正式制品验收](sdk-productization/issues/010-registry-060/spec.md)。
 
