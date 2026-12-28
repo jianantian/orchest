@@ -89,7 +89,7 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-Orchest 独立维护单次调用、流式运行、持久恢复三类[验收场景](../../examples/sdk-maturity/README.md)。P0 [公开契约审查](sdk-maturity/issues/004-independent-acceptance/results.md)与[三端指南验证](sdk-maturity/issues/006-public-journeys/results.md)已完成首轮。P1 已完成[长会话基线](sdk-maturity/issues/007-long-session-readback/results.md)及[补读候选对照](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作验证](sdk-maturity/issues/009-foreground-controls/results.md)通过，保留内存优化，建议按需批量补读。P1 首轮收口。P2 从跨进程交接验证额外授权依据的价值，再进入 P3 Provider 生态与协议演进。各阶段回到[整体验收表](sdk-maturity/prd.md#3-整体验收表)判断收益。
+Orchest 独立维护单次调用、流式运行、持久恢复三类[验收场景](../../examples/sdk-maturity/README.md)。P0 [公开契约审查](sdk-maturity/issues/004-independent-acceptance/results.md)与[三端指南验证](sdk-maturity/issues/006-public-journeys/results.md)已完成首轮。P1 已完成[长会话基线](sdk-maturity/issues/007-long-session-readback/results.md)及[补读候选对照](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作验证](sdk-maturity/issues/009-foreground-controls/results.md)通过，保留内存优化，建议按需批量补读。P1 首轮收口。P2 [跨进程交接](sdk-maturity/issues/010-evidence-handoff/results.md)完成首轮，优先复用宿主可核验的字段，保留现有上下文与 ATIF 契约。P3 从公开工具调用验证 Provider 互操作。各阶段回到[整体验收表](sdk-maturity/prd.md#3-整体验收表)判断收益。
 
 [产品接入审查](sdk-productization/maturity-review.md)与[交付验证](sdk-maturity/issues/003-delivery/results.md)是历史依据。产品自行升级。仅针对明确的兼容问题或共同需求，才使用固定版本联调。
 

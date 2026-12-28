@@ -24,7 +24,7 @@ export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 "$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.8.0"'
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
 
-cp "$here"/{delivery.ts,delivery.py,delivery.rs,atomic.ts,atomic.py,atomic.rs,check.py} .
+cp "$here"/{delivery.ts,delivery.py,delivery.rs,atomic.ts,atomic.py,atomic.rs,check.py,handoff.rs,handoff.py} .
 mkdir -p tests/fixtures
 cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
 ./node_modules/.bin/tsc --strict --target es2022 --module node16 --types node delivery.ts atomic.ts
@@ -45,12 +45,16 @@ path = "delivery.rs"
 name = "atomic"
 path = "atomic.rs"
 
+[[bin]]
+name = "handoff"
+path = "handoff.rs"
+
 [features]
 default = ["sqlite-session"]
 sqlite-session = ["orchest/sqlite-session"]
 
 [dependencies]
-orchest = "=0.8.0"
+orchest = { version = "=0.8.0", features = ["atif"] }
 orchest-protocol = "=0.8.0"
 orchest-provider = { version = "=0.8.0", features = ["llm"] }
 async-trait = "0.1"
@@ -75,6 +79,7 @@ PY
 cargo test --locked --tests -- --include-ignored
 cargo build --locked --bins --message-format=json > build.jsonl
 "$ORCHEST_TEST_PYTHON" check.py
+"$ORCHEST_TEST_PYTHON" handoff.py
 if [[ ${1:-} == --guides ]]; then
     cp "$here/guides.py" .
     "$ORCHEST_TEST_PYTHON" guides.py "$here/../.."
