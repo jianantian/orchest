@@ -14,8 +14,8 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use orchest::events::RuntimeEvent;
-use orchest::model::{ModelAdapter, StreamEvent};
-use orchest::run::{AgentConfig, AgentRun};
+use orchest::model::{ModelAdapter, StopReason, StreamEvent};
+use orchest::run::{AgentConfig, AgentRun, RunOutcome};
 use orchest::tool::registry::ToolRegistry;
 use orchest::tool::{
     Approval, JsonSchema, Tool, ToolContext, ToolError, ToolMetadata, ToolOutput, ToolSource,
@@ -29,8 +29,7 @@ use serde_json::json;
 
 struct CurrentTimeTool;
 
-/// `input_schema()` / `metadata()` return references, so the values must live
-/// for `'static`. `LazyLock` bundles the value and initializer together.
+/// Share this fixed schema across instances. A tool can also borrow its own fields.
 fn empty_object_schema() -> &'static JsonSchema {
     static SCHEMA: LazyLock<JsonSchema> =
         LazyLock::new(|| json!({ "type": "object", "properties": {} }));
@@ -117,19 +116,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 5. Consume events as they stream in, then wait for the run to finish.
     while let Some(event) = rx.recv().await {
-        match event {
-            RuntimeEvent::ModelStreamChunk {
-                delta: StreamEvent::Text { delta },
-            } => print!("{delta}"),
-            RuntimeEvent::ToolCallStarted { tool, .. } => println!("\n[tool] calling {tool}"),
-            RuntimeEvent::ToolCallCompleted { tool, output, .. } => {
-                println!("[tool] {tool} -> {output}")
-            }
-            RuntimeEvent::RunCompleted { output, .. } => println!("\n[done] {output}"),
-            RuntimeEvent::RunFailed { error, .. } => eprintln!("\n[failed] {error}"),
-            _ => {}
+        if let RuntimeEvent::ModelStreamChunk {
+            delta: StreamEvent::Text { delta },
+        } = event
+        {
+            eprint!("{delta}"); // disposable preview on stderr
         }
     }
+    let outcome = handle.outcome()?;
     handle.wait().await;
+    match outcome {
+        RunOutcome::Completed {
+            output,
+            stop_reason: StopReason::EndTurn,
+        } => {
+            let text = output
+                .as_str()
+                .filter(|t| !t.trim().is_empty())
+                .ok_or("empty or non-text")?;
+            println!("{text}");
+        }
+        RunOutcome::Completed { stop_reason, .. } => {
+            return Err(format!("Incomplete: {stop_reason:?}").into())
+        }
+        RunOutcome::Failed { .. } => return Err("run failed".into()),
+        RunOutcome::Aborted { .. } => return Err("run aborted".into()),
+        RunOutcome::WaitingForApproval { .. } => return Err("approval pending".into()),
+        _ => return Err("unknown outcome".into()),
+    }
     Ok(())
 }

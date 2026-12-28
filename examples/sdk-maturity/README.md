@@ -16,6 +16,12 @@ bash examples/sdk-maturity/check.sh
 | 流式对话 | host_completion 区分预览、来源、根输出与宿主接纳 |
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
+## 从指南复现
+
+在仓库根目录运行 `bash examples/sdk-maturity/check.sh --guides`。它先完成上述独立验收，再用[文档检查](guides.py)提取 README 的 Python 和 TypeScript、Rust 快速入门、两端预览、三端条件恢复与 Python 补读片段。只对受信任的提交执行此命令。文档代码会在本机编译和运行。
+
+首次调用只允许交付完整文本。截断、空白和 HTTP 400 必须无正文且以失败退出。随后三端轮流检查和继续同一个 SQLite 会话。核对模型请求计数、不同轮次的输出和过期观察拒绝。HTTP 端点替换为回环服务，凭证使用占位值。默认命令不依赖文档。
+
 ## 在仓外复现
 
 在 Orchest 仓库根目录运行以下命令。用同一个提交重跑所有用例，避免测试和被测包同时变化。只导出验收所需的示例和测试。没有 SDK 实现、产品源码或 Git 工作树。可在首次运行时保存打印的提交，后续通过环境变量 `SDK_REF` 指定。

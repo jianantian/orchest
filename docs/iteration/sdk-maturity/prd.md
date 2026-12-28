@@ -12,7 +12,7 @@
 2. 一套只用 Orchest 源码、公开包和合成数据就能复验的场景。正常使用、失败、恢复和版本升级都有可比的预期。
 3. 根据证据保留的 SDK 改进、迁移说明和回归用例。能通过示例解决的问题到示例为止。
 
-**当前在 P0 审查领域职责和公开入口。** 已完成第一轮[契约核对与独立复验](issues/004-independent-acceptance/results.md)。下一步按首次接入、运行中控制、重启后恢复三个使用阶段，走查三端指南和制品，优先处理会让调用方选错入口、误判状态或重复执行的问题。
+**P0 本轮审查收口，下一步进入 P1 可靠性与性能验证。** [公开契约](issues/004-independent-acceptance/results.md)和[首次接入、控制与重启](issues/006-public-journeys/results.md)表明，当前可复现的问题可通过修正示例与指南解决。保留 0.8.0 与现有架构。先测长会话增长与并发写入时的补读正确性和资源开销，再决定是否优化。
 
 ## 2. 用完整任务检验产品
 
@@ -38,7 +38,7 @@ Orchest 维护下列三种独立场景。每种场景都有自己的输入、故
 
 | 目标 | 本轮通过条件 | 已有证据与仍缺的验证 |
 |---|---|---|
-| 接入 Build | 仓外开发者从文档选到最短路径，三端共有操作的成功、等待、失败、取消和未知语义清楚 | [公开包独立复验](issues/004-independent-acceptance/results.md)已覆盖单次和流式任务。仍需验证从指南独立选路的成本 |
+| 接入 Build | 仓外开发者从文档选到最短路径，三端共有操作的成功、等待、失败、取消和未知语义清楚 | [公开包独立复验](issues/004-independent-acceptance/results.md)已覆盖单次和流式任务。[文档实测](issues/006-public-journeys/results.md)已覆盖三端首次接入及同库续跑。独立开发者选路耗时未知 |
 | 升级 Upgrade | 固定旧版制品生成数据，验证候选包读取、恢复、迁移及回退限制。无须修改 SDK 核心或取用业务库 | [0.8.0 正式包复验](../sdk-productization/issues/025-registry-080/spec.md)已有 27 组旧库。后续按候选范围复测，只读兼容与可接管分开判断 |
 | 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)和[历史增长实验](../sdk-productization/issues/026-maturity-review/verification.md)提供起点。长时间并发读写与内存变化仍待验证 |
 | 独立扩展 Extend | 仓外消费者按文档增加工具、模型适配器或接入自有存储，核心与语言绑定无须修改 | 已复用[公开工具与适配器](issues/002-host-baseline/results.md)及[存储一致性测试](../sdk-productization/issues/005-store/spec.md)。外部团队独立维护情况另记 |

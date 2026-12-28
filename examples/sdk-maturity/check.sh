@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Exercise the published SDK in a fresh consumer, outside the Rust workspace.
 set -euo pipefail
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --guides) ]]; then
+    echo "usage: bash check.sh [--guides]" >&2
+    exit 2
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 tests="$here/../../crates/orchest/tests"
 work=$(mktemp -d)
@@ -71,3 +75,7 @@ PY
 cargo test --locked --tests -- --include-ignored
 cargo build --locked --bins --message-format=json > build.jsonl
 "$ORCHEST_TEST_PYTHON" check.py
+if [[ ${1:-} == --guides ]]; then
+    cp "$here/guides.py" .
+    "$ORCHEST_TEST_PYTHON" guides.py "$here/../.."
+fi

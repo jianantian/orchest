@@ -66,7 +66,7 @@ class DeliveryHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        case = body["messages"][-1]["content"][0]["text"]
+        case = getattr(self.server, "scenario", None) or body["messages"][-1]["content"][0]["text"]
         calls = self.server.calls
         calls[case] += 1
         if case == "failed" or (case == "retry" and calls[case] == 1):
@@ -78,6 +78,8 @@ class DeliveryHandler(BaseHTTPRequestHandler):
         for event, data in CHUNKS:
             if event == "content_block_delta":
                 text = {"cut": "partial", "blank": " ", "cancel": "preview"}.get(case, "done")
+                if case == "resume":
+                    text = f"answer-{calls[case]}"
                 if case == "interrupted" and calls[case] == 1:
                     text = "discard"
                 if case == "malformed":

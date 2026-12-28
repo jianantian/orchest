@@ -70,6 +70,8 @@ events = agent.run("What's the weather in Tokyo?")
 
 `run(input, messages=None)` 和 `run_sync(input, messages=None)` 都返回 `list[RuntimeEvent]`（一次性返回事件列表，不是流式 generator）。`messages` 是多轮历史（session 快照同款 serde 形状），经 `AgentRun::start_with_messages` 带入；`run_stream(input, on_event, messages=None)` 同理。事件 `run_completed.stop_reason` 标记完成原因：`"MaxTokens"` 表示输出被截断，消费方应续写/重试/报错，而非直接使用。
 
+要交付完整文本，请参考 [README 的可执行示例](../../README.md#quick-start)。取消后仍应读完事件、取得根结果，再关闭资源。提前退出循环仅适合放弃结果的场合。取消无法撤销已发生的外部操作。
+
 ### 0.3.0 异步运行与本地恢复
 
 宿主需要边接收事件边处理审批时，用 `await agent.start_run(input)` 返回的 `Run`。在 `async with run` 内用 `async for` 读取事件。收到 `approval_requested` 时，按 `request_id` 调用 `await run.respond(request_id, {"decision": "approve"})`，也可拒绝或提供结构化答案。用 `run.capabilities()` 查询当前运行的能力。
@@ -260,21 +262,23 @@ for asset in result["assets"]:
 
 ### 先检查，再显式继续
 
-从 0.3.0 起，读取已有 SQLite 文件无需创建 Agent、注册工具或提供密钥。示例在异步函数内运行。只有宿主核实未结算调用、确认需要继续后，才使用已配置的 agent。
+从 0.3.0 起，读取已有 SQLite 文件无需创建 Agent、注册工具或提供密钥。示例在异步函数内运行。找回原回答请[只读补读](committed-results.md)。下例限于已完成的纯文本会话，无工具和待审批请求。宿主核对报告并明确要求新一轮后，才使用已配置的 agent。示例只检查根状态，交付前还要检查停止原因和正文。
 
 ```python
 from orchest import inspect_session
 
-session = {"sqlite_path": "sessions.sqlite", "session_id": "example",
-           "description": {"authorization_domain": "project-b",
-                           "policy_revision": "v2", "tools": {"read": "v1"}}}
+session = {"sqlite_path": "sessions.sqlite", "session_id": "example"}
 report = await inspect_session(session)
 print(report["terminal"], report["configuration"])
 observed = report["observation"]
-if continue_requested and observed and not report["usage"]["needs_reconciliation"]:
+if (continue_requested and observed and report["open_step"] is None
+        and report["terminal"] and report["terminal"]["kind"] == "completed"
+        and not report["usage"]["needs_reconciliation"]):
     async with await agent.resume_session({**session, "observation": observed}, "继续") as run:
-        async for event in run:
-            print(event["type"])
+        async for _ in run:
+            pass
+        end = await run.wait()
+        print(end["type"], end.get("stop_reason"))
 ```
 
 报告仅包含元数据。旧日志的 observation 可能为空，请勿将空值作为继续授权。观察过期返回 `session_stale_observation`，应重新检查。写者占用返回 `session_writer_conflict`。首次启动和恢复都可用 description 提供工具版本、授权域和策略修订，缺失时历史许可不会跨启动复用。配置比较逐项返回 `not_compared`、`unknown`、`same` 或 `changed`。详见 [读取与权限边界](quickstart.md)。
@@ -287,21 +291,14 @@ if continue_requested and observed and not report["usage"]["needs_reconciliation
 
 ```python
 for event in agent.run("What's the weather in Tokyo?"):
-    etype = event.get("type")
-    if etype == "model_stream_chunk":
-        delta = event.get("delta", {})
-        text = delta.get("Text") or delta.get("text")
-        if text:
-            print(text.get("delta", ""), end="", flush=True)
-    elif etype == "tool_call_started":
-        print(f"\n[tool] {event.get('tool')}({event.get('input', {})})")
-    elif etype == "tool_call_completed":
-        print(f"[result] {event.get('output', {})}")
-    elif etype == "run_completed":
-        print(f"\n[done] {event.get('output', '')}")
-    elif etype == "run_failed":
-        print(f"\n[error] {event.get('error', '')}")
+    if event["type"] == "model_stream_chunk":
+        delta = event["delta"]
+        text = delta.get("Text") if isinstance(delta, dict) else None
+        if isinstance(text, dict) and isinstance(text.get("delta"), str):
+            print(text["delta"], end="")
 ```
+
+以上代码演示从已收集的事件中提取预览。非文本增量会跳过。预览可能含已放弃的尝试，不能拼接成最终回答。需要实时显示或控制时使用[异步运行](run-controls.md)。
 
 ## 6. Event type 速查
 

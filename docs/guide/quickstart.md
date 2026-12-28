@@ -1,6 +1,6 @@
 # Quickstart：从零到一个可运行的 agent
 
-本教程带你用 Rust 从零跑通一个最小 Orchest agent：配置 provider、注册一个 tool、启动 run、监听事件流。全部代码与 [`examples/rust/basic_agent_run.rs`](../../examples/rust/basic_agent_run.rs) 一致，可直接 `cargo run --example basic_agent_run` 运行。
+本教程带你用 Rust 从零跑通一个最小 Orchest agent：配置 provider、注册一个 tool、启动 run、监听事件流。运行流程与 [`examples/rust/basic_agent_run.rs`](../../examples/rust/basic_agent_run.rs) 一致，可直接 `cargo run --example basic_agent_run` 运行。
 
 > Python / TypeScript 用户请看 [SDK · Python](./sdk-python.md) 和 [SDK · TypeScript](./sdk-typescript.md)。
 > 高风险 tool、延迟发现和并行执行请看 [Tool Surface Patterns](./tool-surface.md)。
@@ -63,30 +63,37 @@ let model: Arc<dyn ModelAdapter> =
 
 #### 只读检查与条件恢复
 
-启用 `sqlite-session` 即可检查本地文件，不需要启用 `session-evidence`。以下示例假定已有配置、模型和工具注册表，检查本身只需要路径与会话 ID。
+启用 `sqlite-session` 即可检查本地文件，不需要启用 `session-evidence`。检查本身只需要路径与会话 ID。下例针对已结束、无工具和待审批请求的纯文本会话。只有宿主明确要求新一轮时才使用预先配置的模型和注册表。找回已有回答请[只读补读](committed-results.md)。
 
 ```rust
-use orchest::session::{SqliteSessionStore, inspection::inspect_session};
+use orchest::session::{SqliteSessionStore, inspection::{inspect_session, Outcome}};
 use orchest::run::AgentRun;
 use std::sync::Arc;
 
 let reader = SqliteSessionStore::open_reader(path.clone()).await?;
-let report = inspect_session(&reader, "case").await?;
+let report = inspect_session(&reader, "example").await?;
 drop(reader);
 if let Some(end) = &report.terminal {
     println!("terminal {:?} at {}", end.kind, end.seq);
 }
 // Continue only after the host has checked the report and requested a new turn.
-if continue_requested && !report.usage.needs_reconciliation && report.open_step.is_none() {
+if continue_requested && !report.usage.needs_reconciliation && report.open_step.is_none()
+    && report.terminal.as_ref().is_some_and(|t| t.kind == Outcome::Completed)
+{
     if let Some(observed) = report.observation {
         let store = Arc::new(SqliteSessionStore::open(&path)?);
-        let mut next = config.with_session_store(store, "case");
+        let mut next = config.with_session_store(store, "example");
         next.resume_condition = Some(observed);
         let (run, mut events) = AgentRun::resume_with_input(
             next, "continue".into(), model, registry,
         ).await?;
         while events.recv().await.is_some() {}
+        let outcome = run.outcome()?;
         run.wait().await;
+        // This checks run status only. See section 6 before delivering any text.
+        if !matches!(outcome, orchest::run::RunOutcome::Completed { .. }) {
+            return Err("continuation did not complete".into());
+        }
     }
 }
 ```
@@ -113,12 +120,12 @@ Rust 在构建 AgentConfig 时可调用 `.enable_compaction(orchest::run::Compac
 
 ## 4. 注册一个 tool
 
-tool 是模型可以调用的能力。实现 `Tool` trait 的 6 个方法，包装成 `Arc<dyn Tool>` 注册进 `ToolRegistry`：
+这个示例返回固定时间，实际使用时请替换成真实时钟。实现 `Tool` trait 的 6 个方法，包装成 `Arc<dyn Tool>` 注册进 `ToolRegistry`：
 
 ```rust
 use std::sync::OnceLock;
 use orchest::tool::{
-    Approval, JsonSchema, Tool, ToolContext, ToolError, ToolMetadata, ToolOutput, ToolSource,
+    Approval, JsonSchema, Tool, ToolContext, ToolEffects, ToolError, ToolMetadata, ToolOutput,
 };
 use async_trait::async_trait;
 use serde_json::json;
@@ -133,12 +140,9 @@ fn empty_object_schema() -> &'static JsonSchema {
 fn time_tool_metadata() -> &'static ToolMetadata {
     static META: OnceLock<ToolMetadata> = OnceLock::new();
     META.get_or_init(|| ToolMetadata {
-        side_effect: false,
+        effects: ToolEffects::NONE,
         approval: Approval::Never,
-        cost_hint: None,
-        timeout: None,
-        max_output_tokens: None,
-        source: ToolSource::InProcess,
+        ..ToolMetadata::default()
     })
 }
 
@@ -159,7 +163,7 @@ impl Tool for CurrentTimeTool {
 
 要点：
 
-- `input_schema()` / `metadata()` 返回引用，因此值必须 `'static`——用 `OnceLock` 持有（无 `unsafe`）。
+- `input_schema()` / `metadata()` 可以借用工具实例中的字段。这里用 `OnceLock` 共享固定值。
 - **`Approval` 三态**：`Never`（只读/计算，从不审批）、`WhenRisky`（有副作用时按 run 级策略）、`Always`（外部通信/破坏性操作，总是审批）。无副作用的 tool 用 `Never`。
 - `execute` 返回 `ToolOutput::Immediate(value)` 是最常见的同步结果；另有 `Structured` / `AsyncJob` / `Handoff` 等高级形态。
 
@@ -194,13 +198,8 @@ let config = AgentConfig::builder("assistant", "anthropic/claude-sonnet-4-6")
 let (handle, mut rx) = AgentRun::start(config, "What time is it?".into(), model, registry);
 
 while let Some(event) = rx.recv().await {
-    match event {
-        RuntimeEvent::ModelStreamChunk { delta: StreamEvent::Text { delta } } => print!("{delta}"),
-        RuntimeEvent::ToolCallStarted { tool, .. } => println!("\n[tool] calling {tool}"),
-        RuntimeEvent::ToolCallCompleted { tool, output, .. } => println!("[tool] {tool} -> {output}"),
-        RuntimeEvent::RunCompleted { output, stop_reason } => println!("\n[done] {output} ({stop_reason:?})"),
-        RuntimeEvent::RunFailed { error, .. } => eprintln!("\n[failed] {error}"),
-        _ => {}
+    if let RuntimeEvent::ModelStreamChunk { delta: StreamEvent::Text { delta } } = event {
+        eprint!("{delta}"); // disposable preview on stderr
     }
 }
 ```
@@ -224,15 +223,43 @@ while let Some(event) = rx.recv().await {
 
 ## 6. 等待完成
 
-事件流结束后，等 run loop 的后台任务收尾：
+本例的工具无需审批。若有即时请求，须在循环中处理。调用 `handle.cancel(orchest::run::Cancellation::user())` 后仍要读完主流。先取[根结果](run-completion.md)，再用消耗句柄的 `wait` 等后台任务退出。这里仅接纳完整非空文本，持久审批等待应转交宿主处理。
 
 ```rust
+use orchest::{model::StopReason, run::RunOutcome};
+
+let outcome = handle.outcome()?;
 handle.wait().await;
+match outcome {
+    RunOutcome::Completed { output, stop_reason: StopReason::EndTurn } => {
+        let text = output.as_str().filter(|t| !t.trim().is_empty()).ok_or("empty or non-text")?;
+        println!("{text}");
+    }
+    RunOutcome::Completed { stop_reason, .. } => return Err(format!("Incomplete: {stop_reason:?}").into()),
+    RunOutcome::Failed { .. } => return Err("run failed".into()),
+    RunOutcome::Aborted { .. } => return Err("run aborted".into()),
+    RunOutcome::WaitingForApproval { .. } => return Err("approval pending".into()),
+    _ => return Err("unknown outcome".into()),
+}
 ```
 
 ## 7. 完整代码
 
-以上片段合起来就是 [`examples/rust/basic_agent_run.rs`](../../examples/rust/basic_agent_run.rs)。直接运行：
+在自己的项目中，按下面的顺序组装 `src/main.rs`。第 3 节只取配置 provider 的第一段代码。只读检查与条件恢复是独立的可选路径。
+
+```rust
+// 第 4 节的工具定义
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 第 3 节的 provider
+    // 第 5 节的启动与事件循环
+    // 第 6 节的根结果
+    Ok(())
+}
+```
+
+在自己的项目里执行 `cargo run`。在 Orchest 仓库里可以直接运行[完整示例](../../examples/rust/basic_agent_run.rs)。
 
 ```bash
 ANTHROPIC_API_KEY=sk-... cargo run --example basic_agent_run
