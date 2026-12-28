@@ -6,6 +6,10 @@
 
 [发布准备](issues/024-release-080/spec.md)将结果补读、SQLite 兼容调整与共享轨迹放入同一批制品。见[正式包复验](issues/025-registry-080/spec.md)及[迁移与回退](../../releases/0.8.0.md)。
 
+## 下一阶段 · SDK 成熟度
+
+[#514 审查与研发顺序](maturity-review.md)以三个产品现有调用为基线。优先用 0.8.0 验证流式收尾和单次调用预算，再按[隔离实验](issues/026-maturity-review/verification.md)验证长会话读取成本。下文 P0 至 P3 保留各次交付的历史顺序。
+
 ## 共享轨迹增量
 
 [#508](issues/023-shared-trajectories/spec.md) 由多个产品共同积累轨迹的需求触发。原有 P3.2 结论仅描述当时的样例范围。单段 ATIF v2.0 生成与幂等归档由 SDK 提供，跨运行段任务历史和数据治理归宿主。

@@ -199,7 +199,7 @@ while let Some(event) = rx.recv().await {
         RuntimeEvent::ToolCallStarted { tool, .. } => println!("\n[tool] calling {tool}"),
         RuntimeEvent::ToolCallCompleted { tool, output, .. } => println!("[tool] {tool} -> {output}"),
         RuntimeEvent::RunCompleted { output, stop_reason } => println!("\n[done] {output} ({stop_reason:?})"),
-        RuntimeEvent::RunFailed { error } => eprintln!("\n[failed] {error}"),
+        RuntimeEvent::RunFailed { error, .. } => eprintln!("\n[failed] {error}"),
         _ => {}
     }
 }
