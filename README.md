@@ -154,7 +154,11 @@ without starting another turn.
 
 ### Provider format
 
-Model strings use `provider/model` syntax:
+For a self-hosted Responses or Messages endpoint with a known model ID, Rust
+hosts can [bind the API root and raw model ID directly](docs/guide/model-protocols.md)
+without listing models.
+
+The built-in provider registry uses `provider/model` syntax:
 
 | Prefix | Provider |
 |--------|----------|
@@ -213,6 +217,13 @@ npm test
 See [`AGENTS.md`](./AGENTS.md) for conventions, [`WORKFLOW.md`](./WORKFLOW.md) for the development workflow.
 
 ---
+
+## SDK feedback
+
+[Open an issue](https://github.com/jianantian/orchest/issues/new) with your language,
+SDK version and package source, a minimal sanitized example, and the expected and
+actual results. For retries or recovery, include request and tool counts if available.
+Keep credentials, private endpoints, user content and raw traces out of reports.
 
 ## Documentation
 

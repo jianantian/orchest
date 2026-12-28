@@ -1,4 +1,4 @@
-"""Follow one automatically routed task through discovery, execution and retry."""
+"""Exercise automatic routing and direct binding through tool execution and retry."""
 import json
 from collections import Counter
 from itertools import product
@@ -59,15 +59,21 @@ class Gateway(audit.Handler):
         self.send(audit.wire(s.api, frames(s.api)), "text/event-stream")
 
 
-def verify_request(api, request, continuation):
+def verify_request(api, request, continuation, explicit):
     path, headers, body = request
     _, endpoint, limit = ROUTES[api]
-    assert path == endpoint
-    if api == "msg":
-        assert headers["x-api-key"] == "dummy"
+    if explicit:
+        assert path == "/tenant/v1/" + ("messages" if api == "msg" else "responses")
+        assert headers["x-opencode-session"] is None
+        assert "thinking" not in body and "reasoning" not in body
     else:
-        assert headers["authorization"] == "Bearer dummy"
-    assert headers["user-agent"] == "audit/1" and headers["x-opencode-session"] == "session"
+        assert path == endpoint
+        assert headers["user-agent"] == "audit/1" and headers["x-opencode-session"] == "session"
+    if api == "msg":
+        assert headers["x-api-key"] == "dummy" and headers["anthropic-version"]
+        assert headers["authorization"] is None
+    else:
+        assert headers["authorization"] == "Bearer dummy" and headers["x-api-key"] is None
     assert body["model"] == "team/fixture" and body["stream"] is True
     assert body[limit] == 128
     definition, = body["tools"]
@@ -85,12 +91,12 @@ def verify_request(api, request, continuation):
         assert not results
 
 
-def exercise(binary, server, api, backend, case, policy):
+def exercise(binary, server, api, backend, case, policy, mode):
     server.api, server.case = api, case
     server.discovery, server.inference, server.calls = [], [], []
     with tempfile.TemporaryDirectory() as work:
         result = subprocess.run(
-            [binary, api, str(server.server_port), backend, "route_" + case, policy],
+            [binary, api, str(server.server_port), backend, mode + "_" + case, policy],
             cwd=work, env={"NO_PROXY": "*", "no_proxy": "*"},
             stdout=subprocess.PIPE, text=True, timeout=20, check=True,
         )
@@ -98,11 +104,12 @@ def exercise(binary, server, api, backend, case, policy):
         journal = Path(work) / "journal"
         writes = list(map(json.loads, journal.read_text().splitlines())) if journal.exists() else []
     allowed = case != "blocked"
-    assert server.discovery == ["/v1/models"] * (2 if allowed else 1)
+    discoveries = 0 if mode == "explicit" else (2 if allowed else 1)
+    assert server.discovery == ["/v1/models"] * discoveries
     retried = policy == "once" and case in ("retry", "interrupted")
     assert len(server.inference) == (2 + int(retried) if allowed else 0)
     for i, request in enumerate(server.inference):
-        verify_request(api, request, i > 0)
+        verify_request(api, request, i > 0, mode == "explicit")
     expected = [audit.args] if allowed else []
     assert writes == (expected if backend == "local" else [])
     arguments = [c["arguments"] for c in server.calls]
@@ -142,14 +149,15 @@ if __name__ == "__main__":
     with HTTPServer(("127.0.0.1", 0), Gateway) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cases = ("ok", "retry", "interrupted", "failed", "blocked")
-        for policy in ("off", "once"):
+        for mode, policy in product(("route", "explicit"), ("off", "once")):
+            apis = ROUTES if mode == "route" else ("resp", "msg")
             totals = Counter()
-            for api, backend, case in product(ROUTES, ("local", "mcp"), cases):
+            for api, backend, case in product(apis, ("local", "mcp"), cases):
                 try:
-                    accepted, effects = exercise(binary, server, api, backend, case, policy)
+                    accepted, effects = exercise(binary, server, api, backend, case, policy, mode)
                 except Exception as error:
-                    raise RuntimeError((api, backend, case, policy)) from error
+                    raise RuntimeError((mode, api, backend, case, policy)) from error
                 totals.update(tasks=1, accepted=int(accepted), requests=len(server.inference),
                               effects=effects, discoveries=len(server.discovery))
-            print("routing", policy, json.dumps(totals, sort_keys=True))
+            print("routing" if mode == "route" else mode, policy, json.dumps(totals, sort_keys=True))
         server.shutdown()

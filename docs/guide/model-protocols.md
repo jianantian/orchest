@@ -1,5 +1,57 @@
 # Rust 模型发现与协议选择
 
+## 已知自部署端点，直接绑定
+
+宿主已确认网关使用 Responses 或 Messages 协议，且持有原始模型 ID 时，可以直接调用 `bind_explicit`。构造时只做本地校验，无需模型列表或内置供应商前缀。若需要从列表选择协议、预检预算与能力，见[下节](#根据模型列表选择协议)。
+
+在 Rust 2021 项目中加入以下依赖。
+
+```toml
+[dependencies]
+orchest = "=0.8.0"
+orchest-provider = { version = "=0.8.0", features = ["llm"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+设置 `GATEWAY_API_KEY`，将示例根地址和模型 ID 换成网关的实际值。下例只接纳正常结束的非空文本。
+
+```rust
+use orchest::{
+    model::StopReason,
+    run::{AgentConfig, AgentRun, RunOutcome},
+    tool::registry::ToolRegistry,
+};
+use orchest_provider::routing::{bind_explicit, Api};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let key = std::env::var("GATEWAY_API_KEY")?;
+    let model = bind_explicit(Api::Messages, "https://gateway.example/team/v1", &key, "vendor/team/model")?;
+    let config = AgentConfig::new("assistant", Default::default());
+    let (handle, mut events) = AgentRun::start(
+        config, "Reply briefly.".into(), std::sync::Arc::from(model), ToolRegistry::new(),
+    );
+    while events.recv().await.is_some() {}
+    let outcome = handle.outcome()?;
+    handle.wait().await;
+    match outcome {
+        RunOutcome::Completed { output, stop_reason: StopReason::EndTurn } => {
+            let text = output.as_str().filter(|t| !t.trim().is_empty()).ok_or("empty or non-text")?;
+            println!("{text}");
+        }
+        RunOutcome::Completed { stop_reason, .. } => return Err(format!("Incomplete: {stop_reason:?}").into()),
+        RunOutcome::Failed { .. } => return Err("run failed".into()),
+        _ => return Err("no complete answer".into()),
+    }
+    Ok(())
+}
+```
+
+- 宿主负责校验地址是否可信、管理凭据、选择协议和版本路径。传入 API 根地址，保留租户前缀与服务要求的版本段，去掉查询参数、片段和推理后缀。SDK 按协议追加 `/messages` 或 `/responses`。模型 ID 中的斜线会原样保留。
+- 此入口只支持 `Api::Messages` 和 `Api::Responses`。流式输出与工具调用属于假定能力，绑定成功不能证明服务可用，也不提供已核实的定价、上下文上限或推理能力。宿主应按网关约定设置预算并核验[根结果](run-completion.md)。
+
+## 根据模型列表选择协议
+
 从 0.3.0 起，使用 `orchest-provider` 的 `llm` feature 和同版本的
 `orchest-protocol`。按凭据和服务根地址各建一个 Deployment，每次运行单独预检。
 以下代码放在返回 `Result<(), Box<dyn std::error::Error>>` 的异步函数中。

@@ -7,8 +7,8 @@ use orchest::{
         Approval, Tool, ToolContext, ToolError, ToolMetadata, ToolOutput,
     },
 };
-use orchest_protocol::{StopReason, ThinkingLevel};
-use orchest_provider::routing::{Api, Deployment, Requirements};
+use orchest_protocol::{CapabilitySource, ChatModel, RequestOptions, StopReason, ThinkingLevel};
+use orchest_provider::routing::{bind_explicit, Api, Deployment, Requirements};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
@@ -43,22 +43,40 @@ impl Tool for Probe {
         Ok(ToolOutput::Immediate(json!("readback-42")))
     }
 }
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
-    let a = std::env::args().collect::<Vec<_>>();
-    let api = match a[1].as_str() {
-        "chat" => Api::Chat,
-        "msg" => Api::Messages,
-        "resp" => Api::Responses,
-        _ => panic!(),
-    };
-    let base = format!("http://127.0.0.1:{}", a[2].parse::<u16>().unwrap());
+
+async fn select(base: &str, api: Api, case: &str) -> Option<(Box<dyn ChatModel>, RequestOptions)> {
+    if case.starts_with("explicit_") {
+        let root = format!("{base}/tenant/v1/");
+        if case == "explicit_blocked" {
+            let suffix = if api == Api::Responses {
+                "responses"
+            } else {
+                "messages"
+            };
+            assert!(
+                bind_explicit(api, &format!("{root}{suffix}"), "dummy", "team/fixture").is_err()
+            );
+            return None;
+        }
+        let adapter = bind_explicit(api, &root, "dummy", "team/fixture").unwrap();
+        let caps = adapter.capabilities();
+        assert_eq!(caps.source, CapabilitySource::Assumed);
+        assert!(caps.tool_use && caps.streaming);
+        return Some((
+            adapter,
+            RequestOptions {
+                max_tokens: Some(128),
+                ..Default::default()
+            },
+        ));
+    }
+
     let dep = Deployment::new("opencode-go", "dummy")
         .unwrap()
-        .with_base_url(&base)
+        .with_base_url(base)
         .unwrap();
     let page = dep.discovery().unwrap().next_page().await.unwrap().unwrap();
-    let auto = a[4].starts_with("route_");
+    let auto = case.starts_with("route_");
     let id = if auto { "team/fixture" } else { "fixture" };
     let routes = dep.routes(Some(&page), id).unwrap();
     let req = Requirements {
@@ -78,9 +96,9 @@ async fn main() {
                 ..req.clone()
             })
             .is_err());
-        if a[4] == "route_blocked" {
+        if case == "route_blocked" {
             assert!(routes.preflight(&req).is_err());
-            return;
+            return None;
         }
     }
     let plan = routes.preflight(&req).unwrap();
@@ -98,6 +116,23 @@ async fn main() {
             .preflight(&req)
             .is_err());
     }
+    Some((adapter, plan.options()))
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let a = std::env::args().collect::<Vec<_>>();
+    let api = match a[1].as_str() {
+        "chat" => Api::Chat,
+        "msg" => Api::Messages,
+        "resp" => Api::Responses,
+        _ => panic!(),
+    };
+    let base = format!("http://127.0.0.1:{}", a[2].parse::<u16>().unwrap());
+    let journey = a[4].starts_with("route_") || a[4].starts_with("explicit_");
+    let Some((adapter, options)) = select(&base, api, &a[4]).await else {
+        return;
+    };
     let mut registry = ToolRegistry::new();
     if a[3] == "mcp" {
         let client = Arc::new(
@@ -125,8 +160,8 @@ async fn main() {
             .unwrap();
     }
     let mut config = AgentConfig::new("audit", Default::default());
-    config.model.options = plan.options();
-    if auto && a[5] == "once" {
+    config.model.options = options;
+    if journey && a[5] == "once" {
         config.retry_policy = Some(RetryPolicy {
             max_retries: 1,
             backoff: BackoffStrategy::Fixed(std::time::Duration::from_millis(1)),
@@ -157,7 +192,7 @@ async fn main() {
                 .unwrap();
         }
     }
-    if auto {
+    if journey {
         let accepted = match handle.outcome().unwrap() {
             RunOutcome::Completed {
                 output,

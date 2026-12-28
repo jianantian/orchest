@@ -78,6 +78,9 @@ def build(url):
     first = replace_once(first, "// 第 5 节的启动与事件循环", rust("## 5. 启动 run + 监听事件"))
     first = replace_once(first, "// 第 6 节的根结果", rust("## 6. 等待完成"))
     (bins / "first.rs").write_text(first)
+    direct = snippet(GUIDE / "model-protocols.md", "## 已知自部署端点，直接绑定", "rust")
+    (bins / "direct.rs").write_text(
+        replace_once(direct, "https://gateway.example/team/v1", url + "/team/v1"))
     reopen = """
         let path = std::path::PathBuf::from("sessions.sqlite");
         let registry = orchest::tool::registry::ToolRegistry::new();
@@ -88,7 +91,7 @@ def build(url):
     """ + rust("#### 只读检查与条件恢复") + "}"
     (bins / "reopen.rs").write_text(replace_once(main, "// 第 5 节的启动与事件循环", reopen))
     output = subprocess.check_output(["cargo", "build", "--locked", "--bin", "first",
-                                      "--bin", "reopen", "--message-format=json-render-diagnostics"],
+                                      "--bin", "reopen", "--bin", "direct", "--message-format=json-render-diagnostics"],
                                      text=True, timeout=180)
     return {item["target"]["name"]: item["executable"]
             for item in map(json.loads, output.splitlines()) if item.get("executable")}
@@ -145,10 +148,11 @@ async def recover(clients, url):
         observation = (await inspect_session(SESSION))["observation"]
         assert observation["seq"] == page["through"]
         print(language, "inspection + resume + readback + stale observation OK")
-    assert server.calls == Counter(ok=5, cut=3, blank=3, failed=3, seed=1, resume=len(clients))
+    assert server.calls == Counter(ok=6, cut=4, blank=4, failed=4, seed=1, resume=len(clients))
 
 
 if __name__ == "__main__":
+    os.environ["GATEWAY_API_KEY"] = "loopback"
     os.environ["ANTHROPIC_API_KEY"] = "loopback"
     Path("readback.py").write_text(snippet(GUIDE / "committed-results.md", "## 最短接入", "python"))
     from readback import catch_up
@@ -159,7 +163,8 @@ if __name__ == "__main__":
         rust = build(endpoint)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for command in [[rust["first"]], [sys.executable, "first.py"], ["node", "first.js"]]:
+            for command in [[rust["first"]], [rust["direct"]],
+                            [sys.executable, "first.py"], ["node", "first.js"]]:
                 for scenario in ("ok", "cut", "blank", "failed"):
                     invoke(command, scenario)
             invoke([sys.executable, "preview.py"], "ok")
