@@ -1,4 +1,5 @@
 //! Assertion-based consumer for a disposable SQLite database created by measure.py.
+mod foreground;
 use orchest::{
     model::{ContentBlock, StopReason},
     run::RunId,
@@ -69,7 +70,7 @@ fn turn(n: u64, bytes: usize) -> Vec<SessionEvent> {
         .collect()
 }
 
-async fn seed(turns: u64, bytes: usize) {
+async fn seed(turns: u64, bytes: usize, steps: bool) {
     assert!(!Path::new(DB).exists());
     let start = Instant::now();
     let store = Store::open(DB).unwrap();
@@ -78,7 +79,11 @@ async fn seed(turns: u64, bytes: usize) {
     let mut writes = Vec::new();
     let mut event_bytes = 0;
     for n in 1..=turns {
-        let batch = turn(n, bytes);
+        let batch = if steps {
+            foreground::turn_with_steps(n, bytes)
+        } else {
+            turn(n, bytes)
+        };
         let before = Instant::now();
         store.append(ID, &batch).await.unwrap();
         if n > turns - SAMPLES {
@@ -319,11 +324,19 @@ async fn main() {
     let mode = args[1].as_str();
     let turns = args[2].parse().unwrap();
     let bytes = args[3].parse().unwrap();
-    if mode == "seed" {
-        return seed(turns, bytes).await;
+    if matches!(mode, "seed" | "history") {
+        return seed(turns, bytes, mode == "history").await;
     }
     let address = serde_json::from_slice(&fs::read("address.json").unwrap()).unwrap();
     let q = ResultQuery::new(address);
+    if let Some((phase, policy)) = mode.split_once('-') {
+        return tokio::time::timeout(
+            std::time::Duration::from_secs(60),
+            foreground::run(phase, policy, turns, q),
+        )
+        .await
+        .expect("foreground operation timed out");
+    }
     let reader = Store::open_reader(DB.into()).await.unwrap();
     match mode {
         "snapshot" | "restore" => profile(&reader, turns, mode == "restore").await,

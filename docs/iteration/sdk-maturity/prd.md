@@ -12,7 +12,9 @@
 2. 一套只用 Orchest 源码、公开包和合成数据就能复验的场景。正常使用、失败、恢复和版本升级都有可比的预期。
 3. 根据证据保留的 SDK 改进、迁移说明和回归用例。能通过示例解决的问题到示例为止。
 
-**当前在 P1 验证持续运行的可靠性与性能。** P0 已完成[公开契约](issues/004-independent-acceptance/results.md)和[三端接入验证](issues/006-public-journeys/results.md)。P1 从[长会话基线](issues/007-long-session-readback/results.md)得到一组[减少补读内存的候选改动](issues/008-readback-cost/results.md)。下一步回到完整任务，验证后台补读期间前台输入、取消和重启的响应，结合写入等待判断是否还需调整。保持 0.8.0 和现有接口。
+**P0、P1 首轮收口，下一步进入 P2 上下文与执行证据。** P0 完成[公开契约](issues/004-independent-acceptance/results.md)和[三端接入验证](issues/006-public-journeys/results.md)。P1 从[长会话基线](issues/007-long-session-readback/results.md)验证了[补读内存优化](issues/008-readback-cost/results.md)，并在[完整任务](issues/009-foreground-controls/results.md)中确认持续轮询仍会拖慢前台操作。保留候选，按需批量补读。稳定版保持 0.8.0。
+
+P2 先做一次跨进程交接。固定任务、授权与版本，比较接手方只拿最新结果和额外拿到已授权依据时的行为。覆盖事实更新、权限收回和外部效果未知。核对首轮正确续接或停止、重复操作、额外请求与宿主维护的状态。先判断已有接口能否支撑交接，再决定是否需要变更上下文或轨迹契约。
 
 ## 2. 用完整任务检验产品
 
@@ -40,7 +42,7 @@ Orchest 维护下列三种独立场景。每种场景都有自己的输入、故
 |---|---|---|
 | 接入 Build | 仓外开发者从文档选到最短路径，三端共有操作的成功、等待、失败、取消和未知语义清楚 | [公开包独立复验](issues/004-independent-acceptance/results.md)已覆盖单次和流式任务。[文档实测](issues/006-public-journeys/results.md)已覆盖三端首次接入及同库续跑。独立开发者选路耗时未知 |
 | 升级 Upgrade | 固定旧版制品生成数据，验证候选包读取、恢复、迁移及回退限制。无须修改 SDK 核心或取用业务库 | [0.8.0 正式包复验](../sdk-productization/issues/025-registry-080/spec.md)已有 27 组旧库。[读路径候选](issues/008-readback-cost/results.md)复查了历史结果页和 ATIF 原范围。保留既有回退限制 |
-| 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)及[并发补读](issues/007-long-session-readback/results.md)已有基线。[等次数对照](issues/008-readback-cost/results.md)确认峰值内存下降。仍需验证写入等待对完整任务的影响 |
+| 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)及[并发补读](issues/007-long-session-readback/results.md)已有基线。[等次数对照](issues/008-readback-cost/results.md)确认峰值内存下降。[完整任务](issues/009-foreground-controls/results.md)已核对输入、取消和重启。持续轮询仍有竞争，生产等待预算待验证 |
 | 独立扩展 Extend | 仓外消费者按文档增加工具、模型适配器或接入自有存储，核心与语言绑定无须修改 | 已复用[公开工具与适配器](issues/002-host-baseline/results.md)及[存储一致性测试](../sdk-productization/issues/005-store/spec.md)。外部团队独立维护情况另记 |
 
 每个议题说明影响哪一行、涉及哪类完整任务、如何做对照和何时停止。完成后回写证据与剩余风险。

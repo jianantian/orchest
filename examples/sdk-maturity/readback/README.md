@@ -45,3 +45,23 @@ diff -u "$work/public/Cargo.lock" "$work/candidate/Cargo.lock" || true
 检查锁文件差异。源码构建会移除两个本地包的注册表来源和校验和，其他差异应先排除再对比。重复实验使用同一份 public/Cargo.lock 和新输出目录，记录源码提交。去掉 `--profile` 可以用候选重跑原六组任务。
 
 此模式只比较十万事件和 64 KiB 工具正文两组。snapshot 测量取得完整快照和释放它的时间。restore 在快照上额外构造并释放完整 SessionProjection。这两项供诊断，不能绕过 read_results 的身份和确认检查交付正文。first、last 和 all 使用正式查询入口分别读最早一条、最后一条和所有终态。以上各用一个进程，预热一次再取二十次。race 和 restart 继续验证并发读写及换进程接续。见[候选对照与限制](../../../docs/iteration/sdk-maturity/issues/008-readback-cost/results.md)。
+
+## 后台补读与前台响应
+
+用真实 AgentRun 和文件 SQLite，在受控模型等待时可靠提交后续请求和当前工作的更正，然后取消。新进程用上次检查得到的 observation 有条件地继续。模型适配器检查压缩标记、历史工具内容和输入次数。消费者核对回执、根结果、持久终态及结果位置，任何断言失败都会中止实验。
+
+~~~sh
+work=$(mktemp -d)
+probe=examples/sdk-maturity/readback/measure.py
+python3 "$probe" "$work/public" --foreground --repeats 6
+python3 "$probe" "$work/candidate" --foreground --repeats 6 --source "$PWD" --lock "$work/public/Cargo.lock"
+diff -u "$work/public/Cargo.lock" "$work/candidate/Cargo.lock" || true
+~~~
+
+每个 trial 在三个规模各跑三种策略，逐轮轮换先后顺序。每种策略使用新库，history、cancel 和 resume 各用独立进程。history 给每轮工具调用和回答补齐步骤边界，每轮 12 条事件。67 轮和 8,334 轮的工具正文为 128 B，667 轮为 16 KiB。首个运行前写入同一份合成 Compacted 记录，固定模型输入。本实验不衡量自动压缩质量。
+
+- idle 只做前台操作。once 在提交后续请求和重启继续时各发起一次读取。poll 从相同时机开始，上一页返回后立即从 through 继续，直到前台操作结束。每个阶段使用独立连接，reads 包括结束时仍在途的最后一次读取。线程同时起跑，不保证具体的锁获取顺序。
+- samples.jsonl 中 later_us 和 edit_us 分别量到两份持久接纳回执，cancel_us 从请求取消量到主流关闭并取得根结果。resume_us 从新进程调用 resume 量到取得根结果，含重建，不含进程启动和打开数据库。后台连接准备、等待后台退出和事后核对均不计入这些时间。rss_bytes 覆盖整个子进程。
+- 后台读者只模拟负载。实际确认由前台检查结果归属后完成。取消后，原更正须已取消且未纳入，后续请求仍待处理。恢复后，原更正记录不变，后续请求只交给模型一次，检查点之后恰好一份完成结果，再次补读为空。这些检查不提供外部副作用恰好一次的保证。
+
+见[完整任务对照](../../../docs/iteration/sdk-maturity/issues/009-foreground-controls/results.md)。

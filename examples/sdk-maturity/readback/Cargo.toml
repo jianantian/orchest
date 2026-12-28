@@ -11,6 +11,7 @@ name = "readback"
 path = "readback.rs"
 
 [dependencies]
+async-trait = "0.1"
 orchest = { version = "=0.8.0", features = ["sqlite-session"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }

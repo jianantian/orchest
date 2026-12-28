@@ -17,7 +17,7 @@ STAGES = ("seed", "empty", "last", "all", "catchup", "split", "race", "restart")
 
 
 def build(out, lock, source):
-    for name in ("Cargo.toml", "readback.rs", "measure.py"):
+    for name in ("Cargo.toml", "readback.rs", "foreground.rs", "measure.py"):
         shutil.copy(Path(__file__).with_name(name), out)
     if source:
         with (out / "Cargo.toml").open("a") as manifest:
@@ -71,17 +71,40 @@ def summary(row):
         if key.endswith("_us") and isinstance(values, list):
             p95 = sorted(values)[(len(values) * 95 - 1) // 100]
             fields.append(f"{key[:-3]} {statistics.median(values)/1000:.2f}/{p95/1000:.2f}")
+        elif key.endswith("_us"):
+            fields.append(f"{key[:-3]} {values/1000:.2f}")
     print(row["turns"], row["tool_bytes"], row["stage"],
           f'{row["rss_bytes"]/2**20:.1f} MiB', *fields, flush=True)
+
+
+def journeys(args):
+    if args.foreground:
+        policies = ["idle", "once", "poll"]
+        for trial in range(args.repeats or 5):
+            for turns, size in [(67, 128), (8334, 128), (667, 16384)]:
+                for policy in policies:
+                    yield turns, size, ("history", f"cancel-{policy}", f"resume-{policy}"), {
+                        "trial": trial + 1, "policy": policy}
+            policies.append(policies.pop(0))
+        return
+    cases = [(12500, 128), (1000, 65536)] if args.profile else CASES
+    stages = ("seed", "snapshot", "restore", "first", "last", "all", "race", "restart") if args.profile else STAGES
+    for turns, size in cases:
+        yield turns, size, stages, {}
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path, help="new directory for source, lock and samples")
     parser.add_argument("--source", type=Path, help="compare an Orchest source checkout")
-    parser.add_argument("--profile", action="store_true", help="compare equal call counts")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--foreground", action="store_true", help="exercise foreground controls")
+    parser.add_argument("--repeats", type=int, help="foreground trials per policy (default 5)")
+    mode.add_argument("--profile", action="store_true", help="compare equal call counts")
     parser.add_argument("--lock", type=Path, help="reuse a previous Cargo.lock")
     args = parser.parse_args()
+    if args.repeats is not None and (not args.foreground or args.repeats < 1):
+        parser.error("--repeats requires --foreground and a positive count")
     if sys.platform not in ("darwin", "linux"):
         parser.error("RSS conversion supports macOS and Linux")
     out = args.output.resolve()
@@ -92,16 +115,15 @@ def main():
             "rustc": subprocess.check_output(["rustc", "-V"], text=True).strip()}
     (out / "system.json").write_text(json.dumps(info) + "\n")
     print("turns tool_bytes stage peak_RSS operation median_ms/p95_ms")
-    cases = [(12500, 128), (1000, 65536)] if args.profile else CASES
-    stages = ("seed", "snapshot", "restore", "first", "last", "all", "race", "restart") if args.profile else STAGES
     with (out / "samples.jsonl").open("x") as log:
-        for turns, size in cases:
+        for turns, size, stages, labels in journeys(args):
             with tempfile.TemporaryDirectory() as work:
                 previous = Path.cwd()
                 try:
                     os.chdir(work)
                     for name in stages:
                         row = stage(binary, name, turns, size)
+                        row.update(labels)
                         print(json.dumps(row), file=log, flush=True)
                         summary(row)
                 finally:
