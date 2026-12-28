@@ -9,7 +9,7 @@ from pathlib import Path
 
 CHUNKS = json.loads(Path("tests/fixtures/sdk-runtime-events.json").read_text())["complete"]
 # Each row asserts the first synthetic preview, terminal category and the only deliverable.
-EXPECTED = {
+DELIVERY = {
     "ok": ["done", "EndTurn", "done"],
     "cut": ["partial", "MaxTokens", None],
     "blank": [" ", "EndTurn", None],
@@ -22,7 +22,45 @@ EXPECTED = {
 }
 
 
-class Handler(BaseHTTPRequestHandler):
+ATOMIC = {
+    "valid": ["ok", "review"],
+    "cut": ["atomic_incomplete", None],
+    "malformed": ["invalid_json_object", None],
+    "array": ["invalid_json_object", None],
+    "unapproved": ["ok", None],
+    "again": ["ok", "review"],
+}
+
+
+class AtomicHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        case = body["messages"][-1]["content"]
+        self.server.calls[case] += 1
+        if body.get("tools") or body.get("response_format") != {"type": "json_object"}:
+            self.send_error(400)
+            return
+        text = {
+            "malformed": "{",
+            "array": "[]",
+            "unapproved": '{"route":"send"}',
+        }.get(case, '{"route":"review"}')
+        # A valid body alone cannot establish completion.
+        choice = {
+            "delta": {"content": text},
+            "finish_reason": "length" if case == "cut" else "stop",
+        }
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        chunk = json.dumps({"choices": [choice]})
+        self.wfile.write(f"data: {chunk}\n\ndata: [DONE]\n\n".encode())
+
+
+class DeliveryHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
@@ -61,30 +99,38 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
 
-def check(client, command):
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+def check(client, command, handler, cases, retries):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.calls = Counter()
         server.finished = threading.Event()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}"
-            output = subprocess.check_output([*command, url, *EXPECTED], text=True, timeout=45)
+            if handler is AtomicHandler:
+                url += "/v1/chat/completions"
+            output = subprocess.check_output([*command, url, *cases], text=True, timeout=45)
         finally:
             server.finished.set()
             server.shutdown()
             thread.join()
     rows = [json.loads(row) for row in output.splitlines()]
-    expected = [[name, *values] for name, values in EXPECTED.items()]
-    if rows != expected or server.calls != Counter([*EXPECTED, "retry", "interrupted"]):
+    expected = [[name, *values] for name, values in cases.items()]
+    if rows != expected or server.calls != Counter([*cases, *retries]):
         raise AssertionError((client, rows, server.calls))
     print(client, len(rows), "cases,", sum(server.calls.values()), "requests")
 
 
 if __name__ == "__main__":
     artifacts = [json.loads(line) for line in Path("build.jsonl").read_text().splitlines()]
-    binary, = [item["executable"] for item in artifacts
-               if item.get("executable") and item["target"]["name"] == "delivery"]
-    check("Rust", [binary])
-    check("Python", [sys.executable, "delivery.py"])
-    check("Node", ["node", "delivery.js"])
+    for suite, handler, cases, retries in [
+        ("delivery", DeliveryHandler, DELIVERY, ["retry", "interrupted"]),
+        ("atomic", AtomicHandler, ATOMIC, []),
+    ]:
+        (binary,) = [
+            item["executable"] for item in artifacts
+            if item.get("executable") and item["target"]["name"] == suite
+        ]
+        check(f"{suite} Rust", [binary], handler, cases, retries)
+        check(f"{suite} Python", [sys.executable, f"{suite}.py"], handler, cases, retries)
+        check(f"{suite} Node", ["node", f"{suite}.js"], handler, cases, retries)

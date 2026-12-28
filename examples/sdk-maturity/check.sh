@@ -24,10 +24,10 @@ export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 "$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.8.0"'
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
 
-cp "$here"/{delivery.ts,delivery.py,delivery.rs,check.py} .
+cp "$here"/{delivery.ts,delivery.py,delivery.rs,atomic.ts,atomic.py,atomic.rs,check.py} .
 mkdir -p tests/fixtures
 cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
-"$tsc" --strict --target es2022 --module node16 --typeRoots "$types" --types node delivery.ts
+"$tsc" --strict --target es2022 --module node16 --typeRoots "$types" --types node delivery.ts atomic.ts
 cp "$tests"/{host_controls.rs,host_completion.rs,atomic_completion.rs,committed_results.rs} tests/
 cp -R "$tests"/{durable_approval.rs,approval_support,approval_recovery.rs,approval_recovery} tests/
 cat > Cargo.toml <<'TOML'
@@ -40,6 +40,10 @@ edition = "2021"
 [[bin]]
 name = "delivery"
 path = "delivery.rs"
+
+[[bin]]
+name = "atomic"
+path = "atomic.rs"
 
 [features]
 default = ["sqlite-session"]
@@ -69,5 +73,5 @@ for p in packages:
 PY
 # Include installed-package recovery and readback cases ignored in workspace runs.
 cargo test --locked --tests -- --include-ignored
-cargo build --locked --bin delivery --message-format=json > build.jsonl
+cargo build --locked --bins --message-format=json > build.jsonl
 "$ORCHEST_TEST_PYTHON" check.py

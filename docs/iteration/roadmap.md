@@ -89,7 +89,9 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-目标是让多个产品长期采用同一套执行核心，能靠公开接口接入、升级、排障和扩展。根据 [0.8.0 审查](sdk-productization/maturity-review.md)，已建立[三类任务基线](sdk-maturity/issues/002-host-baseline/results.md)，完成 [P0.1 三端交付对照](sdk-maturity/issues/003-delivery/results.md)。下一项是 P0.2 调用预算。各阶段按[整体验收表](sdk-maturity/prd.md#3-整体验收表)复核交付质量、累计成本和宿主接入代价。
+Orchest 独立维护单次调用、流式运行、持久恢复三类[验收场景](../../examples/sdk-maturity/README.md)。目前优先做 P0 [领域职责与三端公开契约审查](sdk-maturity/issues/004-independent-acceptance/results.md)。随后按 P1 可靠性与性能、P2 上下文与执行证据、P3 Provider 生态与协议演进推进。各阶段回到[整体验收表](sdk-maturity/prd.md#3-整体验收表)判断收益。
+
+[产品接入审查](sdk-productization/maturity-review.md)与[交付验证](sdk-maturity/issues/003-delivery/results.md)是历史依据。产品自行升级。仅针对明确的兼容问题或共同需求，才使用固定版本联调。
 
 ### SDK 产品化历程与稳定基线
 

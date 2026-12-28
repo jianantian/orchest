@@ -1,9 +1,9 @@
-# 用公开 SDK 复查宿主任务
+# 独立验收 Orchest SDK
 
 需要 Rust stable、uv、Python 3.12 和 Node 22。在仓库根目录准备 TypeScript 编译器及 Node 类型，然后运行检查。
 
 ~~~sh
-npm install --ignore-scripts --no-audit --no-fund
+npm ci --ignore-scripts --no-audit --no-fund
 bash examples/sdk-maturity/check.sh
 ~~~
 
@@ -17,9 +17,34 @@ bash examples/sdk-maturity/check.sh
 | 流式对话 | host_completion 区分预览、来源、根输出与宿主接纳 |
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
-这些是按任务组合的契约测试。产品隔离副本的执行记录及差异见[基线报告](../../docs/iteration/sdk-maturity/issues/002-host-baseline/results.md)。
+## 在仓外复现
 
-## P0.1 · 从预览到交付
+在 Orchest 仓库根目录运行以下命令。用同一个提交重跑所有用例，避免测试和被测包同时变化。只导出验收所需的示例、测试与工具依赖清单。没有 SDK 实现、产品源码或 Git 工作树。可在首次运行时保存打印的提交，后续通过环境变量 `SDK_REF` 指定。
+
+~~~bash
+set -euo pipefail
+ref=$(git rev-parse --verify --end-of-options "${SDK_REF:-HEAD}^{commit}")
+work=$(mktemp -d)
+printf 'Orchest %s → %s\n' "$ref" "$work"
+git archive "$ref" examples/sdk-maturity crates/orchest/tests package.json package-lock.json |
+  tar -x -C "$work"
+(
+  cd "$work"
+  npm ci --ignore-scripts --no-audit --no-fund
+  bash examples/sdk-maturity/check.sh
+)
+~~~
+
+以上命令保留导出目录供复查。检查脚本单独创建并清理临时消费项目。结果仅代表指定正式包。当前源码用 `bash scripts/verify.sh` 检查，开发分支中的变更不会自动进入公开包。
+
+## 单次结构化调用
+
+[Rust](atomic.rs)、[Python](atomic.py) 和 [TypeScript](atomic.ts) 直接调用 `complete`。每端六次请求，均使用相同的本机响应和允许值。检查两件独立的事。
+
+- SDK 能否返回完整的 JSON 对象。合法对象被截断时仍应报告 `atomic_incomplete`。损坏文本或顶层数组应报告 `invalid_json_object`。
+- 宿主是否接受结果。示例只接受 `route` 为 `review` 的对象。合法的其他目标会通过 SDK 校验并被调用者拒绝。故障后再次调用可成功。
+
+## 从预览到交付
 
 编译器来自仓库的开发依赖，SDK 来自新建的消费项目。脚本还会执行 approval_recovery，包括硬退出、写入失败、跨语言审批允许与拒绝。
 
