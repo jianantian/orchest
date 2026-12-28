@@ -43,6 +43,36 @@ python3 examples/sdk-maturity/feedback_report.py "$SNAPSHOT" --max-age-seconds 1
 - `review` 提示已接纳截断或观测缺口。只输出固定字段，拒绝陌生标签。生产样本即使经过聚合也应按宿主授权限制访问与保留。
 - 进程强杀可能丢失最后一个周期，旧快照里的活动项不能判为失败。示例没有跨进程去重、集中上传或持久重放。宿主需自行清理过期文件。详见[验证结果与边界](../../docs/iteration/sdk-feedback/issues/001-automatic-feedback/results.md)。
 
+## 宿主覆盖率与本地回流
+
+[F2 试点](../../docs/iteration/sdk-feedback/issues/002-galac-feedback/results.md)适用于同一受信用户的 POSIX 本机环境。宿主和维护者是两个进程。只交换已关闭窗口的汇总。保留 F1 的累计快照用于查看当前进程，两种文件不能混用。
+
+### 宿主侧
+
+将 [feedback.rs](feedback.rs) 与 [feedback_window.rs](feedback_window.rs) 放在同级模块，沿用 F1 依赖。为每个来源、工作流、环境、SDK 制品和独占写入者分配单独的一对私有目录。标签由部署配置确定，不从用户请求提取。
+
+1. 按宿主登记时间分配互不重叠的 UTC 窗口，区间为左闭右开。每个窗口创建一个 `Window::new([0, 8, 0], true, limit)`。第二个参数标识合成数据。上限由宿主按工作量指定，同时限制宿主查询为上限加一行，超量时拒绝整批。
+2. 在统一运行入口调用 `window.begin(local_id)`，有观察器时沿用 F1 的 `observe` 与 `finish`。标识须在该范围内唯一且不超过 256 字节。重复进入只计重复次数。另一次业务尝试需要独立运行标识。
+3. 停止向该窗口分配新运行，等已进入的观察结束。按同样范围独立查询每次登记及是否有模型调用证据。用宿主维护任务调用 `window.seal(&inbox, end, period, rows)`，传入窗口结束的 Unix 秒、周期秒数和 `(String, bool)` 迭代器。宿主在本地求交，只输出计数。失败要记录为缺报，不重放业务。空窗口也交付空批，便于区分零使用和没有数据。
+
+### 自动读取
+
+以下示例使用两个专用临时目录。生产接入前需要单独确认来源、保留和授权。目录及上级路径必须由可信用户控制。不要指向业务目录或多个来源共用的目录。
+
+~~~sh
+inbox=$(mktemp -d)
+reports=$(mktemp -d)
+touch "$inbox/enabled"
+# 宿主向同一个 inbox 提交每 60 秒一批的合成样本。
+python3 examples/sdk-maturity/feedback_pull.py "$inbox" "$reports" \
+  --period 60 --slots 10 --poll 5 --sdk 0.8.0 --samples synthetic --prune
+~~~
+
+- 程序每 5 秒原子替换 `$reports/report.json`。省略 `--poll` 只运行一次。按当前时间重建最近 10 个已结束窗口，支持迟到补齐和读取进程重启。每个时段只取一个同名文件，同一来源的结果按窗口替换，不能对历次报告求和。超出保留范围无法补回。
+- `complete` 只代表窗口齐全。逐个检查 `coverage` 和 `review`。登记覆盖为 matched / registered，有模型证据的登记覆盖为 matched_model / with_model。零分母保持未定义。无登记也无观察为 `idle`，已登记但完全漏采为 `unobserved`，缺失、无效或不可读文件单列。未匹配观察、重复观察和观测缺口需要单独核对。
+- 读取器拒绝非私有目录、符号链接、非常规文件、多硬链接、超过 16 KiB 的文件、额外字段、计数矛盾、版本或样本类型不符的批次。报告只含固定类别、计数、版本、窗口与样本类型。用于同机已授权进程间交换，不提供对抗恶意同用户进程的隔离或小样本匿名性。
+- **撤回**时停止宿主采集并移走空文件 `enabled`，保留读取进程至报告变为 `disabled`。显式开启 `--prune` 会删除专用目录中已过期的 `window-<秒>.json` 常规文件，撤回时删除该命名空间下所有批次。关闭清理时由宿主自行清理。接收器停止期间不会自动清理，必须按 `through` 和文件时间检查旧报告。重新授权请使用新目录。
+
 ## Provider 选路与工具续接
 
 默认检查也会在临时项目中编译 [Rust 探针](../../scripts/protocol-audit/probe.rs)，由[回环服务](../../scripts/protocol-audit/routing.py)对照 Chat Completions、Responses 与 Messages。每种协议分别使用进程内和 MCP 工具，覆盖正常、返回工具结果后遇到 503、显示预览后断流、HTTP 400 和预检拒绝。对照默认关闭重试与最多一次模型重试。自动审批只用于本地合成工具。

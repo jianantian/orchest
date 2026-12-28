@@ -1,5 +1,7 @@
 //! A text-only consumer. Streamed text belongs to a disposable preview.
 mod feedback;
+#[cfg(all(test, unix))]
+mod feedback_window;
 
 use orchest::{
     events::RuntimeEvent,
