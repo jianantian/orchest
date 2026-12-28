@@ -61,6 +61,12 @@ async function catchUp(sqlitePath: string, address: InputAddress, after: Session
 
 Rust 按 ResultOutcome 枚举匹配。Python 与 Node 使用表中字段。Node 对超出安全整数范围的整数使用十进制字符串，包括输出中的大整数。精确业务 ID 宜从源头使用字符串。输出本身可能含隐私，避免将整页写入普通日志。
 
+## 重连时如何选择读取范围
+
+假设同一已授权任务在断线期间完成了十轮，宿主只保存了断线前的检查点。用原地址和该检查点作为 after，一次读取当前已确认范围。若只允许读取至已知位置，显式传入 through。逐条按地址与 seq 保存和分发，整页处理成功后再推进检查点。中途退出时可从原检查点重读，已保存的结果按同一键去重。
+
+0.8.0 的文件 SQLite 每次读取都会重新加载会话历史。把同一段结果拆成多次查询会重复这部分工作。结果正文较大时还需考虑单次返回体积和授权范围。可用[独立消费者](../../examples/sdk-maturity/readback/README.md)对照批量和逐条补读的开销。
+
 ## 失败和能力边界
 
 - invalid 表示区间倒置或绑定请求格式不正确。stale 表示存储域、实例或目标会话不匹配。unsupported 表示无法确认实例身份。停止推进旧检查点。

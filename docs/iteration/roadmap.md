@@ -89,7 +89,7 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-Orchest 独立维护单次调用、流式运行、持久恢复三类[验收场景](../../examples/sdk-maturity/README.md)。P0 [公开契约审查](sdk-maturity/issues/004-independent-acceptance/results.md)与[三端指南验证](sdk-maturity/issues/006-public-journeys/results.md)已完成首轮。P1 从长会话和并发读写的正确性与开销开始。后续推进 P2 上下文与执行证据、P3 Provider 生态与协议演进。各阶段回到[整体验收表](sdk-maturity/prd.md#3-整体验收表)判断收益。
+Orchest 独立维护单次调用、流式运行、持久恢复三类[验收场景](../../examples/sdk-maturity/README.md)。P0 [公开契约审查](sdk-maturity/issues/004-independent-acceptance/results.md)与[三端指南验证](sdk-maturity/issues/006-public-journeys/results.md)已完成首轮。P1 已完成[长会话并发补读基线](sdk-maturity/issues/007-long-session-readback/results.md)，下一步核对反复读取的资源开销与取消恢复。后续推进 P2 上下文与执行证据、P3 Provider 生态与协议演进。各阶段回到[整体验收表](sdk-maturity/prd.md#3-整体验收表)判断收益。
 
 [产品接入审查](sdk-productization/maturity-review.md)与[交付验证](sdk-maturity/issues/003-delivery/results.md)是历史依据。产品自行升级。仅针对明确的兼容问题或共同需求，才使用固定版本联调。
 

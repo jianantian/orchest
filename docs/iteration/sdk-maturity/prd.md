@@ -12,7 +12,7 @@
 2. 一套只用 Orchest 源码、公开包和合成数据就能复验的场景。正常使用、失败、恢复和版本升级都有可比的预期。
 3. 根据证据保留的 SDK 改进、迁移说明和回归用例。能通过示例解决的问题到示例为止。
 
-**P0 本轮审查收口，下一步进入 P1 可靠性与性能验证。** [公开契约](issues/004-independent-acceptance/results.md)和[首次接入、控制与重启](issues/006-public-journeys/results.md)表明，当前可复现的问题可通过修正示例与指南解决。保留 0.8.0 与现有架构。先测长会话增长与并发写入时的补读正确性和资源开销，再决定是否优化。
+**当前在 P1 验证持续运行的可靠性与性能。** P0 完成[公开契约审查](issues/004-independent-acceptance/results.md)及[首次接入、控制与重启](issues/006-public-journeys/results.md)。P1 的[长会话补读](issues/007-long-session-readback/results.md)已验证按检查点追赶和换进程去重。十万条事件时高频补读的内存和并发写入延迟值得优先处理。下一步分离历史解码、投影和内存回收的开销，同时核对取消与恢复。保持 0.8.0 和现有接口。
 
 ## 2. 用完整任务检验产品
 
@@ -39,8 +39,8 @@ Orchest 维护下列三种独立场景。每种场景都有自己的输入、故
 | 目标 | 本轮通过条件 | 已有证据与仍缺的验证 |
 |---|---|---|
 | 接入 Build | 仓外开发者从文档选到最短路径，三端共有操作的成功、等待、失败、取消和未知语义清楚 | [公开包独立复验](issues/004-independent-acceptance/results.md)已覆盖单次和流式任务。[文档实测](issues/006-public-journeys/results.md)已覆盖三端首次接入及同库续跑。独立开发者选路耗时未知 |
-| 升级 Upgrade | 固定旧版制品生成数据，验证候选包读取、恢复、迁移及回退限制。无须修改 SDK 核心或取用业务库 | [0.8.0 正式包复验](../sdk-productization/issues/025-registry-080/spec.md)已有 27 组旧库。后续按候选范围复测，只读兼容与可接管分开判断 |
-| 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)和[历史增长实验](../sdk-productization/issues/026-maturity-review/verification.md)提供起点。长时间并发读写与内存变化仍待验证 |
+| 升级 Upgrade | 固定旧版制品生成数据，验证候选包读取、恢复、迁移及回退限制。无须修改 SDK 核心或取用业务库 | [0.8.0 正式包复验](../sdk-productization/issues/025-registry-080/spec.md)已有 27 组旧库。[检查点交接](issues/007-long-session-readback/results.md)只验同版恢复。涉及读路径的候选改动需复验旧库、三端结果和 ATIF 授权范围 |
+| 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)及[并发补读](issues/007-long-session-readback/results.md)已有基线。检查点追赶正确。重复读取的峰值内存、混合负载写入耗时和持续运行中的取消仍需验证 |
 | 独立扩展 Extend | 仓外消费者按文档增加工具、模型适配器或接入自有存储，核心与语言绑定无须修改 | 已复用[公开工具与适配器](issues/002-host-baseline/results.md)及[存储一致性测试](../sdk-productization/issues/005-store/spec.md)。外部团队独立维护情况另记 |
 
 每个议题说明影响哪一行、涉及哪类完整任务、如何做对照和何时停止。完成后回写证据与剩余风险。

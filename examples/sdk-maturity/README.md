@@ -16,6 +16,10 @@ bash examples/sdk-maturity/check.sh
 | 流式对话 | host_completion 区分预览、来源、根输出与宿主接纳 |
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
+## 长会话补读与资源开销
+
+[独立测量](readback/README.md)直接使用 0.8.0 Rust 包和临时 SQLite 文件。它核对并发写入下的结果归属、换进程补读与过期地址，比较一次取回和逐条查询。它有独立的运行命令，最大规模为十万条事件。预留内存和磁盘空间，避免与常规构建同时测量。
+
 ## 从指南复现
 
 在仓库根目录运行 `bash examples/sdk-maturity/check.sh --guides`。它先完成上述独立验收，再用[文档检查](guides.py)提取 README 的 Python 和 TypeScript、Rust 快速入门、两端预览、三端条件恢复与 Python 补读片段。只对受信任的提交执行此命令。文档代码会在本机编译和运行。
