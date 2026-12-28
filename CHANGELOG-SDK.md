@@ -13,6 +13,14 @@ from.
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Built with the Orchest 0.8.0 crates. See the [migration guide](docs/releases/0.8.0.md).
+
+### Added
+
+- Python `read_results` and Node `readResults` read confirmed Session outcomes in an instance-bound sequence range. See [committed results](docs/guide/committed-results.md). The optional ATIF writer is available in Rust only.
+
 ## [0.7.0]
 
 Built with the Orchest 0.7.0 crates. See the [0.7.0 migration guide](docs/releases/0.7.0.md).

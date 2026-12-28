@@ -4,7 +4,7 @@ Orchest 的 Python SDK 是 PyPI 上的 `orchest-py` 包，导入名 `orchest`（
 
 普通任务、带引用的对话和单步决策如何判定成功，见[运行完成指南](run-completion.md)。[0.7.0](../releases/0.7.0.md) 支持在正常结束时校验结构化结果。
 
-已启用持久会话的开发版消费者可在重连后[补读已提交的结果](committed-results.md)。
+已启用持久会话的 [0.8.0 候选版](../releases/0.8.0.md)消费者可在重连后[补读已提交的结果](committed-results.md)。
 
 需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
 

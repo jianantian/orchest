@@ -66,6 +66,18 @@ async def drain(run):
 
 
 async def main(port):
+    # A read-only compatibility check, never resume with the old SDK.
+    if phase == "recheck":
+        paths = [base / "db", base / "before.atif.jsonl", base / "after.atif.jsonl"]
+        if calls.exists():
+            paths.append(calls)
+        original = {path: path.read_bytes() for path in paths}
+        expected_report = json.loads((base / "rust.json").read_text())["report"]
+        assert await report() == expected_report
+        assert all(path.read_bytes() == data for path, data in original.items())
+        assert calls.exists() == (calls in original) and not requests
+        return
+
     agent = Agent(name="upgrade", model="anthropic/claude-sonnet-4-6",
                   system_prompt="Answer briefly.", api_key="local-test",
                   api_url=f"http://127.0.0.1:{port}", retry=False)
@@ -91,8 +103,15 @@ async def main(port):
     key = snapshot["key"]
     before = await report()
     if phase != "seed":
+        from orchest import read_results
+
+        session = {"sqlite_path": str(base / "db"), "session_id": "upgrade"}
+        page = await read_results(session, {"address": key["address"]})
+        assert page["kind"] == "page" and page["through"] == before["durable_seq"], page
+        if phase == "check":
+            assert page["results"][-1]["outcome"]["kind"] == "completed", page
         for reader in ("rust", "node"):
-            assert before == json.loads((base / f"{reader}.json").read_text()), reader
+            assert {"report": before, "page": page} == json.loads((base / f"{reader}.json").read_text()), reader
         if phase == "check":
             return
     view, = before["approvals"]

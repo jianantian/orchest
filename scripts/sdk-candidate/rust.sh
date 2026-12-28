@@ -16,11 +16,13 @@ name = "sdk-consumer"
 edition = "2021"
 version = "0.0.0"
 [features]
-default = ["sqlite-session", "http"]
+default = ["sqlite-session", "http", "atif", "session-evidence"]
+atif = ["orchest/atif"]
+session-evidence = ["orchest/session-evidence"]
 sqlite-session = ["orchest/sqlite-session"]
 http = ["orchest-provider/http"]
 [dependencies]
-orchest = { version = "=$version", features = ["session-evidence"] }
+orchest = { version = "=$version" }
 orchest-protocol = "=$version"
 orchest-storage = "=$version"
 orchest-provider = { version = "=$version", features = ["stream", "visual"] }
@@ -32,7 +34,7 @@ tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
 TOML
-cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,host_completion.rs,model_attempt.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
+cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,host_completion.rs,model_attempt.rs,model_attempt,trajectory.rs,committed_results.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
 cp -R "$src"/orchest/tests/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
 cp -R "$src"/orchest-provider/tests/{discovery.rs,chat_routes.rs,model_protocols.rs,model_protocols} tests/
 cp "$out/source/Cargo.lock" Cargo.lock
