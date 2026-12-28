@@ -1,13 +1,13 @@
 use orchest::{
     events::RuntimeEvent,
-    run::{AgentConfig, AgentRun, RequestResponse},
+    run::{AgentConfig, AgentRun, BackoffStrategy, RequestResponse, RetryPolicy, RunOutcome},
     tool::{
         mcp::{McpClient, McpHttpClient, McpTool},
         registry::ToolRegistry,
         Approval, Tool, ToolContext, ToolError, ToolMetadata, ToolOutput,
     },
 };
-use orchest_protocol::ThinkingLevel;
+use orchest_protocol::{StopReason, ThinkingLevel};
 use orchest_provider::routing::{Api, Deployment, Requirements};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -58,16 +58,46 @@ async fn main() {
         .with_base_url(&base)
         .unwrap();
     let page = dep.discovery().unwrap().next_page().await.unwrap().unwrap();
-    let plan = dep
-        .routes(Some(&page), "fixture")
-        .unwrap()
-        .preflight(&Requirements {
-            api: Some(api),
-            tools: true,
-            effort: Some(ThinkingLevel::Off),
-            ..Default::default()
-        })
-        .unwrap();
+    let auto = a[4].starts_with("route_");
+    let id = if auto { "team/fixture" } else { "fixture" };
+    let routes = dep.routes(Some(&page), id).unwrap();
+    let req = Requirements {
+        api: if auto { None } else { Some(api) },
+        tools: true,
+        max_tokens: auto.then_some(128),
+        effort: Some(ThinkingLevel::Off),
+        ..Default::default()
+    };
+    if auto {
+        // An explicit incompatible recommendation must never silently fall back.
+        let preferred = routes.recommended().unwrap();
+        assert_ne!(preferred, api);
+        assert!(routes
+            .preflight(&Requirements {
+                api: Some(preferred),
+                ..req.clone()
+            })
+            .is_err());
+        if a[4] == "route_blocked" {
+            assert!(routes.preflight(&req).is_err());
+            return;
+        }
+    }
+    let plan = routes.preflight(&req).unwrap();
+    assert_eq!(plan.route().api, api);
+    let adapter = plan.bind(Some(("audit/1", "session"))).unwrap();
+    if auto {
+        let caps = adapter.capabilities();
+        assert!(caps.tool_use && caps.streaming);
+        assert_eq!(caps.max_output_tokens, Some(256));
+        // A new list no longer permits this task. The bound adapter owns its snapshot.
+        let newer = dep.discovery().unwrap().next_page().await.unwrap().unwrap();
+        assert!(dep
+            .routes(Some(&newer), id)
+            .unwrap()
+            .preflight(&req)
+            .is_err());
+    }
     let mut registry = ToolRegistry::new();
     if a[3] == "mcp" {
         let client = Arc::new(
@@ -96,6 +126,12 @@ async fn main() {
     }
     let mut config = AgentConfig::new("audit", Default::default());
     config.model.options = plan.options();
+    if auto && a[5] == "once" {
+        config.retry_policy = Some(RetryPolicy {
+            max_retries: 1,
+            backoff: BackoffStrategy::Fixed(std::time::Duration::from_millis(1)),
+        });
+    }
     use orchest_protocol::{GenerationOptions, ToolChoice};
     let mut options = GenerationOptions::default();
     match a[4].as_str() {
@@ -109,7 +145,7 @@ async fn main() {
     let (handle, mut rx) = AgentRun::start(
         config,
         "record test-value".into(),
-        Arc::from(plan.bind(Some(("audit/1", "session"))).unwrap()),
+        Arc::from(adapter),
         registry,
     );
     while let Some(e) = rx.recv().await {
@@ -120,6 +156,17 @@ async fn main() {
                 .await
                 .unwrap();
         }
+    }
+    if auto {
+        let accepted = match handle.outcome().unwrap() {
+            RunOutcome::Completed {
+                output,
+                stop_reason: StopReason::EndTurn,
+            } if output == "done" => true,
+            RunOutcome::Failed { .. } => false,
+            other => panic!("unexpected root result {other:?}"),
+        };
+        println!("{}", json!({"accepted":accepted}));
     }
     handle.wait().await;
 }

@@ -53,6 +53,12 @@ let explicit = routes.preflight(&Requirements { api: Some(Api::Responses), ..req
   Go 的 Chat 与 Responses 使用 `/openai/v1`，Messages 使用 `/anthropic/v1`。
   忽略发现数据中的地址，禁止重定向。不同 Deployment 的列表不可混用。
 
+## 工具调用返回后，模型请求失败了怎么办
+
+保留本次绑定的适配器和 `plan.options()`。Rust 的 `AgentConfig` 默认没有模型重试策略。需要重试时，在启动前设置 `config.retry_policy = Some(orchest::run::RetryPolicy::recommended())`，并结合任务预算检查次数和退避。运行时遇到可重试错误时，会带着已经记录的工具结果重新请求模型。收到 `ModelRetry` 后撤回上一次尝试的临时预览，按[根运行结果](run-completion.md)判断最终输出。
+
+模型续接失败时，先核对工具是否已产生外部效果。整项任务从头重跑可能造成重复执行。[回环示例](../../examples/sdk-maturity/README.md#provider-选路与工具续接)对照了三种协议在工具执行后发生 503、断流和 400 时的行为。
+
 ## 从 RC2 迁移
 
 已有 Go Chat 构造器和 [OpenAI 显式路由](openai-streaming.md) 继续可用。

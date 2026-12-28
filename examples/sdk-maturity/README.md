@@ -16,6 +16,12 @@ bash examples/sdk-maturity/check.sh
 | 流式对话 | host_completion 区分预览、来源、根输出与宿主接纳 |
 | 单次调用 | atomic_completion 检查停止原因、JSON、暂时与永久错误，成功重试后只返回最终结果 |
 
+## Provider 选路与工具续接
+
+默认检查也会在临时项目中编译 [Rust 探针](../../scripts/protocol-audit/probe.rs)，由[回环服务](../../scripts/protocol-audit/routing.py)对照 Chat Completions、Responses 与 Messages。每种协议分别使用进程内和 MCP 工具，覆盖正常、返回工具结果后遇到 503、显示预览后断流、HTTP 400 和预检拒绝。对照默认关闭重试与最多一次模型重试。自动审批只用于本地合成工具。
+
+输出中 routing off 和 routing once 分别汇总任务数、接纳数、推理请求、工具执行和发现请求次数。再次验证当前源码时，在仓库根目录执行 `bash scripts/protocol-audit/run.sh`。该命令还包括原有 420 组流式事件检查。见[结果与边界](../../docs/iteration/sdk-maturity/issues/011-provider-journey/results.md)。
+
 ## 长会话补读与资源开销
 
 [独立测量](readback/README.md)直接使用 0.8.0 Rust 包和临时 SQLite 文件。它核对并发写入下的结果归属、换进程补读与过期地址，比较一次取回和逐条查询。用 `--foreground` 可对照同一会话中后台补读对前台接纳、取消和恢复的影响。最大规模约十万条事件。预留内存和磁盘空间，避免与常规构建同时测量。
@@ -35,7 +41,7 @@ set -euo pipefail
 ref=$(git rev-parse --verify --end-of-options "${SDK_REF:-HEAD}^{commit}")
 work=$(mktemp -d)
 printf 'Orchest %s → %s\n' "$ref" "$work"
-git archive "$ref" examples/sdk-maturity crates/orchest/tests |
+git archive "$ref" examples/sdk-maturity crates/orchest/tests scripts/protocol-audit |
   tar -x -C "$work"
 (
   cd "$work"

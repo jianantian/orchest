@@ -1,6 +1,6 @@
 # Orchest SDK 成熟度迭代 · 独立接入、可靠执行与长期演进
 
-2026-12-28 · 执行中 · 稳定基线 [0.8.0](../../releases/0.8.0.md) · [路线图](../roadmap.md) · [架构审查](../sdk-productization/maturity-review.md) · [本次调整](issues/004-independent-acceptance/spec.md)
+2026-12-28 · 首轮工程验收完成，待评审 · 稳定基线 [0.8.0](../../releases/0.8.0.md) · [路线图](../roadmap.md) · [架构审查](../sdk-productization/maturity-review.md) · [本次调整](issues/004-independent-acceptance/spec.md)
 
 ## 1. 整轮要交付什么
 
@@ -12,11 +12,14 @@
 2. 一套只用 Orchest 源码、公开包和合成数据就能复验的场景。正常使用、失败、恢复和版本升级都有可比的预期。
 3. 根据证据保留的 SDK 改进、迁移说明和回归用例。能通过示例解决的问题到示例为止。
 
-**P0 至 P2 首轮收口，下一步按公开调用验证 Provider 互操作。** P0 完成[公开契约](issues/004-independent-acceptance/results.md)和[三端接入验证](issues/006-public-journeys/results.md)。P1 从[长会话基线](issues/007-long-session-readback/results.md)验证了[补读内存优化](issues/008-readback-cost/results.md)，并在[完整任务](issues/009-foreground-controls/results.md)中确认持续轮询仍会拖慢前台操作。保留候选，按需批量补读。稳定版保持 0.8.0。
+**P0 至 P3 首轮工程验收完成。** 维持 0.8.0 稳定基线。候选改动留在同一份评审中，产品团队可独立安排接入。生产采用和发版另行判断。
 
-P2 [跨进程交接](issues/010-evidence-handoff/results.md)核对了最新回答、宿主回查、保留字段和授权轨迹。复用同版本字段与轨迹都能补齐一次离线交接。已有字段时优先用字段。保留现有上下文和轨迹契约。
-
-P3 先用同一项带工具的流式任务检查公开能力声明、适配器实际请求和最终结果。保留已有协议与语言分层，只跟进能在公开入口复现、影响正确完成或接入的问题。
+| 阶段 | 保留的成果 | 暂缓事项 |
+|---|---|---|
+| P0 公开契约 | [入口选择与职责](issues/004-independent-acceptance/results.md)、[三端可运行指南](issues/006-public-journeys/results.md)，修复类型错误和失败后输出残文的示例 | 保留各语言真实能力差异，避免重复包装根结果 |
+| P1 可靠性与性能 | [读路径候选](issues/008-readback-cost/results.md)让十万事件末条补读进程峰值从约 345 降至 31 MiB，无存储迁移。[前台操作验证](issues/009-foreground-controls/results.md)支持按需补读 | 全量历史读取仍有成本。等实际负载下的前台等待预算明确后再评估增量存储 |
+| P2 上下文与执行证据 | [交接对照](issues/010-evidence-handoff/results.md)中，已有可信字段和已授权轨迹都能补齐离线交接。已有字段时优先用字段 | 保留现有 Context 和 ATIF 契约，不增加通用轨迹导入和自动选材 |
+| P3 Provider 互操作 | [跨协议的工具任务](issues/011-provider-journey/results.md)中，12 次额外推理挽回 12 个暂时故障，工具没有重复执行。补齐失败处理指南 | 无需新增协议抽象或全局重试策略。跨服务和外层工作流预算仍由宿主控制 |
 
 ## 2. 用完整任务检验产品
 
@@ -45,7 +48,7 @@ Orchest 维护下列三种独立场景。每种场景都有自己的输入、故
 | 接入 Build | 仓外开发者从文档选到最短路径，三端共有操作的成功、等待、失败、取消和未知语义清楚 | [公开包独立复验](issues/004-independent-acceptance/results.md)已覆盖单次和流式任务。[文档实测](issues/006-public-journeys/results.md)已覆盖三端首次接入及同库续跑。独立开发者选路耗时未知 |
 | 升级 Upgrade | 固定旧版制品生成数据，验证候选包读取、恢复、迁移及回退限制。无须修改 SDK 核心或取用业务库 | [0.8.0 正式包复验](../sdk-productization/issues/025-registry-080/spec.md)已有 27 组旧库。[读路径候选](issues/008-readback-cost/results.md)复查了历史结果页和 ATIF 原范围。保留既有回退限制 |
 | 持续使用 Keep | 三类任务能解释每次结束和失败去向，长任务有可重跑的资源基线，未确认的外部效果保持未知 | [可靠交付](issues/003-delivery/results.md)及[并发补读](issues/007-long-session-readback/results.md)已有基线。[等次数对照](issues/008-readback-cost/results.md)确认峰值内存下降。[完整任务](issues/009-foreground-controls/results.md)已核对输入、取消和重启。[交接](issues/010-evidence-handoff/results.md)已验证过期、撤权和未决派发。持续轮询仍有竞争，生产等待预算待验证 |
-| 独立扩展 Extend | 仓外消费者按文档增加工具、模型适配器或接入自有存储，核心与语言绑定无须修改 | 已复用[公开工具与适配器](issues/002-host-baseline/results.md)及[存储一致性测试](../sdk-productization/issues/005-store/spec.md)。外部团队独立维护情况另记 |
+| 独立扩展 Extend | 仓外消费者按文档增加工具、模型适配器或接入自有存储，核心与语言绑定无须修改 | 已复用[公开工具与适配器](issues/002-host-baseline/results.md)及[存储一致性测试](../sdk-productization/issues/005-store/spec.md)。[自动选路对照](issues/011-provider-journey/results.md)覆盖三种协议和两种工具接入。外部团队独立维护情况另记 |
 
 每个议题说明影响哪一行、涉及哪类完整任务、如何做对照和何时停止。完成后回写证据与剩余风险。
 
@@ -83,7 +86,13 @@ Orchest 维护下列三种独立场景。每种场景都有自己的输入、故
 
 以六到八周为建议复盘窗口。迭代完成、生产采用、正式发布分别决策。
 
-- [ ] 三类 SDK 场景可独立重跑，公开入口和语言差异有文档与测试依据。
-- [ ] 有旧制品升级、异常恢复和独立扩展的验证记录，明确回退与未决操作边界。
-- [ ] 汇总质量、成本和接入代价。每项改动有保留、撤回或暂缓结论。未解决的正确性问题明确列为阻断。
-- [ ] 记录需要生产样本复核的结论。根据用户价值和迁移成本决定保留 0.8.0 或准备新制品。日常开发随评审合入，严重回归和安全修复按影响单独处理。
+- [x] 三类 SDK 场景可独立重跑，公开入口和语言差异有文档与测试依据。
+- [x] 有旧制品升级、异常恢复和独立扩展的验证记录，明确回退与未决操作边界。
+- [x] 汇总质量、成本和接入代价。每项改动有保留、撤回或暂缓结论。未解决的正确性问题明确列为阻断。
+- [x] 记录需要生产样本复核的结论。根据用户价值和迁移成本决定保留 0.8.0 或准备新制品。日常开发随评审合入，严重回归和安全修复按影响单独处理。
+
+### 评审后的研发节奏
+
+保留[独立验收](../../../examples/sdk-maturity/README.md)和协议回归。后续优先处理可复现的错误交付、权限、恢复及兼容问题。常规反馈先记下 SDK 版本、最短调用、预期与观察结果，再按整体验收表决定是否立项。没有新证据时维持稳定版，避免要求三个产品同步升级。
+
+下一次复盘优先补三类数据。首次独立接入需要多少时间和绕行，长会话在实际通知频率下的等待与内存，以及真实任务计入重试和人工补救后的首次合格率和每项合格交付成本。此轮只有工程样本和固定版本的产品对照，无法推算这些生产指标。

@@ -25,6 +25,7 @@ export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
 
 cp "$here"/{delivery.ts,delivery.py,delivery.rs,atomic.ts,atomic.py,atomic.rs,check.py,handoff.rs,handoff.py} .
+cp "$here"/../../scripts/protocol-audit/{audit.py,probe.rs,routing.py} .
 mkdir -p tests/fixtures
 cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
 ./node_modules/.bin/tsc --strict --target es2022 --module node16 --types node delivery.ts atomic.ts
@@ -48,6 +49,10 @@ path = "atomic.rs"
 [[bin]]
 name = "handoff"
 path = "handoff.rs"
+
+[[bin]]
+name = "protocol_audit"
+path = "probe.rs"
 
 [features]
 default = ["sqlite-session"]
@@ -80,6 +85,7 @@ cargo test --locked --tests -- --include-ignored
 cargo build --locked --bins --message-format=json > build.jsonl
 "$ORCHEST_TEST_PYTHON" check.py
 "$ORCHEST_TEST_PYTHON" handoff.py
+"$ORCHEST_TEST_PYTHON" routing.py
 if [[ ${1:-} == --guides ]]; then
     cp "$here/guides.py" .
     "$ORCHEST_TEST_PYTHON" guides.py "$here/../.."
