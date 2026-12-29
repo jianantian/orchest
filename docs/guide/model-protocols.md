@@ -4,12 +4,12 @@
 
 宿主已确认网关使用 Responses 或 Messages 协议，且持有原始模型 ID 时，可以直接调用 `bind_explicit`。构造时只做本地校验，无需模型列表或内置供应商前缀。若需要从列表选择协议、预检预算与能力，见[下节](#根据模型列表选择协议)。
 
-下例为 Rust 2021 和稳定版 0.8.0。验收 0.9.0 时将两个依赖一同升级，隔离端点返回的 HTTP 错误、超时及流失败可通过[失败诊断](host-diagnostics.md#失败诊断与恢复)区分。
+下例为 Rust 2021 和稳定版 0.9.0。两个依赖需一同升级。隔离端点返回的 HTTP 错误、超时及流失败可通过[失败诊断](host-diagnostics.md#失败诊断与恢复)区分。
 
 ```toml
 [dependencies]
-orchest = "=0.8.0"
-orchest-provider = { version = "=0.8.0", features = ["llm"] }
+orchest = "=0.9.0"
+orchest-provider = { version = "=0.9.0", features = ["llm"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

@@ -14,7 +14,7 @@
 
 ## 五分钟内验证本机接收
 
-取得包含本指南的 Orchest 源码，记录 `git rev-parse HEAD`。部署时固定该提交，三个脚本取自同一份源码。旧的 0.8.0 发布标签不含这些示例。0.8.0 宿主若直接复制新版 Rust 模块并编译模块内的测试，需去掉 ModelRetry 测试构造中的 diagnostic 字段。以下命令在仓库根目录运行，只需 POSIX 本机文件系统与 Python 3.10+，无需产品库、模型、密钥或第三方 Python 包。
+从 [v0.9.0 源码](https://github.com/jianantian/orchest/tree/v0.9.0/examples/sdk-maturity)取得三个脚本，部署时固定同一个提交。旧的 0.8.0 发布标签不含这些示例。0.8.0 宿主若直接复制新版 Rust 模块并编译模块内的测试，需去掉 ModelRetry 测试构造中的 diagnostic 字段。以下命令在仓库根目录运行，只需 POSIX 本机文件系统与 Python 3.10+，无需产品库、模型、密钥或第三方 Python 包。
 
 ```sh
 kit=$(mktemp -d)

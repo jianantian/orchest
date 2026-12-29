@@ -6,9 +6,9 @@
 
 [三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4
 
-## 发布准备
+## 当前发布
 
-[0.9.0 候选](../releases/0.9.0.md)正在[联合验收](sdk-maintenance/issues/004-release-090/spec.md)。0.8.0 仍是公开稳定版。
+[SDK 0.9.0](../releases/0.9.0.md) 已发布。见[正式包复验](sdk-maintenance/issues/005-registry-090/spec.md)与[反馈接入](../guide/feedback.md)。
 
 ## 迭代节奏
 
@@ -97,7 +97,7 @@
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
-P0 至 P3 [首轮工程验收](sdk-maturity/prd.md)已合入 [#515](https://github.com/jianantian/orchest/pull/515)，进入[稳定维护与使用反馈](sdk-maintenance/prd.md)。稳定基线维持 0.8.0。[自部署网关对照](sdk-maintenance/issues/001-explicit-binding/results.md)覆盖 0.6.0 和 0.8.0。Orchest 独立维护单次调用、流式任务和持久恢复三类[可运行场景](../../examples/sdk-maturity/README.md)。保留[三端指南修正](sdk-maturity/issues/006-public-journeys/results.md)和[补读内存优化](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作](sdk-maturity/issues/009-foreground-controls/results.md)、[跨进程交接](sdk-maturity/issues/010-evidence-handoff/results.md)及[跨协议工具任务](sdk-maturity/issues/011-provider-journey/results.md)支持沿用现有公开接口。下一轮依据[整体验收表](sdk-maturity/prd.md#3-整体验收表)中的实际接入、生产等待与交付成本决定投入。
+P0 至 P3 [首轮工程验收](sdk-maturity/prd.md)已合入 [#515](https://github.com/jianantian/orchest/pull/515)，进入[稳定维护与使用反馈](sdk-maintenance/prd.md)。稳定基线为 0.9.0。[自部署网关对照](sdk-maintenance/issues/001-explicit-binding/results.md)覆盖 0.6.0 和 0.8.0。Orchest 独立维护单次调用、流式任务和持久恢复三类[可运行场景](../../examples/sdk-maturity/README.md)。保留[三端指南修正](sdk-maturity/issues/006-public-journeys/results.md)和[补读内存优化](sdk-maturity/issues/008-readback-cost/results.md)。[前台操作](sdk-maturity/issues/009-foreground-controls/results.md)、[跨进程交接](sdk-maturity/issues/010-evidence-handoff/results.md)及[跨协议工具任务](sdk-maturity/issues/011-provider-journey/results.md)支持沿用现有公开接口。下一轮依据[整体验收表](sdk-maturity/prd.md#3-整体验收表)中的实际接入、生产等待与交付成本决定投入。
 
 [产品接入审查](sdk-productization/maturity-review.md)与[交付验证](sdk-maturity/issues/003-delivery/results.md)是历史依据。产品自行升级。仅针对明确的兼容问题或共同需求，才使用固定版本联调。
 
@@ -107,7 +107,7 @@ P0 至 P3 [首轮工程验收](sdk-maturity/prd.md)已合入 [#515](https://gith
 
 新 SDK 接口先验收用户的正常调用、失败恢复和资源清理路径，再验收架构边界与性能。两端先用公开 API 写出最小示例，Rust 负责共享语义，绑定负责语言习惯、类型映射与资源接线。性能验收记录固定负载、运行环境和基线波动，优先优化测得的主要开销。已有调用路径超出基线波动的回退须在迭代验收前解释并处理。
 
-Rust、Python 和 Node 当前稳定版为 [0.8.0](../releases/0.8.0.md)。见[发布前验收](sdk-productization/issues/024-release-080/spec.md)与[正式包复验](sdk-productization/issues/025-registry-080/spec.md)。
+Rust、Python 和 Node 当前稳定版为 [0.9.0](../releases/0.9.0.md)。见[发布前验收](sdk-maintenance/issues/004-release-090/results.md)与[正式包复验](sdk-maintenance/issues/005-registry-090/spec.md)。
 
 ### SDK 0.8.0 共享轨迹与结果补读
 
