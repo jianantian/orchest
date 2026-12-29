@@ -18,6 +18,7 @@ except for the items `orchest-provider` re-exports.
 
 - **Breaking:** Rust constructors for `RuntimeEvent::ModelRetry`, `RuntimeEvent::RunFailed` and `RunOutcome::Failed` need `diagnostic: None` when no details are available. Add `..` to exhaustive patterns. Old serialized events remain readable.
 - Isolated Messages and Responses expose [safe model failure details](docs/guide/host-diagnostics.md) on the adapter, pull stream, retry and root failure. A timeout or HTTP 429 can now reach the existing retry policy with its classification or delay.
+- Rejected tool batches report the category, zero-based call index, exposed tool name and safe schema path when known. The execution flag applies to that batch only.
 
 ## [0.8.0]
 

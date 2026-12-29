@@ -109,3 +109,44 @@ Rust 显式绑定 Messages 或 Responses 后，可在 `ModelError::diagnostic()`
 - 仅识别固定类别和参数。优先采用已知的 `error.code`，其次为已知的 `error.type`。不会从错误文本猜测参数。读取拒绝正文最多 16 KiB、1 秒，失败时仍保留状态与合法的 Retry-After 秒数或 HTTP 日期换算结果。
 - `model_retry` 描述一次失败尝试。已启用的重试策略可能使用 429 的延迟提示。不要据此另发重复请求。需要自行控制重试时关闭 SDK 重试策略。
 - 宿主可按授权筛选诊断供下一次请求使用。诊断不会自动写入对话、Session 事件或自动反馈汇总。其他预览事件、原始参数和自定义适配器文本仍应作为敏感数据处理。
+
+### 工具批次
+
+如果模型已返回完整的工具调用，但运行时在派发前拒绝了这一批，宿主可以从
+`run_failed.diagnostic` 取出纠正依据。例如第二项的 `n` 不符合工具声明时，可能收到
+
+```json
+{"source":"tool_batch","category":"invalid_arguments","call_index":1,"tool":"record","schema_path":"/properties/n/type","executed":false}
+```
+
+`call_index` 从零开始，指向本轮工具调用序列。整轮停止原因冲突时没有索引。
+`tool` 仅来自已暴露的注册工具。宿主应给工具和 schema 属性使用可公开的名称。
+`schema_path` 指向注册的 JSON Schema，不含参数值、调用 ID 或动态输入键。
+不能安全定位时返回 `null`。错误类型还包括选择约束、禁用并行、标识缺失或重复、
+名称缺失、schema 无效和工具不可用。单个不可用工具仍走原有的可恢复工具结果路径。
+协议解析在形成完整批次之前失败时，可能只有模型流诊断。
+
+`executed: false` 只代表被拒绝的这一批完全没有派发。先核对先前的
+[已提交结果](committed-results.md)和外部副作用，再决定要补做哪项。可将筛选后的
+分类、工具名和路径作为下一轮输入交给 agent，也可以交由人工处理。
+SDK 不会根据这份诊断自动重新提交批次。
+
+Rust 封装层要显式保留诊断，才能让上层使用。只取 `error` 字符串会丢失这些字段。
+
+```rust
+if let orchest::run::RunOutcome::Failed { diagnostic, .. } = handle.outcome()? {
+    match diagnostic.as_deref() {
+        Some(orchest::events::RunDiagnostic::ToolBatch(batch)) => {
+            // 只向授权的纠正流程提供 batch.category、batch.call_index 等字段。
+        }
+        Some(orchest::events::RunDiagnostic::Model(request)) => {
+            // 按 request.stage 和本次请求的结果决定后续处理。
+        }
+        _ => {} // 未知原因或旧事件
+    }
+}
+```
+
+升级时，构造 `ModelRetry`、`RunFailed` 或 `RunOutcome::Failed` 的 Rust 代码需要
+为没有证据的事件补 `diagnostic: None`，完整解构时可用 `..` 忽略新增字段。
+[完整验证示例](../../crates/orchest/tests/tool_rejection.rs)覆盖拒绝、回执保留和同一会话修正。

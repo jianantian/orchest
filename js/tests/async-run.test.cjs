@@ -119,6 +119,24 @@ test("async run streams without blocking Node and shares agent occupancy", { tim
     } finally {
       await next.close();
     }
+    const invalid = makeAgent();
+    invalid.registerToolWithHandler("probe", "fixture", {
+      type: "object", required: ["n"], properties: { n: { type: "integer" } },
+    }, () => assert.fail("rejected tool was dispatched"), { approval: "never" });
+    const rejected = await invalid.startRun("incomplete call");
+    try {
+      let terminal;
+      for await (const event of rejected) terminal = event;
+      assert.equal(terminal.type, "run_failed");
+      assert.deepEqual(terminal.diagnostic, {
+        source: "tool_batch", category: "invalid_arguments", tool: "probe",
+        call_index: 0, schema_path: "/required", executed: false,
+      });
+      assert.deepEqual(await rejected.wait(), terminal);
+    } finally {
+      await rejected.close();
+    }
+
     let calls = 0;
     const agents = [makeAgent(), makeAgent()];
     for (const agent of agents) {

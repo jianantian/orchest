@@ -397,6 +397,17 @@ export interface ModelFailureDiagnostic {
   retry_after_secs: number | null;
 }
 
+export interface ToolBatchDiagnostic {
+  source: "tool_batch";
+  category: "stop_reason_mismatch" | "tool_choice_mismatch" | "parallel_not_allowed"
+    | "missing_id" | "duplicate_id" | "missing_name" | "invalid_arguments"
+    | "invalid_schema" | "unavailable_tool";
+  tool: string | null;
+  call_index: number | null;
+  schema_path: string | null;
+  executed: false;
+}
+
 /**
  * Events on the run stream, in the binding wire shape: serde's externally
  * tagged form plus `type` (snake_case discriminant) and an injected
@@ -447,7 +458,7 @@ export type RuntimeEvent =
   | { type: "events_dropped"; subscriber_id: number; count: number; from_seq: number; to_seq: number; run_depth: number; child_run_id: string | null }
   | { type: "run_restarted"; attempt: number; run_depth: number; child_run_id: string | null }
   | { type: "run_completed"; output: unknown; stop_reason: StopReason; run_depth: number; child_run_id: string | null }
-  | { type: "run_failed"; diagnostic?: ModelFailureDiagnostic; error: string; kind: RunFailureKind; run_depth: number; child_run_id: string | null }
+  | { type: "run_failed"; diagnostic?: ModelFailureDiagnostic | ToolBatchDiagnostic; error: string; kind: RunFailureKind; run_depth: number; child_run_id: string | null }
   | { type: "run_aborted"; reason: string | null; cancel_reason: CancelReason | null; run_depth: number; child_run_id: string | null }
   | { type: "processes_terminated"; terminated: number | null; error: string | null; run_depth: number; child_run_id: string | null };
 

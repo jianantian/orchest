@@ -2123,12 +2123,13 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
-    if !turn::valid(state, &response.stop_reason, &tool_uses) {
-        emit_run_failed(
+    if let Err(failure) = turn::validate(state, &response.stop_reason, &tool_uses) {
+        emit_failure(
             state,
             &subs,
             "invalid or incomplete tool calls",
             RunFailureKind::Other,
+            Some(crate::events::RunDiagnostic::ToolBatch(failure)),
         )
         .await;
         return false;

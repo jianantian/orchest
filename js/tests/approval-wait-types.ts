@@ -13,6 +13,9 @@ async function checkWait(run: Run): Promise<RuntimeEvent> {
     case "run_failed":
       if (result.diagnostic?.source === "model") {
         const delay: number | null = result.diagnostic.retry_after_secs;
+      } else if (result.diagnostic?.source === "tool_batch") {
+        const index: number | null = result.diagnostic.call_index;
+        const ran: false = result.diagnostic.executed;
       }
       break;
     case "run_completed":

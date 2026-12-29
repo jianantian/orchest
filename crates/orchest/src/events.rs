@@ -18,6 +18,35 @@ use crate::tool::{PermissionDecision, ToolCall, ToolError, ToolMetadata};
 #[non_exhaustive]
 pub enum RunDiagnostic {
     Model(crate::model::ModelFailure),
+    ToolBatch(ToolBatchFailure),
+}
+
+/// Pre-dispatch rejection. The execution flag applies only to this batch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolBatchFailure {
+    pub category: ToolBatchRejection,
+    /// Zero-based. A turn-wide rejection may have no offending call.
+    pub call_index: Option<usize>,
+    /// Only a name from the exposed registry, never an unknown model-supplied name.
+    pub tool: Option<String>,
+    /// A pointer into the registered schema, never the argument object.
+    pub schema_path: Option<String>,
+    pub executed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ToolBatchRejection {
+    StopReasonMismatch,
+    ToolChoiceMismatch,
+    ParallelNotAllowed,
+    MissingId,
+    DuplicateId,
+    MissingName,
+    InvalidArguments,
+    InvalidSchema,
+    UnavailableTool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

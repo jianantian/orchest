@@ -488,8 +488,20 @@ class ModelFailureDiagnostic(TypedDict):
     parameter: str | None
     retry_after_secs: int | None
 
+class ToolBatchDiagnostic(TypedDict):
+    source: Literal["tool_batch"]
+    category: Literal[
+        "stop_reason_mismatch", "tool_choice_mismatch", "parallel_not_allowed",
+        "missing_id", "duplicate_id", "missing_name", "invalid_arguments",
+        "invalid_schema", "unavailable_tool",
+    ]
+    tool: str | None
+    call_index: int | None
+    schema_path: str | None
+    executed: Literal[False]
+
 class RunFailedEvent(TypedDict):
-    diagnostic: NotRequired[ModelFailureDiagnostic]
+    diagnostic: NotRequired[ModelFailureDiagnostic | ToolBatchDiagnostic]
     type: Literal["run_failed"]
     error: str
     # Structured failure classification: "BudgetExceeded" (budget guard
