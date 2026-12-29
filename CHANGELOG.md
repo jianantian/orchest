@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Rust tools can opt into [successful completion after a committed tool result](docs/guide/tool-completion.md) with `ToolOutput::Complete { receipt, output }`. The runtime checks the whole batch and preserves the usual root outcome and session records. Ordinary tool results still continue the loop.
+
 ## [0.9.0]
 
 See the [upgrade guide](docs/releases/0.9.0.md) for Rust migration, recovery and optional host feedback.
