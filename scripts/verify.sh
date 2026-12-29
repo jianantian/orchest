@@ -11,6 +11,7 @@ if [[ -z "${PYO3_PYTHON:-}" && -z "${VIRTUAL_ENV:-}" && -z "${CONDA_PREFIX:-}" ]
 fi
 
 set -x
+"${PYO3_PYTHON:-python3}" -B -S -m unittest discover -s examples/sdk-maturity -p 'test_feedback*.py'
 cargo fmt --check
 bash scripts/lint-check.sh
 bash scripts/check-ts-event-wire-naming.sh

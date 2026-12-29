@@ -20,6 +20,8 @@ bash examples/sdk-maturity/check.sh
 
 [三类反馈窗口与离线校验](feedback-contract.md)说明如何分别核对宿主回执、已封存的 SDK 运行和产品验收。
 
+需要持续轮询、重启补收和撤权清理时，参见[同机自动回流手册](feedback-relay.md)和 [galac 隔离联验记录](../../docs/iteration/sdk-feedback/issues/007-local-relay/results.md)。
+
 首次接入可从[宿主反馈指南](../../docs/guide/feedback.md)开始。只想演练本机回执交接时，运行 `python3 -B examples/sdk-maturity/feedback_demo.py`。它使用模拟时钟和合成计数，无需安装 SDK。
 
 运行 `bash examples/sdk-maturity/check.sh`，查找 `Synthetic SDK feedback`。验收脚本会在隔离目录为 [Rust 文本消费者](delivery.rs) 启用写入，并自动核对[读回结果](feedback_report.py)。九组任务使用合成模型，临时目录结束即清理。Python 和 Node 仍只参加原有交付对照。
