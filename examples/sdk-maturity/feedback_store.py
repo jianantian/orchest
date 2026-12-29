@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import stat
+import time
 
 from feedback_contract import counters, validate
 from feedback_report import require, unique
@@ -80,11 +81,19 @@ def flush(queue, history, grant, through):
     expired = sum(end <= cutoff for end, _ in pending)
     with history:
         history.execute("DELETE FROM windows WHERE end<=?", (cutoff,))
+        # Separate metadata preserves the v1 packet and queue format. A legacy
+        # window has no known first arrival, even when corrected after upgrade.
+        if not history.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='arrivals'").fetchone():
+            history.execute("CREATE TABLE arrivals (end INTEGER PRIMARY KEY, first_seen INTEGER, updated INTEGER)")
+            history.execute("INSERT INTO arrivals(end) SELECT end FROM windows")
+        history.execute("DELETE FROM arrivals WHERE end<=?", (cutoff,))
+        now = int(time.time())
         for end, raw in pending:
             packet = json.loads(raw, object_pairs_hook=unique)
             require(validate(packet, meta)["end"] == end and grant["since"] < end <= through)
-            if end > cutoff:
-                store(history, meta, packet)
+            if end > cutoff and store(history, meta, packet) == "stored":
+                history.execute("""INSERT INTO arrivals VALUES (?, ?, ?)
+                    ON CONFLICT(end) DO UPDATE SET updated=excluded.updated""", (end, now, now))
         for end, in queue.execute("SELECT end FROM windows WHERE conflict=1"):
             history.execute("UPDATE windows SET conflict=1 WHERE end=?", (end,))
     with queue:
@@ -98,10 +107,16 @@ def summarize(history, queue, grant, through):
     meta = grant["profile"]
     period = meta["period"]
     since = max(grant["since"], through - period * grant["history"])
-    expected = max(0, (through - since) // period)
     checked, source, dropped = queue.execute("SELECT * FROM source").fetchone()
     if checked and checked < through:
         source = "stale"
+    return dict(profile=meta, source=source, dropped=dropped,
+                **aggregate(history, meta, since, through, dropped))
+
+
+def aggregate(history, meta, since, through, dropped=0):
+    """Count the latest validated value per end in (since, through]."""
+    expected = max(0, (through - since) // meta["period"])
     totals, bills = Counter(), {}
     valid = idle = conflicts = corrections = 0
     mismatch = False
@@ -152,7 +167,7 @@ def summarize(history, queue, grant, through):
             review.append("model_evidence_gap")
         if totals["duplicates"] or totals["unmatched_observations"]:
             review.append("identity_mismatch")
-    return dict(status=status, profile=meta, since=since, through=through, source=source,
+    return dict(status=status, since=since, through=through,
                 expected=expected, valid=valid, idle=idle, missing=expected-valid-conflicts,
-                conflicts=conflicts, revised=corrections, dropped=dropped, totals=dict(totals),
+                conflicts=conflicts, revised=corrections, totals=dict(totals),
                 billing=bills or None, review=review)

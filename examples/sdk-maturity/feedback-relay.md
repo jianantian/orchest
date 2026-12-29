@@ -18,7 +18,7 @@ until=$(($(date +%s) + 120))
 python3 -B "$kit/feedback_relay.py" init "$scope" --product murmur --basis tasks \
   --environment test --samples synthetic --sdk 0.9.0 --host 0.1.0 --policy 1 \
   --period 5 --slots 12 --history 24 --until "$until"
-python3 -B "$kit/feedback_relay.py" receive "$scope" --poll 1 &
+python3 -B "$kit/feedback_relay.py" receive "$scope" --daily --poll 1 &
 reader=$!
 python3 -B "$kit/feedback_relay.py" send "$scope" --poll 1 &
 sender=$!
@@ -37,9 +37,10 @@ tmp.write_text(json.dumps(item))
 tmp.replace(tmp.with_name(f'window-{end}.json'))
 PY
 sleep 3
-cat "$scope/report.json"
+cat "$scope/daily.md"
 python3 -B "$kit/feedback_relay.py" revoke "$scope"
 wait "$sender" "$reader"
+test ! -e "$scope/daily.json" && test ! -e "$scope/daily.md"
 cat "$scope/report.json"
 ```
 
@@ -58,6 +59,26 @@ cat "$scope/report.json"
 | galac / receipts | 复用项目服务的 coordinator_feedback.py，目的目录为 source，输出 receipts.json | 生产者与 init 的 period、slots、until、sdk、samples 相同。生产者持有只读 PostgreSQL 权限，接收端只看计数。回执按原请求窗重查，禁止回滚发布旧快照 |
 | Motif / sdk | [Window::seal](feedback_window.rs) 输出 window-END.json | 主流排空后每窗仅封存一次。按业务请求另建 tasks 目录核对用户交付，阶段数不能算入请求数 |
 | Motif 或 Murmur / tasks | 将[样例](feedback_samples.json)中的单个 tasks 包写到 window-END.json | END 为窗口末尾的 UTC 秒数。保留独立请求分母。完整替换同窗时严格递增 revision，同一修订只能有一个值。跨进程持久保存修订号，状态丢失后先核对再恢复 |
+
+## 日报和版本对照
+
+给接收进程加 `--daily` 即可启用。无需新建进程、修改产品或提供其他凭据。每次成功接收会从已提交的窗口重算保留期内各日的数据。读取 `daily.md` 看摘要，读取 `daily.json` 复核分子和分母。两份文件分别原子替换，核对生成时间是否一致。滚动报告仍为 report.json。取消该选项后，下一次成功接收会移除两份日报。撤权或到期清理也会移除它们。升级时整套替换维护脚本，同时停止旧版本进程。
+
+- 按窗口结束前一秒所属的 UTC 日期统计。午夜结束的窗归前一天。closed 表示该日已结束，之后仍可收到修订。partial_start 表示只覆盖授权后的部分日期。当天只算已结束窗口。只看 status 无法判断是否拥有完整一天。
+- expected = valid + missing + conflicts + expired。idle 包含在 valid 内。expired 是该日授权内已过接收保留期的窗口。整日超出保留期后不再列出。使用 5 分钟窗口时，两天有 576 窗，history 设为 864 可多留一天。发送端 slots 仍限制可补交的时间跨度。
+- late 统计接收端在下一窗结束时或更晚才首次持久化的有效窗口。revised 统计当前修订号大于 1 的有效窗口。两者可重叠。updated 为该日有效窗口最新一次写入的 UTC 秒数，重复提交不刷新它。旧记录的首次到达时间无法还原，计入 timing_unknown。来源状态和队列淘汰只反映授权整体。
+- 先看覆盖，再读已收到样本的指标。JSON 比率用 [分子, 分母]，分母为零时为 null，没有有效窗口时 measures 为空。回执只核对登记与送达，SDK 重试数除以根运行数。任务剔除跳过，最终判定包括接受、拒绝和部分采纳，只有完整接受计入合格。首次与最终判定覆盖可不同。
+- 已知费用按币种分别列出。只有同批需判定任务全部有最终判定和完整账单、币种一致且存在合格交付时，才给出每项合格交付成本。JSON 保留微单位总额和合格交付数，摘要换算成原币。存在缺报时不能外推全天。
+
+对照两个仍在授权和保留期内的完整日期。先核对双方用途和阅读权限，再在私有终端执行，避免将输出送入公共日志。参数依次为基线目录、基线日期、目标目录、目标日期。可在同一目录对照两天。
+
+```sh
+python3 -B examples/sdk-maturity/feedback_relay.py compare "$baseline" "$before_date" "$scope" "$after_date"
+```
+
+日期使用 YYYY-MM-DD。命令在两端授权锁内从接收库重算，只向标准输出写入 JSON。未启用日报时也可对照已用本版接收过的窗口。不接受进行中的日期、授权不足一天或已被部分淘汰的日期。产品、入口、环境、合成或使用样本、来源、周期和验收规则必须一致。缺报、判定或费用覆盖不足、宿主和负载变化会提示核对。请复核模型、任务构成和部署范围，不能把走势直接归因于 SDK。未自动保存对照结果。另存副本须纳入原授权的删除流程。
+
+[两日回放与 galac 实测](../../docs/iteration/sdk-feedback/issues/008-coverage-daily/results.md)
 
 ## 运行与排障
 

@@ -126,7 +126,7 @@ def verify(root, _platform, _stage, binary, _fault, primary, _secondary):
             *relay, "init", work, "--product", "galac", "--basis", "receipts", "--samples", "synthetic",
             "--environment", "test", "--period", period, "--slots", "120", "--history", "180",
             "--until", until, "--sdk", "0.9.0", "--host", host_version, "--policy", "1"], env=clean))
-        receive = [*relay, "receive", work, "--poll", "1"]
+        receive = [*relay, "receive", work, "--daily", "--poll", "1"]
         receiver = worker(receive)
         wait_for(lambda: (work / "report.json").exists(), bool)
         observe(lambda r, _: r["missing"] > 0)
@@ -168,7 +168,15 @@ def verify(root, _platform, _stage, binary, _fault, primary, _secondary):
                                   replied=2, failed=1, running=0).items():
             assert r["totals"][key] == expected, key
         assert r["conflicts"] == r["dropped"] == 0 and server.calls == 6
-        print(json.dumps(r, sort_keys=True), flush=True)
+        digest = json.loads((work / "daily.json").read_text())
+        days = digest["days"]
+        assert sum(day["valid"] for day in days) == r["valid"]
+        assert sum(day["totals"].get("requests", 0) for day in days) == 3
+        assert sum(day["totals"].get("replied", 0) for day in days) == 2
+        assert sum(day["totals"].get("failed", 0) for day in days) == 1
+        assert sum(day["revised"] for day in days) >= 1
+        assert "登记" in (work / "daily.md").read_text(encoding="utf-8")
+        print(json.dumps(digest, sort_keys=True), flush=True)
         # Time a read-only query separately from the request path. Never start a second writer.
         import coordinator_feedback
         from unittest.mock import patch
@@ -193,6 +201,7 @@ def verify(root, _platform, _stage, binary, _fault, primary, _secondary):
             assert proc.wait(10) == 0
         assert report() == {"status": "disabled"}
         assert not list(work.glob("*.sqlite*")) and not list((work / "source").iterdir())
+        assert not list(work.glob("daily.*"))
         print("stop seconds", round(time.monotonic() - stop, 3))
         print("PASS paired galac service, scoped receipts, late reply, outage, restart, withdrawal")
 

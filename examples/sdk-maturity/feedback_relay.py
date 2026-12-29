@@ -1,5 +1,6 @@
 """Opt-in same-user POSIX feedback relay. One fresh private directory per grant."""
 import argparse
+from contextlib import contextmanager, ExitStack
 import fcntl
 import json
 import os
@@ -9,6 +10,7 @@ import secrets
 import sqlite3
 import time
 
+import feedback_daily as daily
 from feedback_contract import ENTRY, INVALID, profile
 from feedback_pull import collect_receipts, enabled, private, read_private, replace_report
 from feedback_report import count, require
@@ -63,6 +65,7 @@ def revoke(root):
     if source.exists():
         private(source)
         (source / "enabled").unlink(missing_ok=True)
+    daily.remove(root)
     replace_report(root, {"status": "disabled"})
     for name in (QUEUE, HISTORY):
         for suffix in ("", "-journal", "-wal", "-shm"):
@@ -136,10 +139,10 @@ def stage(queue, root, grant, now, through):
     return status
 
 
-def tick(root, action):
+@contextmanager
+def locked(root):
     """Serialize two maintenance workers, never the host's request path."""
     private(root)
-    require(action in ("send", "receive", "revoke"))
     with os.fdopen(os.open(root / "lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as lock:
         require(lock.read(len(MAGIC) + 1) == MAGIC)
         deadline = time.monotonic() + 2
@@ -151,14 +154,43 @@ def tick(root, action):
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.02)
+        yield
+
+
+def active(root, grant):
+    return time.time() < grant["until"] and marker(root) == grant["stamp"]
+
+
+def comparison(root, before, other, after):
+    # Hold both grants, in deterministic order. Do not read or persist exported reports.
+    with ExitStack() as stack:
+        grants = {}
+        for path in sorted({root, other}):
+            stack.enter_context(locked(path))
+            grant = read_private(path / "grant.json", 4096)
+            require(active(path, grant))
+            profile(grant["profile"])
+            grants[path] = grant
+        now = int(time.time())
+
+        def select(path, date):
+            grant = grants[path]
+            with database(path, HISTORY, grant) as history:
+                row, = [d for d in daily.days(history, grant, now) if d["date"] == date]
+            return grant["profile"], row
+
+        result = daily.compare(select(root, before), select(other, after))
+        require(all(active(path, g) for path, g in grants.items()))
+        return result
+
+
+def tick(root, action, *, with_daily=False):
+    require(action in ("send", "receive", "revoke"))
+    with locked(root):
         if action == "revoke" or not (root / "grant.json").exists():
             return revoke(root)
         grant = read_private(root / "grant.json", 4096)
-
-        def active():
-            return time.time() < grant["until"] and marker(root) == grant["stamp"]
-
-        if not active():
+        if not active(root, grant):
             return revoke(root)
         now = int(time.time())
         period = profile(grant["profile"])["period"]
@@ -171,11 +203,19 @@ def tick(root, action):
                     flush(queue, history, grant, through)
                     report = summarize(history, queue, grant, through)
                     status = report["status"]
-        if not active():
+                    if with_daily:
+                        digest = dict(rule=daily.RULE, generated=now, profile=grant["profile"],
+                                      source=report["source"], dropped=report["dropped"],
+                                      days=daily.days(history, grant, now))
+        if not active(root, grant):
             return revoke(root)
         if action == "receive":
+            if with_daily:
+                daily.publish(root, digest)
+            else:
+                daily.remove(root)
             replace_report(root, report)
-        return status if active() else revoke(root)
+        return status if active(root, grant) else revoke(root)
 
 
 def version(raw):
@@ -202,8 +242,18 @@ def main():
         sub.add_argument("directory", type=Path)
         if action != "revoke":
             sub.add_argument("--poll", type=int, default=0)
+        if action == "receive":
+            sub.add_argument("--daily", action="store_true", help="also replace private UTC daily summaries")
+    compare = actions.add_parser("compare", help="compare two authorized UTC dates, output to stdout only")
+    compare.add_argument("directory", type=Path)
+    compare.add_argument("before")
+    compare.add_argument("other", type=Path)
+    compare.add_argument("after")
     a = parser.parse_args()
     os.umask(0o077)
+    if a.action == "compare":
+        print(json.dumps(comparison(a.directory, a.before, a.other, a.after), sort_keys=True))
+        return
     if a.action == "init":
         meta = {k: vars(a)[k] for k in ("product", "environment", "basis", "samples", "sdk",
                                        "host", "policy", "period")}
@@ -216,7 +266,7 @@ def main():
     require(0 <= poll <= 86400)
     while True:
         try:
-            status = tick(a.directory, a.action)
+            status = tick(a.directory, a.action, with_daily=getattr(a, "daily", False))
         except (*INVALID, OSError, sqlite3.Error):
             status = "unavailable"
         print(status, flush=True)
