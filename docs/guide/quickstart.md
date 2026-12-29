@@ -10,6 +10,8 @@
 
 > 使用 0.8.0 的宿主可直接[等待就绪、确认输入并读取根结果](run-controls.md)。需要限制技能访问时，请配置[最小权限](skill-permissions.md)。升级步骤见[版本说明](../releases/0.8.0.md)。
 
+已有请求和回复记录的宿主可按[本地反馈指南](feedback.md)核对覆盖率。采集由宿主启用，配套脚本在仓库中提供。
+
 ## 1. 前置条件
 
 - Rust toolchain（stable）

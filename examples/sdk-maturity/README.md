@@ -18,6 +18,8 @@ bash examples/sdk-maturity/check.sh
 
 ## 自动反馈
 
+首次接入可从[宿主反馈指南](../../docs/guide/feedback.md)开始。只想演练本机回执交接时，运行 `python3 -B examples/sdk-maturity/feedback_demo.py`。它使用模拟时钟和合成计数，无需安装 SDK。
+
 运行 `bash examples/sdk-maturity/check.sh`，查找 `Synthetic SDK feedback`。验收脚本会在隔离目录为 [Rust 文本消费者](delivery.rs) 启用写入，并自动核对[读回结果](feedback_report.py)。九组任务使用合成模型，临时目录结束即清理。Python 和 Node 仍只参加原有交付对照。
 
 ### 接入位置
@@ -143,3 +145,25 @@ git archive "$ref" examples/sdk-maturity crates/orchest/tests scripts/protocol-a
 3. 按用例核对接手模型看到的窗口、请求次数、接纳结果及模拟发送次数。单独检查旧版本材料不能满足当前要求，来源实例不匹配时不读旧档。详情见[对照记录](../../docs/iteration/sdk-maturity/issues/010-evidence-handoff/results.md)。
 
 输出中每个 case 对应四行，末尾按策略汇总。requests 为接手模型请求，lookups 为回查事实正文的尝试，retained 与 archives 分别为宿主记录和归档读取。未发生的计数可省略。input_bytes 只统计传给适配器的消息序列化大小。断言只适合受控验收，业务服务需显式处理授权、版本冲突、存储故障和并发提交。
+
+### 持久化的宿主回执
+
+宿主已有入口请求和运行记录时，可以在请求路径外定时核对，使用独立目录和 `--basis receipts`。适用同一可信用户的本机 POSIX 文件系统。原来的 `--basis sdk` 继续读取 SDK 事件汇总。两种计数可能覆盖同一次运行，不能相加。
+
+1. 为一个实例、入口、授权范围、制品和环境新建专用的 0700 交接与报告目录。核实来源和保存期限，由宿主在交接目录创建空的 `enabled` 普通文件。使用文件状态变更时间之后的第一个完整 UTC 窗口。授权到期时间 `until` 使用 Unix 秒，最多七天。换范围、环境或制品需新授权和新目录。
+2. 宿主每次用同一快照重查保留期内的原始请求，按请求时间划分左闭右开窗口，关联登记、原始输入送达、回复落库和当前运行状态。包括零请求窗口。查询失败不发布。只将校验过的数字和布尔值原子替换为 0600 的 `receipts.json`，不传标识、错误或内容。单文件最多 128 KiB、360 个窗口。
+3. 同机接收端用相同参数运行。下例保留最近 24 小时，每 5 分钟一个窗口。采集和读取独立调度，轮询间隔应明显短于窗口。运行中的宿主可能稍后才补齐原窗口内的状态。
+
+```sh
+python3 examples/sdk-maturity/feedback_pull.py "$inbox" "$reports" \
+  --basis receipts --sdk 0.8.0 --samples synthetic --until "$until" \
+  --period 300 --slots 288 --poll 30 --prune
+```
+
+文件格式见 [HostReceipts](test_feedback_pull.py)。顶层仅含 `schema=1`、三段整数数组 `sdk`、布尔值 `synthetic`、首个纳入窗口的起点 `since`、末窗终点 `through`、`period`、`until` 和连续的 `windows`。每行含终点 `end`、`requests`、`registered`、`delivered`、`replied` 及登记状态的互斥计数 `running/completed/failed/cancelled/unknown`。始终用最新报告替换前一次，不能累加轮询值。
+
+- `complete` 表示当前可见范围的窗口齐备。`totals` 给出覆盖分母，`review` 提示核对差异，包含可能仍在途的请求。回复只证明宿主保存了回复。模型调用、费用和用户接纳需要其他证据。
+- `warming` 表示等待首个完整窗口，`missing` 表示无交接文件，`stale` 表示还缺最近的窗口，切窗到下一次发布之间也可能短暂出现。三者都不能按零请求处理。超过保留期的故障无法从本报告判断，应单独检查观察时段与宿主原记录。
+- 移除 `enabled` 或到期后，下一轮停止，报告被 `disabled` 替换。仅为允许清理的专用目录使用 `--prune`。若进程提前退出，应由宿主删除遗留文件。此机制依赖可信宿主及本地授权，不能证明来源身份。小窗口仍可能暴露活动时间，不外传。
+
+[实际入口验证和已知边界](../../docs/iteration/sdk-feedback/issues/003-live-receipts/results.md)

@@ -220,6 +220,10 @@ See [`AGENTS.md`](./AGENTS.md) for conventions, [`WORKFLOW.md`](./WORKFLOW.md) f
 
 ## SDK feedback
 
+For local coverage checks, follow the [host feedback guide](docs/guide/feedback.md).
+The optional helpers live in this repository. Installing the SDK does not
+enable collection or upload data.
+
 [Open an issue](https://github.com/jianantian/orchest/issues/new) with your language,
 SDK version and package source, a minimal sanitized example, and the expected and
 actual results. For retries or recovery, include request and tool counts if available.
