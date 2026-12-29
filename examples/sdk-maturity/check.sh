@@ -25,7 +25,7 @@ export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
 node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
 
 cp "$here"/{delivery.ts,delivery.py,delivery.rs,feedback.rs,feedback_window.rs,atomic.ts,atomic.py,atomic.rs,check.py,handoff.rs,handoff.py} .
-cp "$here"/{feedback_report.py,feedback_pull.py,test_feedback_report.py,test_feedback_pull.py} .
+cp "$here"/{feedback_report.py,feedback_pull.py,feedback_demo.py,test_feedback_report.py,test_feedback_pull.py} .
 cp "$here"/../../scripts/protocol-audit/{audit.py,probe.rs,routing.py} .
 mkdir -p tests/fixtures
 cp -R "$tests"/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
@@ -85,6 +85,7 @@ PY
 cargo test --locked --tests -- --include-ignored
 cargo build --locked --bins --message-format=json > build.jsonl
 "$ORCHEST_TEST_PYTHON" -m unittest test_feedback_report test_feedback_pull
+"$ORCHEST_TEST_PYTHON" feedback_demo.py
 "$ORCHEST_TEST_PYTHON" check.py
 "$ORCHEST_TEST_PYTHON" handoff.py
 "$ORCHEST_TEST_PYTHON" routing.py

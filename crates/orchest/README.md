@@ -16,12 +16,16 @@ types live in [`orchest-protocol`](https://crates.io/crates/orchest-protocol).
 
 ```toml
 [dependencies]
-orchest = "0.3"
-orchest-provider = { version = "0.3", features = ["llm"] }
+orchest = "0.8"
+orchest-provider = { version = "0.8", features = ["llm"] }
 ```
 
 See the [quickstart](https://github.com/jianantian/orchest/blob/main/docs/guide/quickstart.md) and the
 [Rust examples](https://github.com/jianantian/orchest/tree/main/examples/rust).
+
+For optional local run counts and receipt reconciliation, see the
+[host feedback guide](https://github.com/jianantian/orchest/blob/main/docs/guide/feedback.md).
+The helpers live under `examples/sdk-maturity` in the repository. Collection is off by default.
 
 ## Portable trajectories
 
