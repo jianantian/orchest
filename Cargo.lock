@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "orchest"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1612,7 +1612,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-node"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1632,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-protocol"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1644,7 +1644,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1683,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-http"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1705,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-stream"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1725,7 +1725,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-provider-visual"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1739,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-py"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1770,7 +1770,7 @@ dependencies = [
 
 [[package]]
 name = "orchest-storage"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

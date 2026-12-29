@@ -8,6 +8,8 @@
 
 ## 当前发布
 
+[SDK 0.10.0](../releases/0.10.0.md) 增加 Rust 工具完成入口。见[发布验收](sdk-maintenance/issues/006-release-0100/spec.md)。
+
 [SDK 0.9.0](../releases/0.9.0.md) 已发布。见[正式包复验](sdk-maintenance/issues/005-registry-090/spec.md)与[反馈接入](../guide/feedback.md)。
 
 ## 迭代节奏

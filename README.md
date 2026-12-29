@@ -32,10 +32,10 @@ Tool / MCP / Skill are distinct layers:
 
 | You use | Packages | Availability |
 |---------|----------|----------------|
-| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.9.0](https://github.com/jianantian/orchest/releases/tag/v0.9.0) |
-| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.9.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.9.0) |
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.10.0](https://github.com/jianantian/orchest/releases/tag/v0.10.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.10.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.10.0) |
 
-Rust hosts that construct or destructure failure events should review the new optional `diagnostic` field. For 0.9.0, see the [upgrade guide](docs/releases/0.9.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+Rust hosts that construct or destructure failure events should review the new optional `diagnostic` field. For 0.10.0, see the [upgrade guide](docs/releases/0.10.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
 
 After a disconnect, [read committed results](docs/guide/committed-results.md) from a durable Session in Rust, Python or Node.js. Rust hosts can opt into the `atif` feature to [archive ATIF v2.0 trajectories](docs/guide/trajectories.md).
 
@@ -45,12 +45,12 @@ Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. S
 
 ### Rust
 
-Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.9.0).
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.10.0).
 
 ```toml
 [dependencies]
-orchest = "0.9"
-orchest-provider = { version = "0.9", features = ["llm"] }
+orchest = "0.10"
+orchest-provider = { version = "0.10", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde_json = "1"

@@ -6,7 +6,7 @@ fixture="$out/source/crates/orchest/tests/fixtures/sdk-runtime-events.json"
 version=$(node -p 'require(process.argv[1]).version.replace("-rc.", "rc")' "$out/source/package.json")
 work=$(mktemp -d "$out/upgrade.XXXXXXXX")
 echo "$work"
-for baseline in 0.4.0 0.5.0 0.6.0 0.7.0 0.8.0; do
+for baseline in 0.4.0 0.5.0 0.6.0 0.7.0 0.8.0 0.9.0; do
   echo "Recovering $baseline sessions with $version"
   old="$work/$baseline"
   uv venv --python "$out/venv/bin/python" "$old"

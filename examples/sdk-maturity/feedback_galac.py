@@ -125,7 +125,7 @@ def verify(root, _platform, _stage, binary, _fault, primary, _secondary):
         grant = json.loads(subprocess.check_output([
             *relay, "init", work, "--product", "galac", "--basis", "receipts", "--samples", "synthetic",
             "--environment", "test", "--period", period, "--slots", "120", "--history", "180",
-            "--until", until, "--sdk", "0.9.0", "--host", host_version, "--policy", "1"], env=clean))
+            "--until", until, "--sdk", sdk["version"], "--host", host_version, "--policy", "1"], env=clean))
         receive = [*relay, "receive", work, "--daily", "--poll", "1"]
         receiver = worker(receive)
         wait_for(lambda: (work / "report.json").exists(), bool)
@@ -134,7 +134,7 @@ def verify(root, _platform, _stage, binary, _fault, primary, _secondary):
         reader_env = dict(clean, PGHOST=str(root), PGUSER="observer", RECEIPT_ACCOUNT=account,
                           RECEIPT_PROJECT=project)
         produce = [*PYTHON, "scripts/coordinator_feedback.py", work / "source", "--period", period,
-                   "--slots", "120", "--until", until, "--samples", "synthetic", "--sdk", "0.9.0"]
+                   "--slots", "120", "--until", until, "--samples", "synthetic", "--sdk", sdk["version"]]
         producer = worker([*produce, "--poll", "1"], reader_env)
         sender = worker([*relay, "send", work, "--poll", "1"])
         send(other)
@@ -213,7 +213,7 @@ if __name__ == "__main__":
     lock = tomllib.loads(Path("Cargo.lock").read_text())
     host_version, = [p["version"] for p in lock["package"] if p["name"] == "galac-server"]
     sdk, = [p for p in lock["package"] if p["name"] == "orchest"]
-    assert sdk["version"] == "0.9.0" and sdk["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+    assert sdk["version"] in ("0.9.0", "0.10.0") and sdk["source"] == "registry+https://github.com/rust-lang/crates.io-index"
     sys.path.insert(0, str(Path("scripts").resolve()))
     sys.path.insert(0, str(Path("scripts/tests").resolve()))
     from mobile_pairing import rehearse

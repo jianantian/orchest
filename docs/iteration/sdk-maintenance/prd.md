@@ -7,6 +7,8 @@
 - [#528 自部署协议绑定](issues/001-explicit-binding/spec.md)已完成[两版公开包对照](issues/001-explicit-binding/results.md)。
 - [自动反馈](../sdk-feedback/prd.md)优先复用宿主运行与验收事实。[人工反馈](../../../README.md#sdk-feedback)补充接入体验和问题背景。
 
+[统一发布 0.10.0](issues/006-release-0100/spec.md) 覆盖从 0.8.0 和 0.9.0 直接升级。
+
 ## 失败后的恢复证据
 
 - [#536 隔离请求](issues/002-model-failures/spec.md)和 [#537 工具批次](issues/003-tool-rejections/spec.md)在原有失败事件与根结果中提供可选诊断。宿主继续负责恢复策略、对账和授权披露。
