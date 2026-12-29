@@ -21,14 +21,14 @@ def demo(root):
 
     def publish(rows):
         # Stand-in for a single host-side aggregate, never a live database.
-        data = dict(schema=1, sdk=[0, 8, 0], synthetic=True, period=period,
+        data = dict(schema=1, sdk=[0, 9, 0], synthetic=True, period=period,
                     since=since, until=until, through=rows[-1]["end"], windows=rows)
         with tempfile.NamedTemporaryFile(mode="w", dir=inbox, delete=False) as output:
             json.dump(data, output)
         os.replace(output.name, source)
 
     def read(now, expected):
-        result = collect_receipts(inbox, now, period, 2, [0, 8, 0], True, until, prune=True)
+        result = collect_receipts(inbox, now, period, 2, [0, 9, 0], True, until, prune=True)
         replace_report(reports, result)
         report = json.loads((reports / "report.json").read_bytes())
         if report["status"] != expected:

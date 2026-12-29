@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.9.0]
+
+Built with the Orchest 0.9.0 crates. See the [upgrade guide](docs/releases/0.9.0.md). [Host feedback](docs/guide/feedback.md) is opt-in and runs outside the installed packages.
+
 ### Added
 
 - Optional [failure diagnostics](docs/guide/host-diagnostics.md) on `model_retry` and `run_failed`, including the root result from `wait()`. No diagnostic is required for older or unrelated events.

@@ -15,14 +15,26 @@ unset ORCHEST_APPROVAL_POINT ORCHEST_APPROVAL_DIR ORCHEST_APPROVAL_READY
 export NO_PROXY="${NO_PROXY:-},127.0.0.1,localhost" no_proxy="${no_proxy:-},127.0.0.1,localhost"
 uv venv --python 3.12 .venv
 export ORCHEST_TEST_PYTHON="$PWD/.venv/bin/python"
-uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.8.0'
 echo '{"private":true}' > package.json
-# Compile only against the public consumer dependencies, even in a source checkout.
+# Use the independent candidate registry only when explicitly requested.
+if [[ -n ${ORCHEST_CANDIDATE_DIR:-} ]]; then
+    candidate=$ORCHEST_CANDIDATE_DIR
+    [[ $(cat "$candidate/VERSION") == 0.9.0 ]]
+    (cd "$candidate/packages" && shasum -a 256 -c ../SHA256SUMS)
+    mkdir .cargo
+    cp "$candidate/mirror.toml" .cargo/config.toml
+    cp "$candidate/source/Cargo.lock" Cargo.lock
+    uv pip install --python "$ORCHEST_TEST_PYTHON" --no-index "$candidate"/packages/*.whl
+    node_sdk=("$candidate"/packages/*.tgz)
+else
+    uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.9.0'
+    node_sdk=(orchest-sdk@0.9.0)
+fi
 npm install --ignore-scripts --no-audit --no-fund --include=optional --save-exact \
-    orchest-sdk@0.8.0 typescript@7.0.2 @types/node@26.6.2
+    "${node_sdk[@]}" typescript@7.0.2 @types/node@26.6.2
 export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
-"$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.8.0"'
-node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.8.0")'
+"$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.9.0"'
+node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.9.0")'
 
 cp "$here"/{delivery.ts,delivery.py,delivery.rs,feedback.rs,feedback_window.rs,atomic.ts,atomic.py,atomic.rs,check.py,handoff.rs,handoff.py} .
 cp "$here"/{feedback_report.py,feedback_pull.py,feedback_demo.py,test_feedback_report.py,test_feedback_pull.py} .
@@ -60,9 +72,9 @@ default = ["sqlite-session"]
 sqlite-session = ["orchest/sqlite-session"]
 
 [dependencies]
-orchest = { version = "=0.8.0", features = ["atif"] }
-orchest-protocol = "=0.8.0"
-orchest-provider = { version = "=0.8.0", features = ["llm"] }
+orchest = { version = "=0.9.0", features = ["atif"] }
+orchest-protocol = "=0.9.0"
+orchest-provider = { version = "=0.9.0", features = ["llm"] }
 async-trait = "0.1"
 serde_json = "1"
 tempfile = "3"
@@ -79,7 +91,7 @@ packages = [p for p in json.loads(Path("resolved.json").read_text())["packages"]
 assert {"orchest", "orchest-protocol"} <= {p["name"] for p in packages}
 for p in packages:
     assert p["source"] == "registry+https://github.com/rust-lang/crates.io-index", p["name"]
-    assert p["version"] == "0.8.0", p["name"]
+    assert p["version"] == "0.9.0", p["name"]
 PY
 # Include installed-package recovery and readback cases ignored in workspace runs.
 cargo test --locked --tests -- --include-ignored

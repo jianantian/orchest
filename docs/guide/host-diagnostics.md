@@ -90,7 +90,7 @@ let correlation = ModelAttempt::current().map(|attempt| {
 
 ## 失败诊断与恢复
 
-适用于开发分支，0.8.0 尚无这些字段。Rust 从主事件流读到 EOF 后检查
+[0.9.0](../releases/0.9.0.md) 新增，0.8.0 尚无这些字段。Rust 从主事件流读到 EOF 后检查
 `handle.outcome()`。Python 和 Node 检查 `await run.wait()` 的
 `run_failed` 分支。已有的 `kind` 仍描述运行结果，`diagnostic` 是可选的原因证据。
 旧事件和缺少证据的失败可能没有这个字段。子运行及重启前的失败不能代替最终根结果。

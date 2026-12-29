@@ -34,7 +34,7 @@ tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
 TOML
-cp -R "$src"/orchest/tests/{skill_access.rs,host_controls.rs,host_completion.rs,model_attempt.rs,model_attempt,trajectory.rs,committed_results.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
+cp -R "$src"/orchest/tests/{model_failure.rs,tool_rejection.rs,skill_access.rs,host_controls.rs,host_completion.rs,model_attempt.rs,model_attempt,trajectory.rs,committed_results.rs,structured_completion.rs,durable_approval.rs,approval_recovery.rs,approval_recovery,approval_support,protocol_mcp.rs} tests/
 cp -R "$src"/orchest/tests/fixtures/{approval,sdk-runtime-events.json} tests/fixtures/
 cp -R "$src"/orchest-provider/tests/{discovery.rs,chat_routes.rs,model_protocols.rs,model_protocols} tests/
 cp "$out/source/Cargo.lock" Cargo.lock
@@ -46,4 +46,4 @@ cp "${CARGO_TARGET_DIR:-target}/debug/inspect" "$out/inspect"
 consumer test --locked
 consumer test --locked --example host_diagnostics
 export ORCHEST_TEST_PYTHON="$out/venv/bin/python" ORCHEST_TEST_NODE="$out/node/node_modules/orchest-sdk"
-consumer test --locked --test approval_recovery -- --ignored --exact cross_language cross_language_denied
+consumer test --locked --test approval_recovery --test committed_results -- --ignored --exact cross_language cross_language_denied cross_language_results
