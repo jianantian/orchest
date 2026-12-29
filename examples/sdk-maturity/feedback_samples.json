@@ -1,0 +1,40 @@
+[
+  {
+    "schema": 1, "revision": 1,
+    "profile": {"product":"galac","entry":"coordinator","environment":"test","samples":"synthetic","sdk":[0,9,0],"host":[1,1,28],"policy":1,"basis":"receipts","period":60},
+    "window": {"end":120,"requests":3,"registered":2,"delivered":2,"replied":1,"completed":1,"running":1,"failed":0,"cancelled":0,"unknown":0}
+  },
+  {
+    "schema": 1, "revision": 2,
+    "profile": {"product":"galac","entry":"coordinator","environment":"test","samples":"synthetic","sdk":[0,9,0],"host":[1,1,28],"policy":1,"basis":"receipts","period":60},
+    "window": {"end":120,"requests":3,"registered":3,"delivered":3,"replied":2,"completed":2,"running":0,"failed":1,"cancelled":0,"unknown":0}
+  },
+  {
+    "schema": 1, "revision": 1,
+    "profile": {"product":"motif","entry":"creation","environment":"test","samples":"synthetic","sdk":[0,9,0],"host":[0,1,0],"policy":1,"basis":"sdk","period":60},
+    "window": {
+      "end":120,"period":60,"registered":3,"matched":3,"with_model":3,"matched_model":3,"duplicates":0,
+      "snapshot":{"schema":1,"sdk":[0,9,0],"synthetic":true,"started":3,"active":0,"write_errors":0,
+                  "outcomes":{"end_turn":{"accepted":2,"rejected":1}},
+                  "events":{"model_retries":1,"tool_dispatches":0,"compactions":0,"runs_with_gap":0}}
+    }
+  },
+  {
+    "schema": 1, "revision": 1,
+    "profile": {"product":"motif","entry":"creation","environment":"test","samples":"synthetic","sdk":[0,9,0],"host":[0,1,0],"policy":1,"basis":"tasks","period":60},
+    "window": {
+      "schema":1,"end":120,"period":60,"sdk":[0,9,0],"synthetic":true,"billing":null,
+      "counts":{"tasks":1,"skipped":0,"first_assessed":0,"first_pass":0,"accepted":0,"rejected":0,
+                "partial":0,"unassessed":1,"pending":0,"kept_input":1,"validated":0,"write_conflicts":0}
+    }
+  },
+  {
+    "schema": 1, "revision": 1,
+    "profile": {"product":"murmur","entry":"organize","environment":"test","samples":"synthetic","sdk":[0,9,0],"host":[0,1,0],"policy":1,"basis":"tasks","period":60},
+    "window": {
+      "schema":1,"end":120,"period":60,"sdk":[0,9,0],"synthetic":true,"billing":null,
+      "counts":{"tasks":2,"skipped":1,"first_assessed":1,"first_pass":0,"accepted":0,"rejected":1,
+                "partial":0,"unassessed":0,"pending":0,"kept_input":0,"validated":1,"write_conflicts":1}
+    }
+  }
+]
