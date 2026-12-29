@@ -30,6 +30,7 @@ pub struct FakeHost {
     pub calls: Mutex<Vec<Value>>,
     pub messages: Mutex<Vec<Vec<Message>>>,
     pub multiple: bool,
+    pub complete: bool,
     pub structured: bool,
     pub summary: Option<&'static str>,
     pub summaries: Mutex<Vec<Vec<Message>>>,

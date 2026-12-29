@@ -103,3 +103,61 @@ async fn revalidate_before_dispatch() {
         }
     }
 }
+
+#[tokio::test]
+async fn direct_completion_after_approval_requires_no_closed_peers() {
+    use orchest::{
+        model::StopReason,
+        run::RunOutcome,
+        session::{SessionEventKind, SessionStore},
+    };
+    for multiple in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Arc::new(Db::open(directory.path().join("db")).unwrap());
+        let host = Arc::new(FakeHost {
+            multiple,
+            complete: true,
+            ..Default::default()
+        });
+        let key = host.start(db.clone(), directory.path()).await;
+        assert!(host.calls.lock().unwrap().is_empty());
+        decide(
+            &*db,
+            &Reply {
+                key: key.clone(),
+                action: Action::Approve,
+                audit: "actor".into(),
+            },
+            clock,
+        )
+        .await
+        .unwrap();
+        let observation = inspect(&*db, "s", clock).await.unwrap().observation;
+        let (handle, mut events) = AgentRun::continue_approval(
+            host.config(db.clone(), directory.path()),
+            key,
+            observation,
+            host.clone(),
+            host.registry(),
+        )
+        .await
+        .unwrap();
+        while events.recv().await.is_some() {}
+        let expected = if multiple { "done" } else { "confirmed" };
+        assert!(
+            matches!(handle.outcome().unwrap(), RunOutcome::Completed{output, stop_reason: StopReason::EndTurn} if output==expected)
+        );
+        assert_eq!(host.calls.lock().unwrap().len(), 1);
+        assert_eq!(
+            host.messages.lock().unwrap().len(),
+            if multiple { 2 } else { 1 }
+        );
+        let log = db.read("s", 1).await.unwrap();
+        assert_eq!(
+            log.iter()
+                .filter(|e| matches!(e.kind, SessionEventKind::ToolResult { .. }))
+                .count(),
+            if multiple { 2 } else { 1 }
+        );
+    }
+}

@@ -10,7 +10,7 @@
 
 [F3.0 窗口契约](issues/006-window-contract/spec.md)分别统计请求、SDK 运行与产品验收。[F3.1 同机回流](issues/007-local-relay/results.md)已用 galac 隔离服务和合成流量验证，Motif、Murmur 已验证样本。接入见[同机操作手册](../../../examples/sdk-maturity/feedback-relay.md)。
 
-[F3.2 日报与版本对照](issues/008-coverage-daily/results.md)已验证跨日重算和同口径检查。下一步先由产品确认计数位置和授权范围，再用独立分母核对持续覆盖。F3.3 复盘和修复复验随证据推进。生产采集、跨机接收均未启用。
+[F3.2 日报与版本对照](issues/008-coverage-daily/results.md)已验证跨日重算和同口径检查。下一步先由产品确认计数位置和授权范围，再用独立分母核对持续覆盖。F3.3 首轮按 [#551 的实际反馈](issues/009-tool-completion/results.md)核对了已交付工具后的冗余推理。候选实现仅覆盖 Rust，仍待产品采用和复验。生产采集、跨机接收均未启用。
 
 ## 反馈从哪里来
 

@@ -167,6 +167,7 @@ impl Tool for CurrentTimeTool {
 
 - `input_schema()` / `metadata()` 可以借用工具实例中的字段。这里用 `OnceLock` 共享固定值。
 - **`Approval` 三态**：`Never`（只读/计算，从不审批）、`WhenRisky`（有副作用时按 run 级策略）、`Always`（外部通信/破坏性操作，总是审批）。无副作用的 tool 用 `Never`。
+- Rust 开发分支提供[工具提交后结束运行](tool-completion.md)，0.9.0 尚无此接口。
 - `execute` 返回 `ToolOutput::Immediate(value)` 是最常见的同步结果；另有 `Structured` / `AsyncJob` / `Handoff` 等高级形态。
 
 ### ToolError 的失败分类

@@ -1,9 +1,11 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
+mod completion;
 mod response;
 mod result;
 mod turn;
 use super::{AttemptPurpose, ModelAttempt};
+use completion::BatchCompletion;
 use response::ResponseGuard;
 
 #[cfg(feature = "session-evidence")]
@@ -1342,6 +1344,10 @@ async fn check_step_limits(state: &mut AgentRunState, subs: &[EventSink]) -> boo
         return false;
     }
 
+    check_budget(state, subs, step).await
+}
+
+async fn check_budget(state: &mut AgentRunState, subs: &[EventSink], step: u32) -> bool {
     if let Some(violation) = state.budget.check() {
         telemetry::record_budget_exceeded(budget_violation_kind(&violation));
         emit(
@@ -2194,6 +2200,18 @@ async fn complete_response(
     let stop_reason = response.stop_reason.clone();
     append_assistant_message(state, &response.content);
     end_step(state);
+    finish_root(state, step, output, stop_reason).await
+}
+
+/// Both model and tool completion close their step before entering the same
+/// correction, follow-up, persistence and terminal event path.
+async fn finish_root(
+    state: &mut AgentRunState,
+    step: u32,
+    output: Value,
+    stop_reason: StopReason,
+) -> bool {
+    let subs = state.event_subs.clone();
     let terminal = || SessionEventKind::RunEnded {
         output: output.clone(),
         stop_reason: stop_reason.clone(),
@@ -2480,12 +2498,13 @@ async fn run_tool_and_handoff_phase(
         append_assistant_message(state, &response.content);
     }
 
+    let mut completion = BatchCompletion::default();
     let mut tool_results = Vec::new();
     let mut handoff_triggered = false;
     let mut pending_handoff: Option<PendingHandoff> = None;
 
     if let Some(parallel_results) =
-        run_parallel_tool_batch_if_allowed(state, subs, run_id, tool_uses).await
+        run_parallel_tool_batch_if_allowed(state, subs, run_id, tool_uses, &mut completion).await
     {
         let Some(parallel_results) = parallel_results else {
             return false;
@@ -2493,14 +2512,14 @@ async fn run_tool_and_handoff_phase(
         // Canonical tool-result message: `Role::User` + ToolResult blocks, same
         // as the serial/handoff paths (Anthropic convention; the OpenAI-dialect
         // chat adapter converts ToolResult blocks to wire `role:"tool"`).
+        let output = completion.output(state, &parallel_results, tool_uses.len(), continuing);
         append_tool_results(&mut state.log, parallel_results);
-        end_step(state);
-        return true;
+        return finish_tool_step(state, subs, output).await;
     }
 
     // Results are recorded as they land, so a checkpoint before the next
     // dispatch carries them. The handoff tool's result is held back: a failed
-    // transition replaces it in `apply_tool_phase_results`.
+    // transition replaces it in `apply_pending_handoff`.
     let mut logged: HashSet<String> = HashSet::new();
     for tool_call in tool_uses {
         let held = pending_handoff.as_ref().map(|h| h.tool_use_id.as_str());
@@ -2916,8 +2935,14 @@ async fn run_tool_and_handoff_phase(
             }
         };
 
+        if let Ok((output, _)) = &result {
+            completion.observe(tool_results.len(), output, max_output_tokens);
+        }
         match result {
-            Ok((ToolOutput::Immediate(value), start_time)) => {
+            Ok((
+                ToolOutput::Immediate(value) | ToolOutput::Complete { receipt: value, .. },
+                start_time,
+            )) => {
                 let mut value = value;
                 if let Some(max_tokens) = max_output_tokens {
                     value = truncate_output(value, max_tokens);
@@ -3125,29 +3150,62 @@ async fn run_tool_and_handoff_phase(
     {
         return false;
     }
+    let Some(pending_handoff) = pending_handoff else {
+        let output = completion.output(state, &tool_results, tool_uses.len(), continuing);
+        return finish_tool_step(state, subs, output).await;
+    };
     let unlogged: Vec<ContentBlock> = tool_results
         .into_iter()
         .filter(|block| !matches!(block, ContentBlock::ToolResult { tool_use_id, .. } if logged.contains(tool_use_id)))
         .collect();
-    apply_tool_phase_results(state, subs, run_id, pending_handoff, unlogged).await;
+    apply_pending_handoff(state, subs, run_id, pending_handoff, unlogged).await;
 
     true
 }
 
-async fn apply_tool_phase_results(
+async fn finish_tool_step(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    output: Option<Value>,
+) -> bool {
+    let step = state.log.step();
+    end_step(state);
+    let Some(output) = output else {
+        return true;
+    };
+    if state.cancel.is_cancelled() {
+        abort_run(state).await;
+        return false;
+    }
+    if state
+        .config
+        .context
+        .as_ref()
+        .is_some_and(|context| !context.granted())
+    {
+        emit_run_failed(
+            state,
+            subs,
+            "context revoked before tool completion",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
+    if !check_budget(state, subs, step).await {
+        return false;
+    }
+    finish_root(state, step, output, StopReason::EndTurn).await
+}
+
+async fn apply_pending_handoff(
     state: &mut AgentRunState,
     subs: &[EventSink],
     run_id: RunId,
-    pending_handoff: Option<PendingHandoff>,
+    pending_handoff: PendingHandoff,
     mut tool_results: Vec<ContentBlock>,
 ) {
     // Process pending handoff: prepare the next state first, then swap it in.
-    let Some(pending_handoff) = pending_handoff else {
-        append_tool_results(&mut state.log, tool_results);
-        end_step(state);
-        return;
-    };
-
     let PendingHandoff {
         tool_name,
         tool_use_id,
@@ -3457,6 +3515,7 @@ async fn run_parallel_tool_batch_if_allowed(
     subs: &[EventSink],
     run_id: RunId,
     tool_uses: &[ToolCall],
+    completion: &mut BatchCompletion,
 ) -> Option<Option<Vec<ContentBlock>>> {
     if state.config.runtime.tool_execution_policy != ToolExecutionPolicy::ParallelSafe
         || tool_uses.len() < 2
@@ -3627,6 +3686,9 @@ async fn run_parallel_tool_batch_if_allowed(
             },
         )
         .await;
+        if let Ok((output, _)) = &result.result {
+            completion.observe(requested_order, output, result.max_output_tokens);
+        }
         let content = finalize_parallel_tool_result(state, subs, result).await;
         ordered_results[requested_order] = Some(content);
     }
@@ -3696,7 +3758,10 @@ async fn finalize_parallel_tool_result(
     result: ParallelToolResult,
 ) -> ContentBlock {
     match result.result {
-        Ok((ToolOutput::Immediate(value), start_time)) => {
+        Ok((
+            ToolOutput::Immediate(value) | ToolOutput::Complete { receipt: value, .. },
+            start_time,
+        )) => {
             let mut value = value;
             if let Some(max_tokens) = result.max_output_tokens {
                 value = truncate_output(value, max_tokens);

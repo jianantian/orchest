@@ -42,6 +42,12 @@ impl Tool for FakeTool {
             }
         }
         self.0.calls.lock().unwrap().push(input);
+        if self.0.complete {
+            return Ok(ToolOutput::Complete {
+                receipt: json!({"status":"sent"}),
+                output: json!("confirmed"),
+            });
+        }
         Ok(ToolOutput::Immediate(json!("sent")))
     }
 }
