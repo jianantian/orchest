@@ -95,7 +95,7 @@
 
 稳定维护阶段优先从运行和验收事实中获取反馈。[本地自动汇总](sdk-feedback/issues/001-automatic-feedback/results.md)已在独立消费者和固定宿主副本完成验证。[galac 同机回流](sdk-feedback/issues/002-galac-feedback/results.md)已完成隔离验证。[自托管项目对话](sdk-feedback/issues/003-live-receipts/results.md)已完成限时受控采集。
 
-按 [F3–F4 计划](sdk-feedback/feedback-loop.md)，0.9.0 基线已有 [F3.0 汇总契约](sdk-feedback/issues/006-window-contract/spec.md)和 [F3.1 同机接收联验](sdk-feedback/issues/007-local-relay/results.md)。galac 使用隔离服务与合成请求，Motif、Murmur 使用契约样本。下一步按授权核对持续使用覆盖，随后生成可复核的版本报告并跟踪修复效果。尚无持续生产样本，此项不触发 SDK 发版。
+按 [F3–F4 计划](sdk-feedback/feedback-loop.md)，0.9.0 基线已有 [F3.0 汇总契约](sdk-feedback/issues/006-window-contract/spec.md)和 [F3.1 同机接收联验](sdk-feedback/issues/007-local-relay/results.md)。galac 使用隔离服务与合成请求，Motif、Murmur 使用契约样本。[F3.2 日报与版本对照](sdk-feedback/issues/008-coverage-daily/results.md)已完成固定时钟回放。下一步按授权核对持续覆盖，再根据异常和修复记录推进复验。尚无持续生产样本，此项不触发 SDK 发版。
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
