@@ -106,13 +106,19 @@ pub(super) async fn consume_event_stream(
     let mut first_token_latency: Option<Duration> = None;
 
     while let Some(chunk_result) = stream.next().await {
-        let chunk = chunk_result.map_err(|e| ModelError {
-            message: e.to_string(),
-            code: Some("stream_error".into()),
-            provider: Some(provider.into()),
-            status: None,
-            retry_after_secs: None,
-            upstream: None,
+        let chunk = chunk_result.map_err(|e| {
+            if e.is_timeout() {
+                crate::failure::transport(e)
+            } else {
+                ModelError {
+                    message: e.to_string(),
+                    code: Some("stream_error".into()),
+                    provider: Some(provider.into()),
+                    status: None,
+                    retry_after_secs: None,
+                    upstream: None,
+                }
+            }
         })?;
         for frame in frames.push(&chunk)? {
             let event_data = frame.data;

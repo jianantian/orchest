@@ -319,6 +319,7 @@ pub fn sanitize_runtime_event(
                     attempt,
                     error,
                     next_delay,
+                    ..
                 } => (
                     "model_retry",
                     json!({
@@ -1104,6 +1105,7 @@ mod tests {
             RuntimeEvent::RunFailed {
                 error: "request failed: client_secret=run-failed-secret".into(),
                 kind: Default::default(),
+                diagnostic: None,
             },
             RuntimeEvent::RunAborted {
                 reason: Some("interrupted: refresh_token: run-aborted-secret".into()),

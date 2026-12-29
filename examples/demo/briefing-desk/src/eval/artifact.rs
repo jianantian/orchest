@@ -713,6 +713,7 @@ mod tests {
         traj.observe(&RuntimeEvent::RunFailed {
             error: "provider down".into(),
             kind: orchest::events::RunFailureKind::Other,
+            diagnostic: None,
         });
         let mut record = attempt_record_template("case-x", 1, AttemptStatus::ExecutionFailure);
         record.terminal_kind = Some("run_failed".into());

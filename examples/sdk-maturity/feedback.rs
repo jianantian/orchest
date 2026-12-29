@@ -207,6 +207,7 @@ mod tests {
                 attempt: 1,
                 error: "secret".into(),
                 next_delay: Duration::ZERO,
+                diagnostic: None,
             }),
         });
         run.observe(&RuntimeEvent::EventsDropped {

@@ -187,7 +187,7 @@ async fn run_loop_max_steps() {
 
     assert!(events.iter().any(|e| matches!(
         e,
-        RuntimeEvent::RunFailed { error, kind }
+        RuntimeEvent::RunFailed { error, kind, .. }
             if error == "max_steps_reached" && *kind == RunFailureKind::MaxStepsReached
     )));
 }
@@ -3806,7 +3806,7 @@ async fn tool_error_external_usage_folds_into_parent_budget() {
     let (error, kind) = events
         .iter()
         .find_map(|e| match e {
-            RuntimeEvent::RunFailed { error, kind } => Some((error.clone(), *kind)),
+            RuntimeEvent::RunFailed { error, kind, .. } => Some((error.clone(), *kind)),
             _ => None,
         })
         .expect("run must fail on the folded external usage");
@@ -3899,7 +3899,7 @@ async fn parallel_tool_error_external_usage_folds_into_parent_budget() {
     let (error, kind) = events
         .iter()
         .find_map(|e| match e {
-            RuntimeEvent::RunFailed { error, kind } => Some((error.clone(), *kind)),
+            RuntimeEvent::RunFailed { error, kind, .. } => Some((error.clone(), *kind)),
             _ => None,
         })
         .expect("run must fail on the folded external usage");

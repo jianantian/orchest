@@ -87,3 +87,25 @@ let correlation = ModelAttempt::current().map(|attempt| {
 宿主按同一批任务聚合全部根运行，包含返工和失败。示例假定验收一项，算出的 0.02 美元是每项合格交付可确认的费用小计。未验收任何交付、重复或缺失运行身份、没有任何报价时，单价返回 null。数值均为测试输入，不能用于估计线上收益。
 
 做实际交付分析时，先固定任务批次和验收版本。首过率按首次提交即合格的任务数除以全部任务数计算。累计费用按同批所有已确认账单去重求和，包含失败、取消、返工、摘要和辅助判断，再除以合格交付数。同时列出待核对调用数、缺价项和统计截止位置。没有合格交付或没有已知金额时不报单价。若凭证迟到或更正，按原调用更新并保留前次统计依据。已有账单覆盖的范围不要再叠加 SDK 报价。详见 [P3.3 接入验证](../iteration/sdk-productization/issues/021-attribution/verification.md)。
+
+## 失败诊断与恢复
+
+适用于开发分支，0.8.0 尚无这些字段。Rust 从主事件流读到 EOF 后检查
+`handle.outcome()`。Python 和 Node 检查 `await run.wait()` 的
+`run_failed` 分支。已有的 `kind` 仍描述运行结果，`diagnostic` 是可选的原因证据。
+旧事件和缺少证据的失败可能没有这个字段。子运行及重启前的失败不能代替最终根结果。
+
+### 模型请求
+
+Rust 显式绑定 Messages 或 Responses 后，可在 `ModelError::diagnostic()` 读取分类。
+拉取流的致命 `StreamEvent::Error` 在 `error.diagnostic_metadata["model_failure"]`
+提供同一内容。运行事件和根结果额外标记 `source`，例如
+
+```json
+{"source":"model","stage":"http","status":400,"category":"invalid_request_error","parameter":"temperature","retry_after_secs":null}
+```
+
+- `transport` 表示未取得响应，`timeout` 表示请求或读取超时，`http` 表示 HTTP 拒绝，`stream` 表示响应流损坏或上游报错。流错误的状态可能是兼容映射，按阶段区分。
+- 仅识别固定类别和参数。优先采用已知的 `error.code`，其次为已知的 `error.type`。不会从错误文本猜测参数。读取拒绝正文最多 16 KiB、1 秒，失败时仍保留状态与合法的 Retry-After 秒数或 HTTP 日期换算结果。
+- `model_retry` 描述一次失败尝试。已启用的重试策略可能使用 429 的延迟提示。不要据此另发重复请求。需要自行控制重试时关闭 SDK 重试策略。
+- 宿主可按授权筛选诊断供下一次请求使用。诊断不会自动写入对话、Session 事件或自动反馈汇总。其他预览事件、原始参数和自定义适配器文本仍应作为敏感数据处理。

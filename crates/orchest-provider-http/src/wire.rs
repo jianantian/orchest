@@ -106,6 +106,8 @@ pub fn validate_calls(content: &[ContentBlock], reason: &StopReason) -> Result<(
 
 pub fn stream_error(v: &Value) -> ModelError {
     let mut err = ModelError::internal("Provider reported a stream error", "upstream_stream_error");
+    err.upstream =
+        crate::UpstreamErrorDetail::sanitized(v.get("error").unwrap_or(v)).map(Into::into);
     err.status = match v["error"]["type"].as_str().or(v["code"].as_str()) {
         Some("overloaded_error") => Some(529),
         Some("rate_limit_error" | "rate_limit_exceeded") => Some(429),
@@ -118,7 +120,10 @@ pub fn stream_error(v: &Value) -> ModelError {
 
 pub fn response_error(v: &Value) -> ModelError {
     if v["type"] == "response.failed" || v["response"]["status"] == "failed" {
-        return ModelError::internal("Responses generation failed", "response_failed");
+        let mut err = ModelError::internal("Responses generation failed", "response_failed");
+        err.upstream =
+            crate::UpstreamErrorDetail::sanitized(&v["response"]["error"]).map(Into::into);
+        return err;
     }
     let code = match v["response"]["incomplete_details"]["reason"].as_str() {
         Some("max_output_tokens") => "max_output_tokens",

@@ -11,6 +11,8 @@ pub mod adapter;
 pub mod capability;
 pub mod decision;
 pub mod descriptor;
+mod diagnostic;
+pub use diagnostic::{ModelFailure, ModelFailureStage};
 pub mod error;
 mod generation;
 mod json;

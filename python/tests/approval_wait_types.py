@@ -13,6 +13,9 @@ async def check_wait(run: Run) -> RuntimeEvent:
         _ = result["output"]
     elif result["type"] == "run_failed":
         assert_type(result["error"], str)
+        detail = result.get("diagnostic")
+        if detail and detail["source"] == "model":
+            assert_type(detail["retry_after_secs"], int | None)
     elif result["type"] == "run_aborted":
         assert_type(result["reason"], str | None)
     else:

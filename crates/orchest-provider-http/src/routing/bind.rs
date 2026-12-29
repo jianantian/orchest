@@ -179,7 +179,10 @@ impl ModelAdapter for Bound {
                     .filter(|code| {
                         matches!(
                             *code,
-                            "response_failed"
+                            "http_rejection"
+                                | "request_failed"
+                                | "timeout"
+                                | "response_failed"
                                 | "response_incomplete"
                                 | "max_output_tokens"
                                 | "content_filter"
@@ -191,6 +194,7 @@ impl ModelAdapter for Bound {
                                 | "stream_error"
                                 | "unsupported_option"
                                 | "invalid_request"
+                                | "invalid_stream_content"
                                 | "invalid_content"
                         )
                     })
@@ -199,6 +203,10 @@ impl ModelAdapter for Bound {
                 err.provider = Some(self.provider_name().into());
                 err.status = e.status;
                 err.retry_after_secs = e.retry_after_secs;
+                // Never forward an inner diagnostic body, even for malformed SSE.
+                if let Some(detail) = e.diagnostic() {
+                    err.upstream = detail.sanitized_upstream().map(Into::into);
+                }
                 err
             })?;
         if effective.thinking != opts.thinking {

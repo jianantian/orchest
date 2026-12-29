@@ -491,6 +491,9 @@ impl ModelAdapter for MessagesAdapter {
         let start = Instant::now();
         let response = request.send().await.map_err(|e| {
             telemetry::record_model_error(provider, &self.model, start.elapsed());
+            if self.target.isolated() {
+                return crate::failure::transport(e);
+            }
             ModelError {
                 message: e.to_string(),
                 code: Some("request_failed".into()),
@@ -503,11 +506,11 @@ impl ModelAdapter for MessagesAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let body_text = if self.target.isolated() {
-                String::new()
-            } else {
-                response.text().await.unwrap_or_default()
-            };
+            if self.target.isolated() {
+                telemetry::record_model_error(provider, &self.model, start.elapsed());
+                return Err(crate::failure::rejection(response).await);
+            }
+            let body_text = response.text().await.unwrap_or_default();
             let upstream_body: Option<Value> = serde_json::from_str(&body_text).ok();
             let (upstream_code, upstream_msg) = upstream_body
                 .as_ref()

@@ -480,7 +480,16 @@ class RunCompletedEvent(TypedDict):
     child_run_id: str | None
 
 
+class ModelFailureDiagnostic(TypedDict):
+    source: Literal["model"]
+    stage: Literal["transport", "timeout", "http", "stream"]
+    status: int | None
+    category: str | None
+    parameter: str | None
+    retry_after_secs: int | None
+
 class RunFailedEvent(TypedDict):
+    diagnostic: NotRequired[ModelFailureDiagnostic]
     type: Literal["run_failed"]
     error: str
     # Structured failure classification: "BudgetExceeded" (budget guard
@@ -529,6 +538,7 @@ class EventsDroppedEvent(TypedDict):
 
 
 class ModelRetryEvent(TypedDict):
+    diagnostic: NotRequired[ModelFailureDiagnostic]
     type: Literal["model_retry"]
     attempt: int
     error: str

@@ -595,7 +595,7 @@ async fn e2e_budget_warning_event() {
     assert!(
         events.iter().any(|event| matches!(
             event,
-            RuntimeEvent::RunFailed { error, kind }
+            RuntimeEvent::RunFailed { error, kind, .. }
                 if error.starts_with("budget_exceeded") && *kind == RunFailureKind::BudgetExceeded
         )),
         "missing budget_exceeded RunFailed"

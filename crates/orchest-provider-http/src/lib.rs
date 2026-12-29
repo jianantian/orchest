@@ -24,6 +24,7 @@ pub use catalog::{
 
 pub mod defaults;
 pub mod discovery;
+mod failure;
 mod generation;
 pub mod pricing;
 pub mod reasoning;

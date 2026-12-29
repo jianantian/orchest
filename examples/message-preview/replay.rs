@@ -330,6 +330,7 @@ fn edges() -> Value {
         E::RunFailed {
             error: "validation".into(),
             kind: Default::default(),
+            diagnostic: None,
         },
         start(),
         text("root"),
