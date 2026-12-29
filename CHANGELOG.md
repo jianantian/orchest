@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.10.0]
+
+See the [direct upgrade guide](docs/releases/0.10.0.md).
+
 ### Added
 
 - Rust tools can opt into [successful completion after a committed tool result](docs/guide/tool-completion.md) with `ToolOutput::Complete { receipt, output }`. The runtime checks the whole batch and preserves the usual root outcome and session records. Ordinary tool results still continue the loop.
@@ -728,7 +732,9 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/jianantian/orchest/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/jianantian/orchest/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/jianantian/orchest/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/jianantian/orchest/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/jianantian/orchest/compare/v0.5.0...v0.6.0

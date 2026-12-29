@@ -8,7 +8,7 @@
 > Rust 自动选路见[模型发现与协议选择](model-protocols.md)。生成选项和原生接口见[三种生成协议](protocol-conformance.md)。
 > OpenAI 调用见 [流式函数与推理](openai-streaming.md)。
 
-> 使用 0.9.0 的宿主可直接[等待就绪、确认输入并读取根结果](run-controls.md)。需要限制技能访问时，请配置[最小权限](skill-permissions.md)。升级步骤见[版本说明](../releases/0.9.0.md)。
+> 使用 0.10.0 的宿主可直接[等待就绪、确认输入并读取根结果](run-controls.md)。需要限制技能访问时，请配置[最小权限](skill-permissions.md)。升级步骤见[版本说明](../releases/0.10.0.md)。
 
 已有请求和回复记录的宿主可按[本地反馈指南](feedback.md)核对覆盖率。采集由宿主启用，配套脚本在仓库中提供。
 
@@ -27,14 +27,14 @@
 
 ```toml
 [dependencies]
-orchest = "0.9"
-orchest-provider = { version = "0.9", features = ["llm"] }
+orchest = "0.10"
+orchest-provider = { version = "0.10", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 serde_json = "1"
 ```
 
-> Rust `0.9.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.9.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
+> Rust `0.10.0` 已发布到 [crates.io](https://crates.io/crates/orchest/0.10.0)。`orchest-provider` 的 feature 决定编进哪些 provider，`llm` 只拉 REST 层。
 
 ## 3. 配置 provider
 
@@ -167,7 +167,7 @@ impl Tool for CurrentTimeTool {
 
 - `input_schema()` / `metadata()` 可以借用工具实例中的字段。这里用 `OnceLock` 共享固定值。
 - **`Approval` 三态**：`Never`（只读/计算，从不审批）、`WhenRisky`（有副作用时按 run 级策略）、`Always`（外部通信/破坏性操作，总是审批）。无副作用的 tool 用 `Never`。
-- Rust 开发分支提供[工具提交后结束运行](tool-completion.md)，0.9.0 尚无此接口。
+- Rust 0.10.0 起支持[工具提交后结束运行](tool-completion.md)。
 - `execute` 返回 `ToolOutput::Immediate(value)` 是最常见的同步结果；另有 `Structured` / `AsyncJob` / `Handoff` 等高级形态。
 
 ### ToolError 的失败分类

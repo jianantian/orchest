@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.10.0]
+
+Built with the Orchest 0.10.0 crates. Python and Node retain their existing tool callbacks. Explicit completion after tool delivery is available to Rust tools only. See the [upgrade guide](docs/releases/0.10.0.md).
+
 ## [0.9.0]
 
 Built with the Orchest 0.9.0 crates. See the [upgrade guide](docs/releases/0.9.0.md). [Host feedback](docs/guide/feedback.md) is opt-in and runs outside the installed packages.
