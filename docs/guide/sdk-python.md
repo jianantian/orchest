@@ -8,6 +8,8 @@ Orchest 的 Python SDK 是 PyPI 上的 `orchest-py` 包，导入名 `orchest`（
 
 需要实时展示时，参考[可撤回的消息预览](../../examples/message-preview/README.md)。
 
+已有请求和回复记录的宿主可按[本地反馈指南](feedback.md)核对覆盖率。采集由宿主启用，配套脚本在仓库中提供。
+
 ## 1. 安装
 
 ```bash

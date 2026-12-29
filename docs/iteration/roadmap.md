@@ -89,7 +89,7 @@
 
 ### [SDK 自动反馈与持续改进](sdk-feedback/prd.md)
 
-稳定维护阶段优先从运行和验收事实中获取反馈。[本地自动汇总](sdk-feedback/issues/001-automatic-feedback/results.md)已在独立消费者和固定宿主副本完成验证。[galac 同机回流](sdk-feedback/issues/002-galac-feedback/results.md)已完成隔离验证。下一步按授权核对持续运行中的覆盖与业务接纳，暂未采集生产数据。
+稳定维护阶段优先从运行和验收事实中获取反馈。[本地自动汇总](sdk-feedback/issues/001-automatic-feedback/results.md)已在独立消费者和固定宿主副本完成验证。[galac 同机回流](sdk-feedback/issues/002-galac-feedback/results.md)已完成隔离验证。[自托管项目对话](sdk-feedback/issues/003-live-receipts/results.md)已完成限时受控采集。下一步在有授权的自然使用期核对缺报与宿主接纳，暂未采集生产数据。
 
 ### [SDK 成熟度迭代](sdk-maturity/prd.md)
 
