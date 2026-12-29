@@ -26,7 +26,7 @@ async fn main() {
     })
     .unwrap();
     let adapter: std::sync::Arc<dyn orchest::model::ModelAdapter> = adapter.into();
-    let feedback = feedback::Feedback::new([0, 8, 0], true);
+    let feedback = feedback::Feedback::new([0, 9, 0], true);
     let publisher = std::env::var_os("FIXTURE_FEEDBACK_PATH")
         .map(|path| feedback.publish(path.into(), std::time::Duration::from_secs(1)));
     for case in args {

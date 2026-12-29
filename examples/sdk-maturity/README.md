@@ -6,7 +6,7 @@
 bash examples/sdk-maturity/check.sh
 ~~~
 
-首次运行需要访问包仓库。临时消费项目同时安装 TypeScript 7.0.2 和 @types/node 26.6.2，不读取仓库根项目的 node_modules。脚本在临时目录安装 0.8.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
+正式发布前，在生成候选的本地镜像后设置 `ORCHEST_CANDIDATE_DIR` 为候选目录的绝对路径，使用该目录下的三端归档。未设置时使用公开版本。首次运行需要访问包仓库。临时消费项目同时安装 TypeScript 7.0.2 和 @types/node 26.6.2，不读取仓库根项目的 node_modules。脚本在临时目录安装 0.9.0 并核对版本与 Rust 来源，无需产品库、工作区依赖覆盖、外部模型或密钥。依赖解析遵循当前平台及注册表，比较两次耗时时请另行固定工具链、传递依赖和缓存。
 
 临时项目直接复用[公开接口测试](../../crates/orchest/tests)，方便比较稳定包与仓库行为。
 
@@ -24,9 +24,9 @@ bash examples/sdk-maturity/check.sh
 
 ### 接入位置
 
-[feedback.rs](feedback.rs) 是可复用的 Rust 宿主示例，使用 orchest 0.8.0、serde_json 1 和 tempfile 3。正式 SDK 默认不保存或传输这份反馈。宿主一次接入后无需用户逐项提交。参考 [delivery.rs](delivery.rs) 中的三个观察点。
+[feedback.rs](feedback.rs) 是可复用的 Rust 宿主示例，使用 orchest 0.9.0、serde_json 1 和 tempfile 3。正式 SDK 默认不保存或传输这份反馈。宿主一次接入后无需用户逐项提交。参考 [delivery.rs](delivery.rs) 中的三个观察点。
 
-1. 启动时创建共享的 `Feedback::new([0, 8, 0], true)`。版本来自宿主核实的制品，第二项标出合成样本。将单个进程、制品、环境和工作流分开。每次根运行调用一次 `begin()`，不要在每次模型尝试、子事件或补读时重复调用。
+1. 启动时创建共享的 `Feedback::new([0, 9, 0], true)`。版本来自宿主核实的制品，第二项标出合成样本。将单个进程、制品、环境和工作流分开。每次根运行调用一次 `begin()`，不要在每次模型尝试、子事件或补读时重复调用。
 2. 在已有主流循环中调用 `observation.observe(&event)`。只数直接观察到的模型重试、工具派发、上下文压缩及存在丢事件提示的运行。事件数在观察结束后计入。未接主流或事件缺失时不能推断实际次数。
 3. 排空主流后复用根结果和宿主已有的接纳判定，调用 `observation.finish(outcome.as_ref().ok(), verdict)`。未做业务校验时传 `None`。提前退出使观察器被释放时计入未知。审批等待单列。不要由预览、结束事件或 EndTurn 自动推断业务成功。
 
@@ -53,7 +53,7 @@ python3 examples/sdk-maturity/feedback_report.py "$SNAPSHOT" --max-age-seconds 1
 
 将 [feedback.rs](feedback.rs) 与 [feedback_window.rs](feedback_window.rs) 放在同级模块，沿用 F1 依赖。为每个来源、工作流、环境、SDK 制品和独占写入者分配单独的一对私有目录。标签由部署配置确定，不从用户请求提取。
 
-1. 按宿主登记时间分配互不重叠的 UTC 窗口，区间为左闭右开。每个窗口创建一个 `Window::new([0, 8, 0], true, limit)`。第二个参数标识合成数据。上限由宿主按工作量指定，同时限制宿主查询为上限加一行，超量时拒绝整批。
+1. 按宿主登记时间分配互不重叠的 UTC 窗口，区间为左闭右开。每个窗口创建一个 `Window::new([0, 9, 0], true, limit)`。第二个参数标识合成数据。上限由宿主按工作量指定，同时限制宿主查询为上限加一行，超量时拒绝整批。
 2. 在统一运行入口调用 `window.begin(local_id)`，有观察器时沿用 F1 的 `observe` 与 `finish`。标识须在该范围内唯一且不超过 256 字节。重复进入只计重复次数。另一次业务尝试需要独立运行标识。
 3. 停止向该窗口分配新运行，等已进入的观察结束。按同样范围独立查询每次登记及是否有模型调用证据。用宿主维护任务调用 `window.seal(&inbox, end, period, rows)`，传入窗口结束的 Unix 秒、周期秒数和 `(String, bool)` 迭代器。宿主在本地求交，只输出计数。失败要记录为缺报，不重放业务。空窗口也交付空批，便于区分零使用和没有数据。
 
@@ -67,7 +67,7 @@ reports=$(mktemp -d)
 touch "$inbox/enabled"
 # 宿主向同一个 inbox 提交每 60 秒一批的合成样本。
 python3 examples/sdk-maturity/feedback_pull.py "$inbox" "$reports" \
-  --period 60 --slots 10 --poll 5 --sdk 0.8.0 --samples synthetic --prune
+  --period 60 --slots 10 --poll 5 --sdk 0.9.0 --samples synthetic --prune
 ~~~
 
 - 程序每 5 秒原子替换 `$reports/report.json`。省略 `--poll` 只运行一次。按当前时间重建最近 10 个已结束窗口，支持迟到补齐和读取进程重启。每个时段只取一个同名文件，同一来源的结果按窗口替换，不能对历次报告求和。超出保留范围无法补回。
@@ -156,7 +156,7 @@ git archive "$ref" examples/sdk-maturity crates/orchest/tests scripts/protocol-a
 
 ```sh
 python3 examples/sdk-maturity/feedback_pull.py "$inbox" "$reports" \
-  --basis receipts --sdk 0.8.0 --samples synthetic --until "$until" \
+  --basis receipts --sdk 0.9.0 --samples synthetic --until "$until" \
   --period 300 --slots 288 --poll 30 --prune
 ```
 

@@ -6,6 +6,7 @@ import sys
 import threading
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from pathlib import Path
 
 from feedback_report import read_report
@@ -106,8 +107,11 @@ class DeliveryHandler(BaseHTTPRequestHandler):
 
 def check_feedback(path):
     report = json.loads(path.read_text())
+    # The consumer checks all three package versions. Compare the Rust
+    # observer's label against the independently installed Python package.
+    sdk = [int(part) for part in version("orchest-py").split(".")]
     expected = {
-        "schema": 1, "sdk": [0, 8, 0], "synthetic": True,
+        "schema": 1, "sdk": sdk, "synthetic": True,
         "started": 9, "active": 0, "write_errors": 0,
         "outcomes": {
             "end_turn": {"accepted": 4, "rejected": 1},

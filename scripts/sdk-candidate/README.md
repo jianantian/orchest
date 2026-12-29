@@ -25,7 +25,7 @@ mkdir consumer
 
 先以原策略恢复旧会话。所有读写端同步升级后再在新会话显式启用受管上下文，每次恢复都要重授历史访问权。旧端无法检查受管标记，回退时隔离新库，核对外部效果再决定如何恢复原备份。
 
-仓库中的 upgrade.sh 使用正式 0.4.0 至 0.7.0 写入六种审批或恢复状态。0.5.0 起各加一组受管上下文，共 27 组。用候选 Rust、Node 分别检查 Python 恢复前后的审批与已提交结果。Rust 另将每组轨迹写入独立目录，恢复后验证原范围重导不变且只有一条新增结果。原版 Python 再次只读核对升级后的审批结果，不尝试接管新工作。设置 ATIF_PYTHON 指向装有 atif[pydantic]==2.0.0 的解释器时，脚本还会校验全部 54 份文档并对照终态和来源。归档验证脚本位于源码仓库，宿主验收压缩包只包含预构建包、镜像索引和接入检查。
+仓库中的 upgrade.sh 使用正式 0.4.0 至 0.8.0 写入六种审批或恢复状态。0.5.0 起各加一组受管上下文，共 34 组。用候选 Rust、Node 分别检查 Python 恢复前后的审批与已提交结果。Rust 另将每组轨迹写入独立目录，恢复后验证原范围重导不变且只有一条新增结果。原版 Python 再次只读核对升级后的审批结果，不尝试接管新工作。设置 ATIF_PYTHON 指向装有 atif[pydantic]==2.0.0 的解释器时，脚本还会校验全部 68 份文档并对照终态和来源。归档验证脚本位于源码仓库，宿主验收压缩包只包含预构建包、镜像索引和接入检查。
 
 ## 可选联调 · galac
 
@@ -36,4 +36,4 @@ python3 registry.py .
 bash host.sh . /path/to/galac "${HOST_COMMIT:?请指定已获取的宿主提交 SHA}"
 ```
 
-复查同一问题时沿用 host.commit 记录的提交。要求原依赖统一固定为 0.4.0、0.5.0、0.6.0 或 0.7.0。只替换 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本，保留 llm 特性。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上三处，在官方注册表重新生成锁文件和验收。
+复查同一问题时沿用 host.commit 记录的提交。要求原依赖统一固定为 0.4.0、0.5.0、0.6.0、0.7.0 或 0.8.0。更新 galac-server 的 orchest、orchest-provider 和 orchest-protocol 三个精确版本以及存在时的 multivac 依赖，保留 llm 特性。仅在隔离副本对已知 ModelRetry 测试构造补 diagnostic: None。检查锁文件中的五个归档摘要，执行 Agent 单测和项目记忆集成用例。补充命令可在 host 目录使用 `cargo --offline --config "$PWD/../mirror.toml" tree --locked -p galac-server`。模拟注册表只为本地验收服务，不要提交它的配置、临时锁文件或向正式环境复制缓存。正式包发布后按最终版本号更新以上依赖，在官方注册表重新生成锁文件和验收。

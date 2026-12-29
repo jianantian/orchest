@@ -14,6 +14,19 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.9.0]
+
+See the [upgrade guide](docs/releases/0.9.0.md) for Rust migration, recovery and optional host feedback.
+
+### Added
+
+- [Self-hosted endpoint checks](docs/guide/model-protocols.md) cover direct Messages and Responses binding without discovery.
+- [Local feedback examples](docs/guide/feedback.md) reconcile scoped host receipts or runtime observations. The SDK does not start collection or send telemetry.
+
+### Fixed
+
+- Session result reads avoid projecting full message history when no approval ledger is needed. SQLite checks still reject malformed rows outside the requested result range.
+
 ### Changed
 
 - **Breaking:** Rust constructors for `RuntimeEvent::ModelRetry`, `RuntimeEvent::RunFailed` and `RunOutcome::Failed` need `diagnostic: None` when no details are available. Add `..` to exhaustive patterns. Old serialized events remain readable.
