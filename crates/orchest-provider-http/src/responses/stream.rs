@@ -134,7 +134,13 @@ pub(super) async fn parse(
     let mut summaries = std::collections::HashSet::new();
     let mut decoder = crate::wire::Frames::default();
     let mut turn = Turn::default();
-    while let Some(chunk) = response.chunk().await.map_err(|_| invalid())? {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        if e.is_timeout() {
+            crate::failure::transport(e)
+        } else {
+            invalid()
+        }
+    })? {
         for frame in decoder.push(&chunk)? {
             let v = crate::wire::parse_json(&frame.data).map_err(|_| invalid())?;
             let kind = crate::wire::event_type(frame.event.as_deref(), &v)?;

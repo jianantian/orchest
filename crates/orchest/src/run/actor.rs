@@ -471,6 +471,7 @@ impl Actor for WorkerActor {
                     RuntimeEvent::RunFailed {
                         error,
                         kind: RunFailureKind::Other,
+                        diagnostic: None,
                     },
                 )
                 .await;
@@ -1479,6 +1480,7 @@ async fn call_model_phase(
                     state,
                     subs,
                     format!("context window exceeded: {reason:?}, estimated {estimate:?}"),
+                    None,
                 )
                 .await;
             }
@@ -1568,6 +1570,7 @@ async fn call_model_phase(
                         state,
                         subs,
                         "context window exceeded: adapter rejected input".into(),
+                        error.diagnostic().map(crate::events::RunDiagnostic::Model),
                     )
                     .await;
                     return None;
@@ -1627,7 +1630,12 @@ fn is_context_error(error: &crate::model::ModelError) -> bool {
     })
 }
 
-async fn fail_context(state: &mut AgentRunState, subs: &[EventSink], error: String) {
+async fn fail_context(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    error: String,
+    diagnostic: Option<crate::events::RunDiagnostic>,
+) {
     state.refresh_terminal_hook_ctx(state.log.step());
     crate::hook::runner::run_on_run_error(
         &state.config.hooks,
@@ -1636,7 +1644,14 @@ async fn fail_context(state: &mut AgentRunState, subs: &[EventSink], error: Stri
         primary(subs),
     )
     .await;
-    emit_run_failed(state, subs, error, RunFailureKind::ContextWindowExceeded).await;
+    emit_failure(
+        state,
+        subs,
+        error,
+        RunFailureKind::ContextWindowExceeded,
+        diagnostic,
+    )
+    .await;
 }
 
 async fn preflight(
@@ -1888,6 +1903,7 @@ async fn handle_model_error_or_retry(
     error: &crate::model::ModelError,
     retry_attempt: u32,
 ) -> bool {
+    let diagnostic = error.diagnostic().map(crate::events::RunDiagnostic::Model);
     let class = super::retry::classify(error);
     let should_retry =
         super::retry::should_retry(&class, retry_attempt, &state.config.retry_policy);
@@ -1902,6 +1918,7 @@ async fn handle_model_error_or_retry(
                 attempt: retry_attempt + 1,
                 error: error.message.clone(),
                 next_delay: delay,
+                diagnostic: diagnostic.map(Box::new),
             },
         )
         .await;
@@ -1922,7 +1939,7 @@ async fn handle_model_error_or_retry(
         primary(subs),
     )
     .await;
-    emit_run_failed(state, subs, error, RunFailureKind::Other).await;
+    emit_failure(state, subs, error, RunFailureKind::Other, diagnostic).await;
     false
 }
 
@@ -1975,6 +1992,7 @@ async fn stop_approval(
         RuntimeEvent::RunFailed {
             error: error.to_string(),
             kind: RunFailureKind::Other,
+            diagnostic: None,
         },
     )
     .await;
@@ -2074,6 +2092,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
             state,
             &subs,
             "abnormal_stop_reason: ContextWindowExceeded".into(),
+            None,
         )
         .await;
         return false;
@@ -2104,12 +2123,13 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
-    if !turn::valid(state, &response.stop_reason, &tool_uses) {
-        emit_run_failed(
+    if let Err(failure) = turn::validate(state, &response.stop_reason, &tool_uses) {
+        emit_failure(
             state,
             &subs,
             "invalid or incomplete tool calls",
             RunFailureKind::Other,
+            Some(crate::events::RunDiagnostic::ToolBatch(failure)),
         )
         .await;
         return false;
@@ -2216,6 +2236,7 @@ async fn complete_response(
                     RuntimeEvent::RunFailed {
                         error: "session completion unconfirmed".into(),
                         kind: RunFailureKind::Other,
+                        diagnostic: None,
                     },
                 )
                 .await;
@@ -2638,6 +2659,7 @@ async fn run_tool_and_handoff_phase(
                                 RuntimeEvent::RunFailed {
                                     error: e.to_string(),
                                     kind: RunFailureKind::Other,
+                                    diagnostic: None,
                                 },
                             )
                             .await
@@ -3322,6 +3344,16 @@ async fn emit_run_failed(
     error: impl Into<String>,
     kind: RunFailureKind,
 ) {
+    emit_failure(state, subs, error, kind, None).await;
+}
+
+async fn emit_failure(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    error: impl Into<String>,
+    kind: RunFailureKind,
+    diagnostic: Option<crate::events::RunDiagnostic>,
+) {
     if state.finished {
         return;
     }
@@ -3340,7 +3372,15 @@ async fn emit_run_failed(
         });
     }
     persist_terminal(state).await;
-    emit(subs, RuntimeEvent::RunFailed { error, kind }).await;
+    emit(
+        subs,
+        RuntimeEvent::RunFailed {
+            error,
+            kind,
+            diagnostic: diagnostic.map(Box::new),
+        },
+    )
+    .await;
 }
 
 async fn emit(subs: &[EventSink], event: RuntimeEvent) {
@@ -3815,6 +3855,7 @@ async fn fail_pre_start(
         RuntimeEvent::RunFailed {
             error,
             kind: RunFailureKind::Other,
+            diagnostic: None,
         },
     )
     .await;

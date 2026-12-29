@@ -80,6 +80,7 @@ async fn main() {
                 attempt,
                 error,
                 next_delay,
+                ..
             } => {
                 println!("[event] ModelRetry attempt={attempt} error={error} delay={next_delay:?}");
             }

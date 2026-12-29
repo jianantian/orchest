@@ -388,7 +388,7 @@ impl AgentAsTool {
                         output: child_output.clone(),
                     }));
                 }
-                RuntimeEvent::RunFailed { error, kind } => {
+                RuntimeEvent::RunFailed { error, kind, .. } => {
                     // Defer publishing Failed until the child event stream ends so an
                     // eligible SupervisionStrategy::Restart can supersede this attempt.
                     failed = Some((error.clone(), *kind));

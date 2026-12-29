@@ -17,6 +17,7 @@ pub enum RunOutcome {
     Failed {
         error: String,
         kind: RunFailureKind,
+        diagnostic: Option<Box<crate::events::RunDiagnostic>>,
     },
     /// An absent cancellation reason can indicate supervisor exhaustion.
     Aborted {
@@ -24,9 +25,7 @@ pub enum RunOutcome {
         cancel_reason: Option<CancelReason>,
     },
     /// Parked before first dispatch. Inspect the durable approval before continuing.
-    WaitingForApproval {
-        request: PendingRequest,
-    },
+    WaitingForApproval { request: PendingRequest },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -49,7 +48,12 @@ impl RunOutcome {
                 output: output.clone(),
                 stop_reason: stop_reason.clone(),
             }),
-            RuntimeEvent::RunFailed { error, kind } => Some(Self::Failed {
+            RuntimeEvent::RunFailed {
+                error,
+                kind,
+                diagnostic,
+            } => Some(Self::Failed {
+                diagnostic: diagnostic.clone(),
                 error: error.clone(),
                 kind: *kind,
             }),
@@ -83,7 +87,15 @@ impl From<RunOutcome> for RuntimeEvent {
                 output,
                 stop_reason,
             },
-            RunOutcome::Failed { error, kind } => Self::RunFailed { error, kind },
+            RunOutcome::Failed {
+                error,
+                kind,
+                diagnostic,
+            } => Self::RunFailed {
+                error,
+                kind,
+                diagnostic,
+            },
             RunOutcome::Aborted {
                 reason,
                 cancel_reason,
@@ -126,6 +138,7 @@ mod tests {
         let failed = RuntimeEvent::RunFailed {
             error: "retry".into(),
             kind: RunFailureKind::Other,
+            diagnostic: None,
         };
         let mut last = None;
         RunOutcome::observe(&mut last, &failed);

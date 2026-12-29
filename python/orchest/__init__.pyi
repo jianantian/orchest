@@ -480,7 +480,28 @@ class RunCompletedEvent(TypedDict):
     child_run_id: str | None
 
 
+class ModelFailureDiagnostic(TypedDict):
+    source: Literal["model"]
+    stage: Literal["transport", "timeout", "http", "stream"]
+    status: int | None
+    category: str | None
+    parameter: str | None
+    retry_after_secs: int | None
+
+class ToolBatchDiagnostic(TypedDict):
+    source: Literal["tool_batch"]
+    category: Literal[
+        "stop_reason_mismatch", "tool_choice_mismatch", "parallel_not_allowed",
+        "missing_id", "duplicate_id", "missing_name", "invalid_arguments",
+        "invalid_schema", "unavailable_tool",
+    ]
+    tool: str | None
+    call_index: int | None
+    schema_path: str | None
+    executed: Literal[False]
+
 class RunFailedEvent(TypedDict):
+    diagnostic: NotRequired[ModelFailureDiagnostic | ToolBatchDiagnostic]
     type: Literal["run_failed"]
     error: str
     # Structured failure classification: "BudgetExceeded" (budget guard
@@ -529,6 +550,7 @@ class EventsDroppedEvent(TypedDict):
 
 
 class ModelRetryEvent(TypedDict):
+    diagnostic: NotRequired[ModelFailureDiagnostic]
     type: Literal["model_retry"]
     attempt: int
     error: str

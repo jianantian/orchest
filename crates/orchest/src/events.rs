@@ -12,6 +12,43 @@ use crate::run::{CancelReason, PendingRequest, RequestId, RequestKind, RequestRe
 use crate::tool::async_job::JobStatus;
 use crate::tool::{PermissionDecision, ToolCall, ToolError, ToolMetadata};
 
+/// Optional evidence for the caller. Never appended to the agent's messages.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum RunDiagnostic {
+    Model(crate::model::ModelFailure),
+    ToolBatch(ToolBatchFailure),
+}
+
+/// Pre-dispatch rejection. The execution flag applies only to this batch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolBatchFailure {
+    pub category: ToolBatchRejection,
+    /// Zero-based. A turn-wide rejection may have no offending call.
+    pub call_index: Option<usize>,
+    /// Only a name from the exposed registry, never an unknown model-supplied name.
+    pub tool: Option<String>,
+    /// A pointer into the registered schema, never the argument object.
+    pub schema_path: Option<String>,
+    pub executed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ToolBatchRejection {
+    StopReasonMismatch,
+    ToolChoiceMismatch,
+    ParallelNotAllowed,
+    MissingId,
+    DuplicateId,
+    MissingName,
+    InvalidArguments,
+    InvalidSchema,
+    UnavailableTool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[non_exhaustive]
 pub enum ApprovalContext {
@@ -123,6 +160,8 @@ pub enum RuntimeEvent {
     /// from the interrupted attempt must drop that buffer: the retry restarts
     /// the stream from the beginning.
     ModelRetry {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diagnostic: Option<Box<RunDiagnostic>>,
         attempt: u32,
         error: String,
         next_delay: Duration,
@@ -346,6 +385,8 @@ pub enum RuntimeEvent {
         stop_reason: StopReason,
     },
     RunFailed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diagnostic: Option<Box<RunDiagnostic>>,
         error: String,
         /// Structured failure category for machine dispatch. Defaults to
         /// [`RunFailureKind::Other`] when deserializing events emitted before
@@ -767,6 +808,7 @@ mod tests {
         let event = RuntimeEvent::RunFailed {
             error: "budget_exceeded: TokenLimit".to_string(),
             kind: RunFailureKind::BudgetExceeded,
+            diagnostic: None,
         };
 
         let value = serde_json::to_value(&event).expect("serialize event");
@@ -792,7 +834,12 @@ mod tests {
         let event: RuntimeEvent = serde_json::from_value(legacy).expect("deserialize legacy event");
 
         match event {
-            RuntimeEvent::RunFailed { error, kind } => {
+            RuntimeEvent::RunFailed {
+                error,
+                kind,
+                diagnostic,
+            } => {
+                assert!(diagnostic.is_none());
                 assert_eq!(error, "provider exploded");
                 assert_eq!(kind, RunFailureKind::Other);
             }

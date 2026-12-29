@@ -59,7 +59,10 @@ impl Block {
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| {
-                        ModelError::internal("Missing redacted block data", "invalid_content")
+                        ModelError::internal(
+                            "Missing redacted block data",
+                            "invalid_stream_content",
+                        )
                     })?
                     .to_owned(),
             ),

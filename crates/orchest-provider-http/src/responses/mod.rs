@@ -211,20 +211,15 @@ impl ModelAdapter for Adapter {
         let body = self.request(messages, tools, opts)?;
         let start = std::time::Instant::now();
         let result = async {
-            let response =
-                self.target.post().json(&body).send().await.map_err(|_| {
-                    ModelError::internal("Responses request failed", "request_failed")
-                })?;
+            let response = self
+                .target
+                .post()
+                .json(&body)
+                .send()
+                .await
+                .map_err(crate::failure::transport)?;
             if !response.status().is_success() {
-                let status = response.status().as_u16();
-                let mut err =
-                    ModelError::internal(format!("Responses HTTP {status}"), status.to_string());
-                err.status = Some(status);
-                err.retry_after_secs = response
-                    .headers()
-                    .get("retry-after")
-                    .and_then(|v| v.to_str().ok()?.parse().ok());
-                return Err(err);
+                return Err(crate::failure::rejection(response).await);
             }
             stream::parse(response, tx.as_ref()).await
         }

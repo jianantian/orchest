@@ -87,3 +87,66 @@ let correlation = ModelAttempt::current().map(|attempt| {
 宿主按同一批任务聚合全部根运行，包含返工和失败。示例假定验收一项，算出的 0.02 美元是每项合格交付可确认的费用小计。未验收任何交付、重复或缺失运行身份、没有任何报价时，单价返回 null。数值均为测试输入，不能用于估计线上收益。
 
 做实际交付分析时，先固定任务批次和验收版本。首过率按首次提交即合格的任务数除以全部任务数计算。累计费用按同批所有已确认账单去重求和，包含失败、取消、返工、摘要和辅助判断，再除以合格交付数。同时列出待核对调用数、缺价项和统计截止位置。没有合格交付或没有已知金额时不报单价。若凭证迟到或更正，按原调用更新并保留前次统计依据。已有账单覆盖的范围不要再叠加 SDK 报价。详见 [P3.3 接入验证](../iteration/sdk-productization/issues/021-attribution/verification.md)。
+
+## 失败诊断与恢复
+
+适用于开发分支，0.8.0 尚无这些字段。Rust 从主事件流读到 EOF 后检查
+`handle.outcome()`。Python 和 Node 检查 `await run.wait()` 的
+`run_failed` 分支。已有的 `kind` 仍描述运行结果，`diagnostic` 是可选的原因证据。
+旧事件和缺少证据的失败可能没有这个字段。子运行及重启前的失败不能代替最终根结果。
+
+### 模型请求
+
+Rust 显式绑定 Messages 或 Responses 后，可在 `ModelError::diagnostic()` 读取分类。
+拉取流的致命 `StreamEvent::Error` 在 `error.diagnostic_metadata["model_failure"]`
+提供同一内容。运行事件和根结果额外标记 `source`，例如
+
+```json
+{"source":"model","stage":"http","status":400,"category":"invalid_request_error","parameter":"temperature","retry_after_secs":null}
+```
+
+- `transport` 表示未取得响应，`timeout` 表示请求或读取超时，`http` 表示 HTTP 拒绝，`stream` 表示响应流损坏或上游报错。流错误的状态可能是兼容映射，按阶段区分。
+- 仅识别固定类别和参数。优先采用已知的 `error.code`，其次为已知的 `error.type`。不会从错误文本猜测参数。读取拒绝正文最多 16 KiB、1 秒，失败时仍保留状态与合法的 Retry-After 秒数或 HTTP 日期换算结果。
+- `model_retry` 描述一次失败尝试。已启用的重试策略可能使用 429 的延迟提示。不要据此另发重复请求。需要自行控制重试时关闭 SDK 重试策略。
+- 宿主可按授权筛选诊断供下一次请求使用。诊断不会自动写入对话、Session 事件或自动反馈汇总。其他预览事件、原始参数和自定义适配器文本仍应作为敏感数据处理。
+
+### 工具批次
+
+如果模型已返回完整的工具调用，但运行时在派发前拒绝了这一批，宿主可以从
+`run_failed.diagnostic` 取出纠正依据。例如第二项的 `n` 不符合工具声明时，可能收到
+
+```json
+{"source":"tool_batch","category":"invalid_arguments","call_index":1,"tool":"record","schema_path":"/properties/n/type","executed":false}
+```
+
+`call_index` 从零开始，指向本轮工具调用序列。整轮停止原因冲突时没有索引。
+`tool` 仅来自已暴露的注册工具。宿主应给工具和 schema 属性使用可公开的名称。
+`schema_path` 指向注册的 JSON Schema，不含参数值、调用 ID 或动态输入键。
+不能安全定位时返回 `null`。错误类型还包括选择约束、禁用并行、标识缺失或重复、
+名称缺失、schema 无效和工具不可用。单个不可用工具仍走原有的可恢复工具结果路径。
+协议解析在形成完整批次之前失败时，可能只有模型流诊断。
+
+`executed: false` 只代表被拒绝的这一批完全没有派发。先核对先前的
+[已提交结果](committed-results.md)和外部副作用，再决定要补做哪项。可将筛选后的
+分类、工具名和路径作为下一轮输入交给 agent，也可以交由人工处理。
+SDK 不会根据这份诊断自动重新提交批次。
+
+Rust 封装层要显式保留诊断，才能让上层使用。只取 `error` 字符串会丢失这些字段。
+
+```rust
+if let orchest::run::RunOutcome::Failed { diagnostic, .. } = handle.outcome()? {
+    match diagnostic.as_deref() {
+        Some(orchest::events::RunDiagnostic::ToolBatch(batch)) => {
+            // 只向授权的纠正流程提供 batch.category、batch.call_index 等字段。
+        }
+        Some(orchest::events::RunDiagnostic::Model(request)) => {
+            // 按 request.stage 和本次请求的结果决定后续处理。
+        }
+        _ => {} // 未知原因或旧事件
+    }
+}
+```
+
+升级时，构造 `ModelRetry`、`RunFailed` 或 `RunOutcome::Failed` 的 Rust 代码需要
+为没有证据的事件补 `diagnostic: None`，完整解构时可用 `..` 忽略新增字段。
+[完整验证示例](../../crates/orchest/tests/tool_rejection.rs)覆盖拒绝、回执保留和同一会话修正。

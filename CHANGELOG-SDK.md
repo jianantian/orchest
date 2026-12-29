@@ -13,6 +13,11 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Optional [failure diagnostics](docs/guide/host-diagnostics.md) on `model_retry` and `run_failed`, including the root result from `wait()`. No diagnostic is required for older or unrelated events.
+- Rejected tool batches report the category, zero-based call index, exposed tool name and safe schema path when known. The execution flag applies to that batch only.
+
 ## [0.8.0]
 
 Built with the Orchest 0.8.0 crates. See the [migration guide](docs/releases/0.8.0.md).

@@ -185,3 +185,46 @@ async fn failures_do_not_redirect_retry_or_echo_credentials() {
         }
     }
 }
+
+#[tokio::test]
+async fn isolated_failures_project_known_tokens_only() {
+    use orchest_protocol::ModelFailureStage::{Http, Stream, Transport};
+    for (api, _) in APIS {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = format!("http://{}", listener.local_addr().unwrap());
+        let adapter = bind_explicit(api, &root, KEY, MODEL).unwrap();
+        let opts = RequestOptions {
+            thinking: ThinkingLevel::Off,
+            ..Default::default()
+        };
+        let large = format!(
+            r#"{{"error":{{"type":"invalid_request_error","message":"{}"}}}}"#,
+            "x".repeat(16384)
+        );
+        for (status, body, stage, category, param) in [
+            (400,r#"{"error":{"type":"invalid_request_error","param":"tools","message":"private-test-credential"}}"#,Http,Some("invalid_request_error"),Some("tools")),
+            (429,r#"{"error":{"type":"private-test-credential","param":"private-test-credential"}}"#,Http,None,None),
+            (400,r#"{"error":{"type":"invalid_request_error","type":"api_error"}}"#,Http,None,None),
+            (400,large.as_str(),Http,None,None),
+            (400,"{",Http,None,None),
+            (200,"data: private-test-credential\n\n",Stream,None,None),
+            (200,"data: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"private-test-credential\"}}\n\n",Stream,Some("api_error"),None),
+        ] {
+            let line = format!("{status} Test\r\nRetry-After: 7");
+            let (_,result) = tokio::join!(exchange(&listener,body,&line),adapter.complete(&[], &[], &opts, None));
+            let err = result.unwrap_err();
+            let detail = err.diagnostic().unwrap();
+            assert_eq!(detail.stage,stage);
+            assert_eq!(detail.status,(stage==Http).then_some(status));
+            assert_eq!(detail.category.as_deref(),category);
+            assert_eq!(detail.parameter.as_deref(),param);
+            assert_eq!(detail.retry_after_secs,(stage==Http).then_some(7));
+            let text = format!("{err:?} {err}");
+            assert!(!text.contains(KEY) && !text.contains(&root));
+        }
+        drop(listener);
+        let err = adapter.complete(&[], &[], &opts, None).await.unwrap_err();
+        assert_eq!(err.diagnostic().unwrap().stage, Transport);
+        assert!(!format!("{err:?}").contains(&root));
+    }
+}

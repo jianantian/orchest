@@ -87,6 +87,23 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
         raise AssertionError("approval was not requested")
 
 
+    async def check_rejection() -> None:
+        def probe(n: int) -> str:
+            """Require an argument missing from the fixture."""
+            raise AssertionError("rejected tool was dispatched")
+
+        worker = agent()
+        worker.register_tool(probe, approval="never")
+        async with await worker.start_run("incomplete call") as run:
+            terminal = [event async for event in run][-1]
+            assert terminal["type"] == "run_failed"
+            assert terminal["diagnostic"] == {
+                "source": "tool_batch", "category": "invalid_arguments",
+                "tool": "probe", "call_index": 0, "schema_path": "/required",
+                "executed": False,
+            }
+            assert await run.wait() == terminal
+
     async def scenario() -> None:
         first = agent()
         with pytest.raises(RuntimeError, match="invalid .*messages.* entry"):
@@ -139,6 +156,7 @@ def test_async_run_streams_and_releases_its_agent(tmp_path: Path) -> None:
             assert (await run.wait())["type"] == "run_completed"
             assert events == fixture["expected"]
 
+        await check_rejection()
         calls = []
         agents = [agent(), agent()]
         def probe() -> str:
