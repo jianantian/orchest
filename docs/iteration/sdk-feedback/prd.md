@@ -8,7 +8,9 @@
 
 [F3–F4 多产品反馈与持续改进计划](feedback-loop.md) · [规划验收](issues/005-feedback-plan/spec.md)
 
-先确定三种来源的计数单位和窗口修订规则，再用同一组样本验收本地接收与故障恢复。F3.0、F3.1 优先。报告、Agent 复盘和真实修复复验随证据推进。现阶段无生产回流服务，宿主无需等待下一版 SDK。
+[F3.0 窗口契约](issues/006-window-contract/spec.md)分别统计请求、SDK 运行与产品验收。[F3.1 同机回流](issues/007-local-relay/results.md)已用 galac 隔离服务和合成流量验证，Motif、Murmur 已验证样本。接入见[同机操作手册](../../../examples/sdk-maturity/feedback-relay.md)。
+
+下一步先由产品确认计数位置和授权范围，再用独立分母核对持续覆盖。F3.2 按可比窗口生成报告，Agent 复盘和修复复验随证据推进。生产采集、跨机接收均未启用。
 
 ## 反馈从哪里来
 

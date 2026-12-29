@@ -105,6 +105,19 @@ def collect(inbox, now, period, slots, sdk, synthetic, prune=False):
         return {"status": "unavailable"}
 
 
+RECEIPT_STATES = ("running", "completed", "failed", "cancelled", "unknown")
+RECEIPT_COUNTERS = (*RECEIPT_STATES, "requests", "registered", "delivered", "replied")
+
+
+def receipt_row(row):
+    require(type(row) is dict and set(row) == {"end", *RECEIPT_COUNTERS})
+    for value in row.values():
+        count(value)
+    total = row["registered"]
+    require(total == sum(row[key] for key in RECEIPT_STATES))
+    require(row["requests"] >= total >= max(row["delivered"], row["replied"]))
+
+
 def receipts(batch, since, through, until, period, slots, sdk, synthetic):
     require(type(batch) is dict and set(batch) == {
         "schema", "sdk", "synthetic", "since", "through", "until", "period", "windows",
@@ -120,16 +133,10 @@ def receipts(batch, since, through, until, period, slots, sdk, synthetic):
     start = max(since, end - period * slots)
     windows = batch["windows"]
     require(type(windows) is list and len(windows) == (end - start) // period)
-    states = ("running", "completed", "failed", "cancelled", "unknown")
     for index, row in enumerate(windows, 1):
-        require(type(row) is dict and set(row) == {
-            "end", "requests", "registered", "delivered", "replied", *states,
-        })
-        require(count(row["end"]) == start + index * period)
-        total = count(row["registered"])
-        require(total == sum(count(row[key]) for key in states))
-        require(count(row["requests"]) >= total >= max(count(row["delivered"]), count(row["replied"])))
-    counters = (*states, "requests", "registered", "delivered", "replied")
+        receipt_row(row)
+        require(row["end"] == start + index * period)
+    counters = RECEIPT_COUNTERS
     totals = {key: sum(row[key] for row in windows) for key in counters}
     review = []
     if totals["requests"] > totals["registered"]:

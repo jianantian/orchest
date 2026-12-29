@@ -1,0 +1,22 @@
+# 反馈单窗契约 v1
+
+适用于独立维护任务。参见 [F3 计划](../../docs/iteration/sdk-feedback/feedback-loop.md)。用 Python 3.10+ 在本目录检查[五份合成窗口](feedback_samples.json)。
+
+```sh
+python3 -B -S feedback_contract.py feedback_samples.json
+python3 -B -S -m unittest test_feedback_contract test_feedback_pull test_feedback_report
+```
+
+离线工具检查数组中每个包的结构与内部一致性，不做身份认证或累计。实际接收时另用私有注册信息校验。只处理可信宿主在本机产生的授权汇总，禁止将样例中的标签当成真实部署信息。
+
+## 一个包对应一个来源的一个窗口
+
+- `schema` 为 1。`profile` 的字段必须与登记完全相符。当前入口为 galac/coordinator、motif/creation、murmur/organize。环境取 test、staging 或 production。样本取 synthetic 或 usage。sdk 和 host 为三段数字版本，policy 是正整数验收规则版本。一个实例、授权范围和互斥分区各用独立私有目录。
+- `period` 为 1 至 86400 秒。`window.end` 是 UTC 整秒，代表左闭右开区间 [end − period, end)。每次发送完整计数。`revision` 从 1 开始，重传不变，回执与业务验收可修订。SDK 只接受已封存的第 1 版。
+- `basis=receipts` 取 [宿主回执](README.md#持久化的宿主回执)的 windows 单行。每个登记对应一个运行状态。登记数不能超过独立请求数。送达和回复分别不超过登记。3 条请求的两次修订应保留最新的 3 条，不加成 6 条。
+- `basis=sdk` 取 [Window::seal](feedback_window.rs) 的单个文件。观察数与独立登记数可以不同，差值保留核对。累计 snapshot、在途窗口及多余字段均拒收。接纳截断的交叉计数单独保留。
+- `basis=tasks` 由产品按原任务创建时间关联并去重。window 带 schema、end、period、sdk、synthetic、counts、billing。counts 中 tasks 减 skipped 等于 accepted、rejected、partial、unassessed、pending 之和。首次合格 first_pass 不超过 first_assessed，后者不超过需判定任务数。kept_input、validated、write_conflicts 是旁证，不能再加进总数。写冲突指已通过校验但最终因冲突未保存的任务。
+
+Motif 按独立请求表核对 1 个创作任务和 3 个运行。保留原稿且用户未判定时标 unassessed。Murmur 跳过 1 次、校验后写冲突 1 次，合格保存为 0。产品需在本地测试分母，聚合后无法从运行数还原用户任务。无判定时首次判定覆盖为零，合格率未知。
+
+费用未知时 billing 为 null。有对账凭据时填写 currency（USD 或 CNY）、covered（已完整结算的需判定任务数）、micros（这些任务的全部尝试费用，百万分之一货币单位）。费用覆盖不足、业务未结或没有合格交付时不计算单位成本。不同币种分别核算。这里没有用户、项目、请求或模型名称字段。
