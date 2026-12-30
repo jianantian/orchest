@@ -20,3 +20,9 @@ python3 -B -S -m unittest test_feedback_contract test_feedback_pull test_feedbac
 Motif 按独立请求表核对 1 个创作任务和 3 个运行。保留原稿且用户未判定时标 unassessed。Murmur 跳过 1 次、校验后写冲突 1 次，合格保存为 0。产品需在本地测试分母，聚合后无法从运行数还原用户任务。无判定时首次判定覆盖为零，合格率未知。
 
 费用未知时 billing 为 null。有对账凭据时填写 currency（USD 或 CNY）、covered（已完整结算的需判定任务数）、micros（这些任务的全部尝试费用，百万分之一货币单位）。费用覆盖不足、业务未结或没有合格交付时不计算单位成本。不同币种分别核算。这里没有用户、项目、请求或模型名称字段。
+
+## 相邻采样的事件观察
+
+`basis=observations` 仅供 [Murmur 同机适配](feedback-murmur.md)。单独登记，接收端只收第 1 版。窗口只有 end、previous、observed 和固定字段的 counts。两个实际 UTC 采样点分别位于 [end − period, end) 和 [end, end + period)，间隔为 period 或 period + 1 秒。end 是采样周期的归档边界。计数取实际两点间的变化，跨午夜仍按 end 所属窗口归档，不能还原请求发生的确切时段。
+
+宿主原文件仅作为本地输入。每个采样周期最多一份观察包。接收端按 end 去重，重新读取不追加。请求启动、校验和保存可分处不同窗，日报分别计数，不推导验收、费用或版本对照。

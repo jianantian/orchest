@@ -7,6 +7,11 @@ from feedback_pull import coverage, receipt_row
 from feedback_report import count, require, unique
 
 ENTRY = {"galac": "coordinator", "motif": "creation", "murmur": "organize"}
+BASES = ("receipts", "sdk", "tasks", "observations")
+OBSERVATIONS = ("requests", "skipped", "full_pass", "partial_accept", "source_rejected",
+                "pre_start_failed", "model_failed", "precondition_failed", "interrupted_unknown",
+                "saved_full", "saved_partial", "write_conflicts", "save_failed",
+                "runs", "model_retries", "runs_with_gap")
 FINAL = ("accepted", "rejected", "partial", "unassessed", "pending")
 TASKS = ("tasks", "skipped", "first_assessed", "first_pass", *FINAL,
          "kept_input", "validated", "write_conflicts")
@@ -20,7 +25,9 @@ def profile(data):
     require(data["product"] in ENTRY and data["entry"] == ENTRY[data["product"]])
     require(data["environment"] in ("test", "staging", "production"))
     require(data["samples"] in ("synthetic", "usage"))
-    require(data["basis"] in ("receipts", "sdk", "tasks"))
+    require(data["basis"] in BASES)
+    if data["basis"] == "observations":
+        require(data["product"] == "murmur" and 5 <= count(data["period"]) <= 3600)
     require(0 < count(data["period"]) <= 86400 and 0 < count(data["policy"]) < 2**31)
     for key in ("sdk", "host"):
         v = data[key]
@@ -63,6 +70,15 @@ def validate(packet, expected):
     elif expected["basis"] == "sdk":
         require(packet["revision"] == 1)
         coverage(row, row["end"], expected["period"], expected["sdk"], expected["samples"] == "synthetic")
+    elif expected["basis"] == "observations":
+        require(packet["revision"] == 1 and set(row) == {"end", "previous", "observed", "counts"})
+        p = expected["period"]
+        start, stop = count(row["previous"]), count(row["observed"])
+        require(row["end"] - p <= start < row["end"] <= stop < row["end"] + p)
+        require(p <= stop - start <= p + 1)
+        require(type(row["counts"]) is dict and set(row["counts"]) == set(OBSERVATIONS))
+        for value in row["counts"].values():
+            count(value)
     else:
         task_counts(row, expected)
     return row
@@ -72,7 +88,7 @@ def counters(meta, row):
     """Only additive counters. Keep the root/decision intersection for truncation review."""
     if meta["basis"] == "receipts":
         return {k: v for k, v in row.items() if k != "end"}
-    if meta["basis"] == "tasks":
+    if meta["basis"] in ("tasks", "observations"):
         return row["counts"]
     r = coverage(row, row["end"], meta["period"], meta["sdk"], meta["samples"] == "synthetic")
     return {"started": r["started"], "write_errors": r["write_errors"],

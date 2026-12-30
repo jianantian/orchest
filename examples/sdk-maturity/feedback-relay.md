@@ -50,7 +50,7 @@ cat "$scope/report.json"
 
 1. 操作者先确认获准的产品、实例、项目范围、接收人、字段、保留时间和到期时间。每个互斥分区、入口、来源及版本组合使用全新目录。真实使用需明确授权，产品与工具同步选择 usage。默认用 synthetic 预演。部署版本和验收规则有变化时切换目录，不要改写既有登记。
 2. 用 init 创建授权。host 与 sdk 按实际制品填写三段数字。policy 标记业务判定版本。environment 取 test、staging 或 production。时间均为 UTC 整秒，until 最多为 7 天后。跳过授权时的部分窗口，授权须长于首个完整窗口。slots 是发送端最多保留的近期窗口数（1–360），history 是接收端重算的窗口数（slots 至 4096）。两者均受授权期限制。
-3. 只给产品生产者提供范围凭据。按下表写入 `$scope/source`。检查 enabled 为本次授权的空普通文件，过期或标记撤销后立即停写。在同目录写 0600 临时文件，发布前再次核对授权，再原子替换。绝不在请求路径等待采集完成。产品与操作员负责在输出前抑制敏感小样本，不用假零值代替。
+3. Murmur 的本地发布器有独立授权与停用流程，使用 [observations 手册](feedback-murmur.md)。其他来源只给产品生产者提供范围凭据。按下表写入 `$scope/source`。检查 enabled 为本次授权的空普通文件，过期或标记撤销后立即停写。在同目录写 0600 临时文件，发布前再次核对授权，再原子替换。绝不在请求路径等待采集完成。产品与操作员负责在输出前抑制敏感小样本，不用假零值代替。
 4. 用同一可信系统用户分别运行 send 和 receive。每个角色每个目录一个实例。省略 poll 时只处理一轮，可接已有定时任务。持续轮询时建议间隔明显短于窗口，例如 300 秒窗口配 15 秒轮询。先启接收端可检出发送者完全停机。让外部监督进程独立检查进程退出和报告修改时间。
 5. 维护端只读 report.json。对照独立业务分母执行下方检查，保存到授权范围外或传给 Agent 前需另行确认。停用时先停止宿主发布，运行 revoke 并确认三个进程退出，检查报告和残留文件。重新启用必须新建目录。
 
@@ -58,6 +58,7 @@ cat "$scope/report.json"
 |---|---|---|
 | galac / receipts | 复用项目服务的 coordinator_feedback.py，目的目录为 source，输出 receipts.json | 生产者与 init 的 period、slots、until、sdk、samples 相同。生产者持有只读 PostgreSQL 权限，接收端只看计数。回执按原请求窗重查，禁止回滚发布旧快照 |
 | Motif / sdk | [Window::seal](feedback_window.rs) 输出 window-END.json | 主流排空后每窗仅封存一次。按业务请求另建 tasks 目录核对用户交付，阶段数不能算入请求数 |
+| Murmur / observations | 服务在 source 原子替换 snapshot.json | [专用实例](feedback-murmur.md)按相邻采样点观察事件变化。发布与维护需分别授权和停用，不参与任务验收和版本对照 |
 | Motif 或 Murmur / tasks | 将[样例](feedback_samples.json)中的单个 tasks 包写到 window-END.json | END 为窗口末尾的 UTC 秒数。保留独立请求分母。完整替换同窗时严格递增 revision，同一修订只能有一个值。跨进程持久保存修订号，状态丢失后先核对再恢复 |
 
 ## 日报和版本对照

@@ -11,7 +11,8 @@ import sqlite3
 import time
 
 import feedback_daily as daily
-from feedback_contract import ENTRY, INVALID, profile
+import feedback_murmur
+from feedback_contract import BASES, ENTRY, INVALID, profile
 from feedback_pull import collect_receipts, enabled, private, read_private, replace_report
 from feedback_report import count, require
 from feedback_store import database, encode, flush, stage_receipt, store, summarize
@@ -119,7 +120,9 @@ def stage(queue, root, grant, now, through):
                 if match and int(match[1]) <= cutoff:
                     file.unlink(missing_ok=True)
         with queue:
-            if through <= grant["since"]:
+            if meta["basis"] == "observations":
+                status = feedback_murmur.stage(queue, source, grant, now, through)
+            elif through <= grant["since"]:
                 status = "warming"
             elif meta["basis"] == "receipts":
                 result = collect_receipts(source, now, period, grant["slots"], meta["sdk"],
@@ -207,7 +210,8 @@ def tick(root, action, *, with_daily=False):
                         digest = dict(rule=daily.RULE, generated=now, profile=grant["profile"],
                                       source=report["source"], dropped=report["dropped"],
                                       days=daily.days(history, grant, now))
-        if not active(root, grant):
+        stopped = grant["profile"]["basis"] == "observations" and status == "disabled"
+        if stopped or not active(root, grant):
             return revoke(root)
         if action == "receive":
             if with_daily:
@@ -231,7 +235,7 @@ def main():
     init.add_argument("directory", type=Path)
     init.add_argument("--product", choices=ENTRY, required=True)
     init.add_argument("--environment", choices=("test", "staging", "production"), required=True)
-    init.add_argument("--basis", choices=("receipts", "sdk", "tasks"), required=True)
+    init.add_argument("--basis", choices=BASES, required=True)
     init.add_argument("--samples", choices=("synthetic", "usage"), required=True)
     for option in ("sdk", "host"):
         init.add_argument("--" + option, type=version, required=True)
