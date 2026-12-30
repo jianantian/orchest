@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Built-in streaming ASR supports optional startup and finish deadlines and explicit [cancellation](docs/guide/asr-reliability.md) (#566).
+
 ## [0.11.0]
 
 See the [upgrade guide](docs/releases/0.11.0.md).

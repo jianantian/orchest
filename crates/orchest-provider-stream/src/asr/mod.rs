@@ -6,6 +6,7 @@
 //! live transport; the per-vendor streaming dialects (deepgram/soniox/…) follow.
 
 pub mod aliyun;
+mod control;
 pub mod deepgram;
 pub mod elevenlabs;
 pub mod soniox;

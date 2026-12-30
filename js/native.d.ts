@@ -35,6 +35,7 @@ export class NativeGeneration {
 export class NativeAsrStream {
   sendAudio(audio: Uint8Array): Promise<void>;
   finalize(): Promise<void>;
+  cancel(): void;
   finish(): void;
   wait(): Promise<void>;
 }

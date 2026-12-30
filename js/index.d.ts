@@ -143,6 +143,8 @@ declare class AsrStream {
      * @returns {Promise<void>}
      */
     finalize(): Promise<void>;
+    /** Abort the session. An active stream reports cancellation through wait(). */
+    cancel(): void;
     /** @returns {void} */
     finish(): void;
     /** @returns {Promise<void>} */

@@ -224,14 +224,45 @@ pub enum StreamEvent {
 #[derive(Debug)]
 pub struct EventStream {
     inner: mpsc::Receiver<StreamEvent>,
+    cancellation: Option<StreamCancellation>,
     voice_usage: Option<tokio::sync::oneshot::Receiver<crate::VoiceUsage>>,
 }
 
+/// Independent of the audio queue. Clones signal the same session.
+#[derive(Debug, Default, Clone)]
+pub struct StreamCancellation(std::sync::Arc<tokio::sync::Notify>);
+
+impl StreamCancellation {
+    /// Stop the producer without waiting for it to drain audio.
+    pub fn cancel(&self) {
+        self.0.notify_one();
+    }
+
+    /// For the single producer supervising this stream.
+    #[doc(hidden)]
+    pub async fn cancelled(&self) {
+        self.0.notified().await;
+    }
+}
+
 impl EventStream {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_cancellation(mut self, cancellation: StreamCancellation) -> Self {
+        self.cancellation = Some(cancellation);
+        self
+    }
+
+    /// Built-in ASR streams offer cancellation even while waiting for the last result.
+    pub fn cancellation_handle(&self) -> Option<StreamCancellation> {
+        self.cancellation.clone()
+    }
+
     pub fn new(inner: mpsc::Receiver<StreamEvent>) -> Self {
         Self {
             inner,
             voice_usage: None,
+            cancellation: None,
         }
     }
 

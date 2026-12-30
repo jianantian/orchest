@@ -206,9 +206,10 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
     mut transport: T,
     sample_rate: u32,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     let mut mapper = ElevenLabsMapper::new();
     let mut input_open = true;
     let mut input_finished = false;
@@ -228,6 +229,7 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
+                    events.finishing();
                     input_finished = transport
                         .send(WsFrame::Text(build_audio_message(&[], true, sample_rate)))
                         .await.is_ok();
@@ -390,7 +392,23 @@ impl Asr for ElevenLabsAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl ElevenLabsAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
@@ -436,13 +454,15 @@ impl Asr for ElevenLabsAsr {
             crate::metering::pcm16(request.format, 16_000, 1),
             None,
         );
-        tokio::spawn(run_elevenlabs_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            16_000,
-            input_rx,
-            events_tx,
-            meter,
-        ));
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_elevenlabs_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                16_000,
+                input_rx,
+                events_tx,
+                meter,
+            )
+        });
         Ok(RealtimeHandle {
             input: input_tx,
             events,

@@ -108,6 +108,22 @@ impl Asr for Realtime {
         &self,
         request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl Realtime {
+    async fn open_stream(
+        &self,
+        request: StreamingTranscribeRequest,
+        control: super::control::Control,
+    ) -> Result<RealtimeHandle, ProtocolError> {
         let config = options::prepare(request)?;
         let mut ws = self
             .url
@@ -123,9 +139,12 @@ impl Asr for Realtime {
             .await
             .map_err(|_| expired())?
             .map_err(|err| failed(&format!("ASR connection failed: {err}")))?;
-        timeout(FINALIZE_TIMEOUT, start(WsDuplex::new(socket), config))
-            .await
-            .map_err(|_| expired())?
+        timeout(
+            FINALIZE_TIMEOUT,
+            start(WsDuplex::new(socket), config, control),
+        )
+        .await
+        .map_err(|_| expired())?
     }
 }
 
@@ -172,6 +191,7 @@ fn upstream(event: &Value) -> ProtocolError {
 async fn start(
     mut ws: impl ByteDuplex + 'static,
     config: options::Config,
+    control: super::control::Control,
 ) -> Result<RealtimeHandle, ProtocolError> {
     send(&mut ws, "session.create", config.payload).await?;
     let reply = read(&mut ws).await?;
@@ -186,7 +206,7 @@ async fn start(
     };
     let (input, rx) = mpsc::channel(32);
     let (tx, events) = EventStream::channel(64);
-    let (mut meter, events) = VoiceMeter::attach(events, PROVIDER, MODEL, config.pcm, None);
+    let (meter, events) = VoiceMeter::attach(events, PROVIDER, MODEL, config.pcm, None);
     for event in [
         LifecycleEvent::RouteSelected {
             provider: PROVIDER.into(),
@@ -199,15 +219,12 @@ async fn start(
     ] {
         let _ = tx.send(StreamEvent::Lifecycle(event)).await;
     }
-    tokio::spawn(async move {
+    control.spawn(tx, meter, |tx, mut meter| async move {
         let mut state = State {
             vad: config.vad,
             ..State::default()
         };
-        let result = tokio::select! {
-            _ = tx.closed() => { meter.cancel(); return; }
-            result = state.run(ws, rx, &tx, &mut meter) => result,
-        };
+        let result = state.run(ws, rx, &tx, &mut meter).await;
         for pending in state.pending {
             if pending.deadline.is_some() {
                 let error = result
@@ -273,7 +290,7 @@ impl State {
         &mut self,
         mut ws: impl ByteDuplex,
         mut rx: mpsc::Receiver<SessionInput>,
-        tx: &mpsc::Sender<StreamEvent>,
+        tx: &super::control::Output,
         meter: &mut VoiceMeter,
     ) -> Result<(), ProtocolError> {
         let mut closing = None;
@@ -306,6 +323,7 @@ impl State {
                         continue;
                     }
                     end @ (None | Some(SessionInput::Interrupt)) => {
+                        tx.finishing();
                         if end.is_some() { meter.cancel(); }
                         send(&mut ws, "session.close", json!({})).await?;
                         closing = Some(Instant::now() + FINALIZE_TIMEOUT);

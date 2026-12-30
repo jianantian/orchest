@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Built-in streaming ASR supports optional startup and finish deadlines and explicit [cancellation](docs/guide/asr-reliability.md) (#566).
+
 ## [0.11.0]
 
 Built with the Orchest 0.11.0 crates. See the [upgrade guide](docs/releases/0.11.0.md).

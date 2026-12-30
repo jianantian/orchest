@@ -336,10 +336,11 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
     run_task: String,
     finish_task: String,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     ready: oneshot::Sender<Result<(), ProtocolError>>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     if transport.send(WsFrame::Text(run_task)).await.is_err() {
         let _ = ready.send(Err(ProtocolError::new(
             ErrorCode::ProviderStreamError,
@@ -408,6 +409,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
+                    events.finishing();
                     if transport.send(WsFrame::Text(finish_task.clone())).await.is_err() {
                         let _ = events.send(StreamEvent::Error {
                             error: ProtocolError::new(
@@ -604,7 +606,23 @@ impl Asr for AliyunAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl AliyunAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
@@ -672,15 +690,17 @@ impl Asr for AliyunAsr {
                 .then_some(QWEN_STREAM_PRICE),
         );
         let (ready_tx, ready_rx) = oneshot::channel();
-        tokio::spawn(run_aliyun_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            run_task,
-            finish_task,
-            input_rx,
-            events_tx,
-            ready_tx,
-            meter,
-        ));
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_aliyun_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                run_task,
+                finish_task,
+                input_rx,
+                events_tx,
+                ready_tx,
+                meter,
+            )
+        });
         ready_rx.await.map_err(|_| {
             ProtocolError::new(
                 ErrorCode::ProviderStreamError,

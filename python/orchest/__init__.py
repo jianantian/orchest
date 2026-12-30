@@ -543,6 +543,10 @@ class AsrStream:
         session is already finishing or closed."""
         await self._native.finalize()
 
+    def cancel(self) -> None:
+        """Abort the session. An active stream reports cancellation through wait()."""
+        self._native.cancel()
+
     def finish(self) -> None:
         """Close the input side. Calling this more than once is safe."""
         self._native.finish()
@@ -578,7 +582,11 @@ async def start_asr_stream(
 
     ``provider`` is a provider name such as ``"deepgram"`` and ``model`` its
     model id; with neither, the default Aliyun streaming model is used, and
-    with only ``provider``, that provider's streaming model."""
+    with only ``provider``, that provider's streaming model.
+
+    Set ``options["orchest_stream"]`` for optional ``startup_timeout_ms`` and
+    ``finish_timeout_ms``. A callback exception cancels the active stream
+    and is re-raised by ``wait()``."""
     callback_error: list[BaseException] = []
     native_holder: list[_NativeAsrStream] = []
 
@@ -594,7 +602,7 @@ async def start_asr_stream(
         except BaseException as error:
             callback_error.append(error)
             if native_holder:
-                native_holder[0].finish()
+                native_holder[0].cancel()
 
     native = await _start_asr_stream(
         format,
@@ -611,7 +619,7 @@ async def start_asr_stream(
     )
     native_holder.append(native)
     if callback_error:
-        native.finish()
+        native.cancel()
     return AsrStream(native, callback_error)
 
 __all__ = [

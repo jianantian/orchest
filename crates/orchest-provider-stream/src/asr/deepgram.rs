@@ -332,9 +332,10 @@ struct Alternative {
 pub async fn run_deepgram_stream<T: ByteDuplex>(
     mut transport: T,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     let mut mapper = DeepgramMapper::new();
     let mut input_open = true;
     let mut input_finished = false;
@@ -359,6 +360,7 @@ pub async fn run_deepgram_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
+                    events.finishing();
                     input_finished = transport
                         .send(WsFrame::Text(CLOSE_STREAM_FRAME.to_string()))
                         .await.is_ok();
@@ -523,7 +525,23 @@ impl Asr for DeepgramAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl DeepgramAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
@@ -569,12 +587,14 @@ impl Asr for DeepgramAsr {
             (self.config.model == "nova-3" && self.config.ws_url == DEFAULT_WS_URL)
                 .then_some(NOVA_3_PRICE),
         );
-        tokio::spawn(run_deepgram_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            input_rx,
-            events_tx,
-            meter,
-        ));
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_deepgram_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                input_rx,
+                events_tx,
+                meter,
+            )
+        });
         Ok(RealtimeHandle {
             input: input_tx,
             events,

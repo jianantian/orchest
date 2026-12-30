@@ -16,6 +16,8 @@ function loadSdkWithStart(start) {
 function fakeSession(finalizeError) {
   return {
     finished: false,
+    cancelled: false,
+    cancel() { this.cancelled = true; },
     finalized: 0,
     chunks: [],
     async sendAudio(audio) {
@@ -97,7 +99,7 @@ test("wait rethrows the first callback exception and suppresses later callbacks"
       throw marker;
     },
   );
-  assert.equal(session.finished, true);
+  assert.equal(session.cancelled, true);
   assert.equal(calls, 1);
   await assert.rejects(stream.wait(), (error) => error === marker);
 });
@@ -243,4 +245,13 @@ test("Aliyun ASR returns the service error and preserves extension fields", asyn
   } finally {
     server.close();
   }
+});
+
+test("ASR cancel uses the native cancellation path independently of finish", async () => {
+  const session = fakeSession();
+  const sdk = loadSdkWithStart(async () => session);
+  const stream = await sdk.startAsrStream({ format: "pcm", sampleRate: 16000 }, () => {});
+  stream.cancel();
+  assert.equal(session.cancelled, true);
+  assert.equal(session.finished, false);
 });

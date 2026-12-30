@@ -383,9 +383,10 @@ impl VolcengineMapper {
 pub async fn run_asr_stream<T: ByteDuplex>(
     mut transport: T,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     let mut mapper = VolcengineMapper::new();
     let mut input_open = true;
     loop {
@@ -408,6 +409,7 @@ pub async fn run_asr_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
+                    events.finishing();
                     let _ = transport.send(WsFrame::Binary(build_audio_frame(&[], true))).await;
                 }
                 // Text / tool-result are not part of the ASR send side.
@@ -598,7 +600,23 @@ impl Asr for VolcengineAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl VolcengineAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if request
@@ -678,12 +696,9 @@ impl Asr for VolcengineAsr {
             }))
             .await;
 
-        tokio::spawn(run_asr_stream(
-            crate::fixture::live(duplex),
-            input_rx,
-            events_tx,
-            meter,
-        ));
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_asr_stream(crate::fixture::live(duplex), input_rx, events_tx, meter)
+        });
 
         Ok(RealtimeHandle {
             input: input_tx,

@@ -143,6 +143,14 @@ export type AsrStreamInput = Omit<AsrStreamOptions, "format"> & {
 };
 
 export interface AsrStreamOptions extends TranscribeOptions {
+  /** Only the orchest_stream object is reserved here. Other keys remain provider options. */
+  options?: Record<string, unknown> & {
+    orchest_stream?: {
+      startup_timeout_ms?: number;
+      finish_timeout_ms?: number;
+      [key: string]: unknown;
+    };
+  };
   sampleRate: number;
   context?: AsrContextMessage[];
 }

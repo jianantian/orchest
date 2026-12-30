@@ -7,6 +7,7 @@ import pytest
 
 class FakeNativeStream:
     def __init__(self, finalize_error: BaseException | None = None) -> None:
+        self.cancelled = False
         self.finished = False
         self.finalized = 0
         self.finalize_error = finalize_error
@@ -23,6 +24,9 @@ class FakeNativeStream:
         if self.finished:
             raise RuntimeError("ASR session is finishing or closed")
         self.chunks.append(audio)
+
+    def cancel(self) -> None:
+        self.cancelled = True
 
     def finish(self) -> None:
         self.finished = True
@@ -93,7 +97,7 @@ def test_realtime_callback_error_is_rethrown_by_wait(monkeypatch) -> None:
             sample_rate=16_000,
             on_event=on_event,
         )
-        assert native.finished
+        assert native.cancelled
         try:
             await stream.wait()
         except RuntimeError as error:
@@ -340,3 +344,21 @@ def test_aliyun_asr_forwards_options_and_returns_upstream_error() -> None:
     error = caught.value
     assert error.status == 400
     assert error.upstream == {"code": body["code"], "message": body["message"], "body": body}
+
+
+def test_stream_cancel_signals_native_session(monkeypatch):
+    session = FakeNativeStream()
+
+    async def fake_start(*args, **kwargs):
+        return session
+
+    monkeypatch.setattr(orchest, "_start_asr_stream", fake_start)
+
+    async def run():
+        stream = await orchest.start_asr_stream(
+            format="pcm", sample_rate=16000, on_event=lambda event: None
+        )
+        stream.cancel()
+        assert session.cancelled and not session.finished
+
+    asyncio.run(run())
