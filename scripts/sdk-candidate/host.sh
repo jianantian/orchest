@@ -18,8 +18,8 @@ p = Path('crates/galac-server/Cargo.toml')
 pins = re.compile(r'(?m)^(orchest(?:-protocol|-provider)? = (?:\{ version = )?"=)([^"]+)"')
 text = p.read_text()
 versions = [v for _, v in pins.findall(text)]
-if len(versions) != 3 or len(set(versions)) != 1 or versions[0] not in ('0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0'):
-    raise SystemExit(f'expected three matching 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0 or 0.9.0 pins, got {versions}')
+if len(versions) != 3 or len(set(versions)) != 1 or versions[0] not in ('0.4.0','0.5.0','0.6.0','0.7.0','0.8.0','0.9.0','0.10.0'):
+    raise SystemExit(f'expected three matching 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.8.0, 0.9.0 or 0.10.0 pins, got {versions}')
 print(f'galac-server: {versions[0]} -> {sys.argv[1]}')
 p.write_text(pins.sub(lambda m: m[1]+sys.argv[1]+'"', text))
 engine = Path("crates/multivac/Cargo.toml")

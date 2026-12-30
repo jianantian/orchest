@@ -13,6 +13,10 @@ from.
 
 ## [Unreleased]
 
+## [0.11.0]
+
+Built with the Orchest 0.11.0 crates. See the [upgrade guide](docs/releases/0.11.0.md).
+
 ### Changed
 
 - Aliyun ASR forwards provider options without enforcing model-specific

@@ -14,6 +14,10 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+## [0.11.0]
+
+See the [upgrade guide](docs/releases/0.11.0.md).
+
 ### Changed
 
 - Aliyun ASR forwards provider options without enforcing model-specific
@@ -750,7 +754,8 @@ Release candidate for 1.0.0, with the same feature set as the 1.0.0 entry
 in [CHANGELOG.md](CHANGELOG.md#100). Published so crates.io users can try
 the lockstep crates before the final release.
 
-[Unreleased]: https://github.com/jianantian/orchest/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/jianantian/orchest/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/jianantian/orchest/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/jianantian/orchest/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/jianantian/orchest/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/jianantian/orchest/compare/v0.7.0...v0.8.0

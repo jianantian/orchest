@@ -1,4 +1,4 @@
-//! Host-side example for Orchest 0.10.0. One collector and private output per process.
+//! Host-side example for Orchest 0.11.0. One collector and private output per process.
 use orchest::{events::RuntimeEvent, model::StopReason, run::RunOutcome};
 use serde_json::{json, Value};
 use std::{

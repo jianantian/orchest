@@ -19,7 +19,7 @@ echo '{"private":true}' > package.json
 # Use the independent candidate registry only when explicitly requested.
 if [[ -n ${ORCHEST_CANDIDATE_DIR:-} ]]; then
     candidate=$ORCHEST_CANDIDATE_DIR
-    [[ $(cat "$candidate/VERSION") == 0.10.0 ]]
+    [[ $(cat "$candidate/VERSION") == 0.11.0 ]]
     (cd "$candidate/packages" && shasum -a 256 -c ../SHA256SUMS)
     mkdir .cargo
     cp "$candidate/mirror.toml" .cargo/config.toml
@@ -27,14 +27,14 @@ if [[ -n ${ORCHEST_CANDIDATE_DIR:-} ]]; then
     uv pip install --python "$ORCHEST_TEST_PYTHON" --no-index "$candidate"/packages/*.whl
     node_sdk=("$candidate"/packages/*.tgz)
 else
-    uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.10.0'
-    node_sdk=(orchest-sdk@0.10.0)
+    uv pip install --python "$ORCHEST_TEST_PYTHON" 'orchest-py==0.11.0'
+    node_sdk=(orchest-sdk@0.11.0)
 fi
 npm install --ignore-scripts --no-audit --no-fund --include=optional --save-exact \
     "${node_sdk[@]}" typescript@7.0.2 @types/node@26.6.2
 export ORCHEST_TEST_NODE="$PWD/node_modules/orchest-sdk"
-"$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.10.0"'
-node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.10.0")'
+"$ORCHEST_TEST_PYTHON" -c 'import orchest, importlib.metadata as m; assert m.version("orchest-py") == "0.11.0"'
+node -e 'require("orchest-sdk"); require("node:assert/strict").equal(require("./node_modules/orchest-sdk/package.json").version,"0.11.0")'
 
 cp "$here"/{delivery.ts,delivery.py,delivery.rs,feedback.rs,feedback_window.rs,atomic.ts,atomic.py,atomic.rs,check.py,handoff.rs,handoff.py} .
 cp "$here"/{feedback_report.py,feedback_pull.py,feedback_demo.py,test_feedback_report.py,test_feedback_pull.py} .
@@ -72,9 +72,9 @@ default = ["sqlite-session"]
 sqlite-session = ["orchest/sqlite-session"]
 
 [dependencies]
-orchest = { version = "=0.10.0", features = ["atif"] }
-orchest-protocol = "=0.10.0"
-orchest-provider = { version = "=0.10.0", features = ["llm"] }
+orchest = { version = "=0.11.0", features = ["atif"] }
+orchest-protocol = "=0.11.0"
+orchest-provider = { version = "=0.11.0", features = ["llm"] }
 async-trait = "0.1"
 serde_json = "1"
 tempfile = "3"
@@ -91,7 +91,7 @@ packages = [p for p in json.loads(Path("resolved.json").read_text())["packages"]
 assert {"orchest", "orchest-protocol"} <= {p["name"] for p in packages}
 for p in packages:
     assert p["source"] == "registry+https://github.com/rust-lang/crates.io-index", p["name"]
-    assert p["version"] == "0.10.0", p["name"]
+    assert p["version"] == "0.11.0", p["name"]
 PY
 # Include installed-package recovery and readback cases ignored in workspace runs.
 cargo test --locked --tests -- --include-ignored
