@@ -363,6 +363,7 @@ fn qwen_31_capabilities_match_catalog_filters_and_live_descriptors() {
             (LanguageHints, true),
             (Context, true),
             (VadModel, streaming),
+            (SegmentTiming, streaming),
             (SpeechNoiseThreshold, streaming),
             (MaxSentenceSilence, streaming),
             (IntermediateResultEnabled, message),

@@ -29,3 +29,13 @@ elapsed_ms 内的值都是相对本次启动的单调毫秒偏移，未发生的
 | terminal_ms | 驱动观察到终止，包含错误与取消 |
 
 当最后一次定稿晚于结束帧时，二者之差反映收尾期间的定稿等待。terminal_ms 减去 last_commit_ms 可以发现尾句已到、会话尚未关闭的情况。音频发送前的宿主排队、回调耗时应由宿主另测。慢消费者可能对驱动产生背压，以上差值不能单独认定为供应商推理时间。
+
+## 音频时间戳
+
+用 `options.orchest_stream.timing = true` 单独开启。阿里云 run-task 和火山引擎 openspeech 在具有偏移的快照前发送 extras，data 示例为：
+
+```json
+{"type":"segment_timing","segment_id":"s7","begin_ms":0,"end_ms":null}
+```
+
+按同一会话、同一 segment_id 对应紧随的转写。两端都缺失时没有该事件，缺一端时该端为 null。时间来自音频时间轴，不能直接从单调时钟相减。上游修订时间时继续用原 ID 覆盖。不要从 ID 推断时间。需要预检可查询 AsrCapability::SegmentTiming 或用 options.require_capabilities 指定 segment_timing。该能力表示适配器支持映射，具体帧可能没有偏移。

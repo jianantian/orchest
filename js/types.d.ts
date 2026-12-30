@@ -150,6 +150,8 @@ export interface AsrStreamOptions extends TranscribeOptions {
       finish_timeout_ms?: number;
       /** Emit a content-free session summary via extras. */
       diagnostics?: boolean;
+      /** Request audio offsets for segment snapshots where available. */
+      timing?: boolean;
       [key: string]: unknown;
     };
   };

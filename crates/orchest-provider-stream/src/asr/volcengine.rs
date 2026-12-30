@@ -114,10 +114,8 @@ pub struct VolcengineResult {
 pub struct VolcengineUtterance {
     pub text: String,
     pub definite: bool,
-    // A segment starting at the beginning of the stream may omit zero.
-    #[serde(default)]
-    pub start_time: i32,
-    pub end_time: i32,
+    pub start_time: Option<i32>,
+    pub end_time: Option<i32>,
     pub words: Option<Vec<VolcengineWord>>,
     #[serde(default)]
     pub additions: Option<Value>,
@@ -227,8 +225,13 @@ fn parse_server_response(
 /// and <https://www.volcengine.com/docs/6561/1354869>.
 pub const CLIENT_FINALIZE: bool = false;
 
-pub(crate) const CATALOG_EXT: AsrCatalogExt =
-    AsrCatalogExt::direct("openspeech_asr_ws", &[AsrCapability::ServerEndpointing]);
+pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
+    "openspeech_asr_ws",
+    &[
+        AsrCapability::ServerEndpointing,
+        AsrCapability::SegmentTiming,
+    ],
+);
 
 /// Fixed segment id for the rolling-text fallback branch: a response with no
 /// utterance list carries no native segment identity, so all of it maps to one
@@ -255,7 +258,7 @@ pub struct VolcengineMapper {
     /// Outstanding (segment number, last snapshot) in speech order.
     pending: Vec<(u64, String)>,
     /// Exact final replays only. Timing never identifies an open segment.
-    committed: std::collections::HashSet<(i32, i32, String)>,
+    committed: std::collections::HashSet<(i32, Option<i32>, String)>,
     /// Last emitted rolling (text, committed).
     rolling: Option<(String, bool)>,
 }
@@ -266,10 +269,14 @@ impl VolcengineMapper {
     }
 
     fn update_utterance(&mut self, position: usize, utt: &VolcengineUtterance) -> Option<u64> {
+        // Without an end offset, two identical utterances may be genuine repetitions.
         if utt.definite
-            && !self
-                .committed
-                .insert((utt.start_time, utt.end_time, utt.text.clone()))
+            && utt.end_time.is_some()
+            && !self.committed.insert((
+                utt.start_time.unwrap_or_default(),
+                utt.end_time,
+                utt.text.clone(),
+            ))
         {
             return None;
         }
@@ -293,6 +300,10 @@ impl VolcengineMapper {
 
     /// Project one frame onto events for what changed since the previous frame.
     pub fn map(&mut self, frame: VolcengineFrame) -> Vec<StreamEvent> {
+        self.map_with_timing(frame, false)
+    }
+
+    fn map_with_timing(&mut self, frame: VolcengineFrame, timing: bool) -> Vec<StreamEvent> {
         match frame {
             VolcengineFrame::ServerResponse {
                 payload, is_last, ..
@@ -313,6 +324,13 @@ impl VolcengineMapper {
                                     segment_id: Some(format!("utt{id}")),
                                     update_kind: TranscriptUpdateKind::Snapshot,
                                 });
+                                if timing {
+                                    events.extend(super::timing_event(
+                                        &segment,
+                                        utt.start_time.map(i64::from),
+                                        utt.end_time.map(i64::from),
+                                    ));
+                                }
                                 events.push(StreamEvent::Transcript {
                                     text: utt.text,
                                     stability: if utt.definite {
@@ -435,7 +453,7 @@ pub async fn run_asr_stream<T: ByteDuplex>(
                             VolcengineFrame::ServerResponse { is_last: true, .. }
                         );
                         let failed = matches!(&frame, VolcengineFrame::ErrorResponse { .. });
-                        for event in mapper.map(frame) {
+                        for event in mapper.map_with_timing(frame, events.timing) {
                             if events.send(event).await.is_err() {
                                 return;
                             }
@@ -896,8 +914,8 @@ mod tests {
         VolcengineUtterance {
             text: text.into(),
             definite,
-            start_time,
-            end_time: start_time + 500,
+            start_time: Some(start_time),
+            end_time: Some(start_time + 500),
             words: None,
             additions: None,
         }
@@ -997,6 +1015,42 @@ mod tests {
                 StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
             ] if segment == turn && segment.segment_id.as_deref() == Some(id)));
         }
+    }
+
+    #[test]
+    fn missing_offsets_do_not_turn_repeated_speech_into_a_replay() {
+        let mut mapper = VolcengineMapper::new();
+        for id in ["utt0", "utt1"] {
+            let mut item = utterance("yes", true, 0);
+            item.start_time = None;
+            item.end_time = None;
+            let events =
+                mapper.map_with_timing(server(false, utterances_payload(vec![item])), true);
+            assert!(
+                matches!(&events[..],[StreamEvent::Transcript{segment:Some(s),..},StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech{..})] if s.segment_id.as_deref()==Some(id))
+            );
+        }
+    }
+
+    #[test]
+    fn timing_distinguishes_missing_start_from_zero_and_skips_replays() {
+        let mut mapper = VolcengineMapper::new();
+        let mut draft = utterance("hello", false, 0);
+        draft.start_time = None;
+        let stable = utterance("hello", true, 0);
+        for (utt, start) in [(draft, None), (stable.clone(), Some(0))] {
+            let events = mapper.map_with_timing(server(false, utterances_payload(vec![utt])), true);
+            assert!(
+                matches!(&events[0],StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))
+                if data == &json!({"type":"segment_timing","segment_id":"utt0","begin_ms":start,"end_ms":500}))
+            );
+            assert!(
+                matches!(&events[1],StreamEvent::Transcript{segment:Some(s),..} if s.segment_id.as_deref()==Some("utt0"))
+            );
+        }
+        assert!(mapper
+            .map_with_timing(server(false, utterances_payload(vec![stable])), true)
+            .is_empty());
     }
 
     #[test]

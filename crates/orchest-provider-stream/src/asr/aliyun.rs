@@ -48,7 +48,10 @@ pub const CLIENT_FINALIZE: bool = false;
 
 pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
     "dashscope_inference_ws",
-    &[AsrCapability::ServerEndpointing],
+    &[
+        AsrCapability::ServerEndpointing,
+        AsrCapability::SegmentTiming,
+    ],
 );
 
 pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
@@ -278,6 +281,10 @@ impl AliyunMapper {
     }
 
     pub fn map(&mut self, event: ServerEvent) -> Vec<StreamEvent> {
+        self.map_with_timing(event, false)
+    }
+
+    fn map_with_timing(&mut self, event: ServerEvent, timing: bool) -> Vec<StreamEvent> {
         match event.header.event.as_str() {
             "result-generated" => {
                 let sentence = event
@@ -296,7 +303,11 @@ impl AliyunMapper {
                             segment_id: Some(format!("s{id}")),
                             update_kind: TranscriptUpdateKind::Snapshot,
                         });
-                        let mut events = vec![StreamEvent::Transcript {
+                        let mut events = Vec::new();
+                        if timing {
+                            events.extend(super::timing_event(&segment, s.begin_time, s.end_time));
+                        }
+                        events.push(StreamEvent::Transcript {
                             text: s.text,
                             stability: if s.sentence_end {
                                 TranscriptStability::Committed
@@ -304,7 +315,7 @@ impl AliyunMapper {
                                 TranscriptStability::Provisional
                             },
                             segment: segment.clone(),
-                        }];
+                        });
                         if s.sentence_end {
                             self.current_id = None;
                             self.next_id = id.saturating_add(1);
@@ -451,7 +462,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                             event.header.event.as_str(),
                             "task-finished" | "task-failed"
                         );
-                        for mut unified in mapper.map(event) {
+                        for mut unified in mapper.map_with_timing(event, events.timing) {
                             if let StreamEvent::Error { error, .. } = &mut unified {
                                 error.model = meter.model().map(str::to_owned);
                             }
@@ -857,6 +868,26 @@ mod tests {
                 StreamEvent::Transcript { segment: Some(s), text, stability: TranscriptStability::Committed },
                 StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
             ] if s == turn && s.segment_id.as_deref() == Some("s0") && text == "明天。"));
+        }
+    }
+
+    #[test]
+    fn timing_follows_revisions_without_changing_identity() {
+        let mut mapper = AliyunMapper::new();
+        for (begin, end) in [(None, false), (Some(0), false), (Some(120), true)] {
+            let frame = parse_server_event(&event_at("result-generated", Some("word"), end, begin))
+                .unwrap();
+            let events = mapper.map_with_timing(frame, true);
+            if begin.is_some() {
+                assert!(
+                    matches!(&events[0],StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))
+                    if data == &json!({"type":"segment_timing","segment_id":"s0","begin_ms":begin,"end_ms":null}))
+                );
+            }
+            assert!(
+                matches!(&events[usize::from(begin.is_some())],StreamEvent::Transcript {segment:Some(s),..}
+                if s.segment_id.as_deref()==Some("s0"))
+            );
         }
     }
 

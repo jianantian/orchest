@@ -15,6 +15,8 @@ use tokio::sync::{mpsc, Notify};
 struct Options {
     #[serde(default)]
     diagnostics: bool,
+    #[serde(default)]
+    timing: bool,
     startup_timeout_ms: Option<u64>,
     finish_timeout_ms: Option<u64>,
 }
@@ -70,6 +72,7 @@ pub(super) async fn open<F: Future<Output = Result<RealtimeHandle, ProtocolError
 
 /// Direct replay drivers can still supply an ordinary event sender.
 pub struct Output {
+    pub(super) timing: bool,
     pub(super) trace: Trace,
     tx: mpsc::Sender<StreamEvent>,
     finishing: Option<Arc<Notify>>,
@@ -79,6 +82,7 @@ impl From<mpsc::Sender<StreamEvent>> for Output {
     fn from(tx: mpsc::Sender<StreamEvent>) -> Self {
         Self {
             tx,
+            timing: false,
             trace: Trace::default(),
             finishing: None,
         }
@@ -122,6 +126,7 @@ impl Control {
         meter.aborted = Some(aborted.clone());
         let driver = run(
             Output {
+                timing: self.options.timing,
                 trace: self.trace.clone(),
                 tx: tx.clone(),
                 finishing: finishing.clone(),
