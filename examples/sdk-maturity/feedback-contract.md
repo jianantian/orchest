@@ -23,6 +23,9 @@ Motif 按独立请求表核对 1 个创作任务和 3 个运行。保留原稿�
 
 ## 相邻采样的事件观察
 
-`basis=observations` 仅供 [Murmur 同机适配](feedback-murmur.md)。单独登记，接收端只收第 1 版。窗口只有 end、previous、observed 和固定字段的 counts。两个实际 UTC 采样点分别位于 [end − period, end) 和 [end, end + period)，间隔为 period 或 period + 1 秒。end 是采样周期的归档边界。计数取实际两点间的变化，跨午夜仍按 end 所属窗口归档，不能还原请求发生的确切时段。
+`basis=observations` 支持 [Murmur](feedback-murmur.md) 和 [Motif](feedback-motif.md) 的同机适配。单独登记，接收端只收第 1 版。窗口只有 end、previous、observed 和固定字段的 counts。两个实际 UTC 采样点分别位于 [end − period, end) 和 [end, end + period)，间隔为 period 或 period + 1 秒。end 是采样周期的归档边界。计数取实际两点间的变化，跨午夜仍按 end 所属窗口归档，不能还原请求发生的确切时段。
 
 宿主原文件仅作为本地输入。每个采样周期最多一份观察包。接收端按 end 去重，重新读取不追加。请求启动、校验和保存可分处不同窗，日报分别计数，不推导验收、费用或版本对照。
+
+
+Motif 使用 60 秒周期。counts 的字段按 guided 和 studio 前缀分开。校验各入口的首次解析、最终结果、终态入队和费用覆盖各自合计等于结束数。两次快照的请求开始数与结束数可不同。按首稿和最终结果的组合在本机交叉核对费用，日报保留各入口的已知用量金额和覆盖分母。Murmur 仍沿用原有窗口结构。

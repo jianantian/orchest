@@ -3,15 +3,14 @@ import argparse
 import json
 from pathlib import Path
 
+import feedback_motif
+import feedback_murmur
 from feedback_pull import coverage, receipt_row
 from feedback_report import count, require, unique
 
 ENTRY = {"galac": "coordinator", "motif": "creation", "murmur": "organize"}
 BASES = ("receipts", "sdk", "tasks", "observations")
-OBSERVATIONS = ("requests", "skipped", "full_pass", "partial_accept", "source_rejected",
-                "pre_start_failed", "model_failed", "precondition_failed", "interrupted_unknown",
-                "saved_full", "saved_partial", "write_conflicts", "save_failed",
-                "runs", "model_retries", "runs_with_gap")
+OBSERVERS = {"murmur": feedback_murmur, "motif": feedback_motif}
 FINAL = ("accepted", "rejected", "partial", "unassessed", "pending")
 TASKS = ("tasks", "skipped", "first_assessed", "first_pass", *FINAL,
          "kept_input", "validated", "write_conflicts")
@@ -27,7 +26,8 @@ def profile(data):
     require(data["samples"] in ("synthetic", "usage"))
     require(data["basis"] in BASES)
     if data["basis"] == "observations":
-        require(data["product"] == "murmur" and 5 <= count(data["period"]) <= 3600)
+        require(data["product"] in OBSERVERS)
+        OBSERVERS[data["product"]].check_profile(data)
     require(0 < count(data["period"]) <= 86400 and 0 < count(data["policy"]) < 2**31)
     for key in ("sdk", "host"):
         v = data[key]
@@ -76,9 +76,10 @@ def validate(packet, expected):
         start, stop = count(row["previous"]), count(row["observed"])
         require(row["end"] - p <= start < row["end"] <= stop < row["end"] + p)
         require(p <= stop - start <= p + 1)
-        require(type(row["counts"]) is dict and set(row["counts"]) == set(OBSERVATIONS))
+        require(type(row["counts"]) is dict)
         for value in row["counts"].values():
             count(value)
+        OBSERVERS[expected["product"]].validate_counts(row["counts"])
     else:
         task_counts(row, expected)
     return row

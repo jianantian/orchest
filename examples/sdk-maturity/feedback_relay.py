@@ -11,7 +11,7 @@ import sqlite3
 import time
 
 import feedback_daily as daily
-import feedback_murmur
+import feedback_observations
 from feedback_contract import BASES, ENTRY, INVALID, profile
 from feedback_pull import collect_receipts, enabled, private, read_private, replace_report
 from feedback_report import count, require
@@ -121,7 +121,7 @@ def stage(queue, root, grant, now, through):
                     file.unlink(missing_ok=True)
         with queue:
             if meta["basis"] == "observations":
-                status = feedback_murmur.stage(queue, source, grant, now, through)
+                status = feedback_observations.stage(queue, source, grant, now, through)
             elif through <= grant["since"]:
                 status = "warming"
             elif meta["basis"] == "receipts":
