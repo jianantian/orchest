@@ -16,6 +16,7 @@ from.
 ### Added
 
 - Built-in streaming ASR supports optional startup and finish deadlines and explicit [cancellation](docs/guide/asr-reliability.md) (#566).
+- Opt into a content-free ASR latency summary with `orchest_stream.diagnostics` (#567).
 
 ## [0.11.0]
 

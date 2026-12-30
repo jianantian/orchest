@@ -148,6 +148,8 @@ export interface AsrStreamOptions extends TranscribeOptions {
     orchest_stream?: {
       startup_timeout_ms?: number;
       finish_timeout_ms?: number;
+      /** Emit a content-free session summary via extras. */
+      diagnostics?: boolean;
       [key: string]: unknown;
     };
   };

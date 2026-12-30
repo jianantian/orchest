@@ -1,5 +1,6 @@
 //! One supervisor per ASR stream. The socket lives in the selected future,
 //! not in a detached child, so dropping that future also interrupts a blocked write.
+use super::diagnostics::Trace;
 use crate::metering::VoiceMeter;
 use orchest_protocol::{
     ErrorCode, ProtocolError, RealtimeHandle, StreamCancellation, StreamEvent,
@@ -12,12 +13,15 @@ use tokio::sync::{mpsc, Notify};
 
 #[derive(Default, Deserialize)]
 struct Options {
+    #[serde(default)]
+    diagnostics: bool,
     startup_timeout_ms: Option<u64>,
     finish_timeout_ms: Option<u64>,
 }
 
 #[derive(Default)]
 pub(super) struct Control {
+    pub(super) trace: Trace,
     options: Options,
     cancellation: StreamCancellation,
     provider: String,
@@ -43,6 +47,7 @@ pub(super) async fn open<F: Future<Output = Result<RealtimeHandle, ProtocolError
     let future = connect(
         request,
         Control {
+            trace: Trace::new(options.diagnostics),
             options,
             cancellation: cancellation.clone(),
             provider: provider.into(),
@@ -65,6 +70,7 @@ pub(super) async fn open<F: Future<Output = Result<RealtimeHandle, ProtocolError
 
 /// Direct replay drivers can still supply an ordinary event sender.
 pub struct Output {
+    pub(super) trace: Trace,
     tx: mpsc::Sender<StreamEvent>,
     finishing: Option<Arc<Notify>>,
 }
@@ -73,13 +79,20 @@ impl From<mpsc::Sender<StreamEvent>> for Output {
     fn from(tx: mpsc::Sender<StreamEvent>) -> Self {
         Self {
             tx,
+            trace: Trace::default(),
             finishing: None,
         }
     }
 }
 
 impl Output {
+    pub(super) fn audio_sent(&self) {
+        self.trace.mark("first_audio_ms");
+        self.trace.mark("last_audio_ms");
+    }
+
     pub(super) fn finishing(&self) {
+        self.trace.mark("input_drained_ms");
         if let Some(signal) = &self.finishing {
             signal.notify_one();
         }
@@ -89,6 +102,7 @@ impl Output {
         &self,
         event: StreamEvent,
     ) -> Result<(), mpsc::error::SendError<StreamEvent>> {
+        self.trace.observe(&event, &self.tx).await;
         self.tx.send(event).await
     }
 }
@@ -108,6 +122,7 @@ impl Control {
         meter.aborted = Some(aborted.clone());
         let driver = run(
             Output {
+                trace: self.trace.clone(),
                 tx: tx.clone(),
                 finishing: finishing.clone(),
             },
@@ -129,10 +144,11 @@ impl Control {
                     _ = tx.closed() => { aborted.store(true, Ordering::Relaxed); return; },
                     _ = self.cancellation.cancelled() => {aborted.store(true, Ordering::Relaxed); ProtocolError::new(ErrorCode::Cancelled, "ASR session cancelled")},
                     _ = expiry => ProtocolError::new(ErrorCode::Timeout, "ASR finish timed out"),
-                    () = &mut driver => return,
+                    () = &mut driver => { self.trace.finish(&tx).await; return; },
                 }
             };
             // The driver and socket have already been dropped, even if the event queue is full.
+            self.trace.finish(&tx).await;
             let _ = tx
                 .send(StreamEvent::Error {
                     error: error.with_provider(self.provider).with_model(self.model),

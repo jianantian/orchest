@@ -347,6 +347,7 @@ pub async fn run_deepgram_stream<T: ByteDuplex>(
                     if transport.send(WsFrame::Binary(bytes.to_vec())).await.is_err() {
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 Some(SessionInput::Finalize) => {
@@ -364,6 +365,7 @@ pub async fn run_deepgram_stream<T: ByteDuplex>(
                     input_finished = transport
                         .send(WsFrame::Text(CLOSE_STREAM_FRAME.to_string()))
                         .await.is_ok();
+                    if input_finished { events.trace.mark("finish_sent_ms"); }
                 }
                 Some(_) => {}
             },
@@ -576,6 +578,7 @@ impl DeepgramAsr {
                 format!("Deepgram WebSocket connection failed: {e}"),
             )
         })?;
+        control.trace.mark("connected_ms");
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -587,6 +590,7 @@ impl DeepgramAsr {
             (self.config.model == "nova-3" && self.config.ws_url == DEFAULT_WS_URL)
                 .then_some(NOVA_3_PRICE),
         );
+        control.trace.mark("ready_ms");
         control.spawn(events_tx, meter, |events_tx, meter| {
             run_deepgram_stream(
                 crate::fixture::live(WsDuplex::new(ws_stream)),

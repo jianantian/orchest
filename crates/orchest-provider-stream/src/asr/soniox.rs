@@ -337,6 +337,7 @@ pub async fn run_soniox_stream<T: ByteDuplex>(
                     if transport.send(WsFrame::Binary(bytes.to_vec())).await.is_err() {
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 end @ (None | Some(SessionInput::Interrupt)) => {
@@ -345,7 +346,7 @@ pub async fn run_soniox_stream<T: ByteDuplex>(
                     }
                     input_open = false;
                     events.finishing();
-                    let _ = transport.send(WsFrame::Binary(Vec::new())).await; // end-of-audio
+                    if transport.send(WsFrame::Binary(Vec::new())).await.is_ok() { events.trace.mark("finish_sent_ms"); } // end-of-audio
                 }
                 Some(SessionInput::Finalize) => {
                     if transport.send(WsFrame::Text(FINALIZE_FRAME.to_string())).await.is_err() {
@@ -564,6 +565,7 @@ impl SonioxAsr {
                 format!("Soniox WebSocket connection failed: {e}"),
             )
         })?;
+        control.trace.mark("connected_ms");
 
         let model = request
             .options
@@ -589,6 +591,7 @@ impl SonioxAsr {
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
         let (meter, events) = VoiceMeter::attach(events, "soniox", model, pcm, None);
+        control.trace.mark("ready_ms");
         control.spawn(events_tx, meter, |events_tx, meter| {
             run_soniox_stream(
                 crate::fixture::live(WsDuplex::new(ws_stream)),

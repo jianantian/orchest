@@ -139,6 +139,7 @@ impl Realtime {
             .await
             .map_err(|_| expired())?
             .map_err(|err| failed(&format!("ASR connection failed: {err}")))?;
+        control.trace.mark("connected_ms");
         timeout(
             FINALIZE_TIMEOUT,
             start(WsDuplex::new(socket), config, control),
@@ -219,6 +220,7 @@ async fn start(
     ] {
         let _ = tx.send(StreamEvent::Lifecycle(event)).await;
     }
+    control.trace.mark("ready_ms");
     control.spawn(tx, meter, |tx, mut meter| async move {
         let mut state = State {
             vad: config.vad,
@@ -307,7 +309,8 @@ impl State {
                     Some(SessionInput::Audio(bytes)) => {
                         let audio = STANDARD.encode(&bytes);
                         send(&mut ws, "input_audio_buffer.append", json!({"audio": audio})).await?;
-                        meter.audio_sent(bytes.len());
+                        tx.audio_sent();
+                    meter.audio_sent(bytes.len());
                         continue;
                     }
                     Some(SessionInput::Finalize) if self.vad => vec![finalize_unsupported(PROVIDER)],
@@ -326,6 +329,7 @@ impl State {
                         tx.finishing();
                         if end.is_some() { meter.cancel(); }
                         send(&mut ws, "session.close", json!({})).await?;
+                        tx.trace.mark("finish_sent_ms");
                         closing = Some(Instant::now() + FINALIZE_TIMEOUT);
                         continue;
                     }

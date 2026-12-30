@@ -222,6 +222,7 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
                     if transport.send(WsFrame::Text(frame)).await.is_err() {
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 end @ (None | Some(SessionInput::Interrupt)) => {
@@ -233,6 +234,7 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
                     input_finished = transport
                         .send(WsFrame::Text(build_audio_message(&[], true, sample_rate)))
                         .await.is_ok();
+                    if input_finished { events.trace.mark("finish_sent_ms"); }
                 }
                 Some(SessionInput::Finalize) => {
                     mapper.note_finalize();
@@ -444,6 +446,7 @@ impl ElevenLabsAsr {
                 format!("ElevenLabs WebSocket connection failed: {e}"),
             )
         })?;
+        control.trace.mark("connected_ms");
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -454,6 +457,7 @@ impl ElevenLabsAsr {
             crate::metering::pcm16(request.format, 16_000, 1),
             None,
         );
+        control.trace.mark("ready_ms");
         control.spawn(events_tx, meter, |events_tx, meter| {
             run_elevenlabs_stream(
                 crate::fixture::live(WsDuplex::new(ws_stream)),

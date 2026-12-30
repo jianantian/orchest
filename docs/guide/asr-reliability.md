@@ -13,3 +13,19 @@
 
 - 正常结束时，Rust 释放所有 input 发送端，Python、Node 调用 finish()。并发消费事件直到终止，绑定端等待 wait()。finalize() 只请求句中定稿。
 - 需要中止时，Rust 可提前保存 `let stop = session.events.cancellation_handle();`，在另一任务调用 `if let Some(stop) = stop { stop.cancel(); }`。直接丢弃事件接收端也会释放驱动。Python 和 Node 调用 `stream.cancel()`，仍在运行的会话通过 wait() 报告 cancelled。Python 和 Node 的事件回调抛错会取消会话，wait() 仍抛出原回调异常。取消不保证返回尾句，也不会撤销已发送的音频。
+
+## 分阶段诊断
+
+按需设置 `options.orchest_stream.diagnostics = true`。Rust 读取 `StreamEvent::Extension(CapabilityEventExt::Asr(data))`，Python 和 Node 在回调中检查 `kind == "extras"` 的 data。会话结束时发送一份 type 为 stream_diagnostics 的摘要，正常关闭或致命错误前可读。启动失败没有句柄，直接处理启动错误。没有音频、内容、用户标识或供应商负载。
+
+elapsed_ms 内的值都是相对本次启动的单调毫秒偏移，未发生的阶段省略。
+
+| 字段 | 含义 |
+|---|---|
+| connected_ms / ready_ms | WebSocket 建连完成 / 驱动就绪。阿里云和火山实时 JSON 等待服务端确认，其他路径为本地就绪 |
+| first_audio_ms / last_audio_ms | 首次 / 最近一次音频帧写入成功 |
+| input_drained_ms / finish_sent_ms | 读到输入结束 / 结束帧写入成功 |
+| first_text_ms / last_commit_ms | 首次转写 / 最近一次定稿进入事件投递阶段 |
+| terminal_ms | 驱动观察到终止，包含错误与取消 |
+
+当最后一次定稿晚于结束帧时，二者之差反映收尾期间的定稿等待。terminal_ms 减去 last_commit_ms 可以发现尾句已到、会话尚未关闭的情况。音频发送前的宿主排队、回调耗时应由宿主另测。慢消费者可能对驱动产生背压，以上差值不能单独认定为供应商推理时间。

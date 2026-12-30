@@ -369,6 +369,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
         };
         match event.header.event.as_str() {
             "task-started" => {
+                events.trace.mark("ready_ms");
                 let _ = ready.send(Ok(()));
                 break;
             }
@@ -402,6 +403,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         }).await;
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 end @ (None | Some(SessionInput::Interrupt)) => {
@@ -420,6 +422,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         }).await;
                         break;
                     }
+                    events.trace.mark("finish_sent_ms");
                 }
                 Some(SessionInput::Finalize) => {
                     if events.send(super::finalize_unsupported("aliyun")).await.is_err() {
@@ -677,6 +680,7 @@ impl AliyunAsr {
             .connect(ws_request)
             .await
             .map_err(|error| connection_error(error).with_model(self.config.model.clone()))?;
+        control.trace.mark("connected_ms");
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -978,6 +982,100 @@ mod tests {
             mapper.map(failed).as_slice(),
             [StreamEvent::Error { fatal: true, .. }]
         ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn diagnostics_follow_actual_wire_writes_and_precede_close() {
+        let (out, mut upstream) = mpsc::channel(8);
+        let (reply, inbound) = mpsc::channel(8);
+        let request = StreamingTranscribeRequest {
+            format: orchest_protocol::AudioFormat::Pcm16Le,
+            language: None,
+            options: json!({"orchest_stream":{"diagnostics":true},"future_option":42}),
+        };
+        let task = tokio::spawn(crate::asr::control::open(
+            request,
+            "aliyun",
+            "model",
+            |req, control| async move {
+                let (input, rx) = mpsc::channel(8);
+                let (tx, events) = EventStream::channel(8);
+                let (ready, started) = oneshot::channel();
+                let run = build_run_task("t", "model", &req.options)?;
+                control.trace.mark("connected_ms");
+                control.spawn(tx, VoiceMeter::default(), |events, meter| {
+                    run_aliyun_stream(
+                        ChannelDuplex { out, inbound },
+                        run,
+                        String::from("finish"),
+                        rx,
+                        events,
+                        ready,
+                        meter,
+                    )
+                });
+                started.await.unwrap()?;
+                Ok(RealtimeHandle { input, events })
+            },
+        ));
+        let WsFrame::Text(run) = upstream.recv().await.unwrap() else {
+            panic!()
+        };
+        assert!(!run.contains("orchest_stream"));
+        assert!(run.contains("future_option"));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        reply
+            .send(WsFrame::Text(event("task-started", None, false)))
+            .await
+            .unwrap();
+        let RealtimeHandle { input, mut events } = task.await.unwrap().unwrap();
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            input
+                .send(SessionInput::Audio(bytes::Bytes::from_static(b"private")))
+                .await
+                .unwrap();
+            assert!(matches!(upstream.recv().await, Some(WsFrame::Binary(_))));
+        }
+        drop(input);
+        assert!(matches!(upstream.recv().await, Some(WsFrame::Text(_))));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        reply
+            .send(WsFrame::Text(event(
+                "result-generated",
+                Some("secret"),
+                true,
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Transcript { .. })
+        ));
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { .. }))
+        ));
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        reply
+            .send(WsFrame::Text(event("task-finished", None, false)))
+            .await
+            .unwrap();
+        let Some(StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))) =
+            events.next().await
+        else {
+            panic!()
+        };
+        assert_eq!(
+            data["elapsed_ms"],
+            json!({"connected_ms":0,"ready_ms":5,"first_audio_ms":15,"last_audio_ms":25,
+            "input_drained_ms":25,"finish_sent_ms":25,"first_text_ms":55,"last_commit_ms":55,"terminal_ms":56})
+        );
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Lifecycle(LifecycleEvent::SessionClosed))
+        ));
+        assert!(events.next().await.is_none());
     }
 
     struct ChannelDuplex {

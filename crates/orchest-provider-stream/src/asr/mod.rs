@@ -8,6 +8,7 @@
 pub mod aliyun;
 mod control;
 pub mod deepgram;
+mod diagnostics;
 pub mod elevenlabs;
 pub mod soniox;
 pub mod volcengine;

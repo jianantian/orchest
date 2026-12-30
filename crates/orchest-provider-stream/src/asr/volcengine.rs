@@ -400,6 +400,7 @@ pub async fn run_asr_stream<T: ByteDuplex>(
                     {
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 // End of audio (input closed or an explicit interrupt): flush the
@@ -410,7 +411,7 @@ pub async fn run_asr_stream<T: ByteDuplex>(
                     }
                     input_open = false;
                     events.finishing();
-                    let _ = transport.send(WsFrame::Binary(build_audio_frame(&[], true))).await;
+                    if transport.send(WsFrame::Binary(build_audio_frame(&[], true))).await.is_ok() { events.trace.mark("finish_sent_ms"); }
                 }
                 // Text / tool-result are not part of the ASR send side.
                 Some(SessionInput::Finalize) => {
@@ -666,6 +667,7 @@ impl VolcengineAsr {
         let (ws_stream, _response) = connect_async(ws_request)
             .await
             .map_err(|e| stream_err(format!("WebSocket connection failed: {e}")))?;
+        control.trace.mark("connected_ms");
 
         let payload = self.client_payload(&request);
         let model = payload
@@ -696,6 +698,7 @@ impl VolcengineAsr {
             }))
             .await;
 
+        control.trace.mark("ready_ms");
         control.spawn(events_tx, meter, |events_tx, meter| {
             run_asr_stream(crate::fixture::live(duplex), input_rx, events_tx, meter)
         });
