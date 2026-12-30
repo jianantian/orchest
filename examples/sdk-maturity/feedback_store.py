@@ -120,7 +120,7 @@ def aggregate(history, meta, since, through, dropped=0):
     totals, bills = Counter(), {}
     valid = idle = conflicts = corrections = 0
     mismatch = False
-    unit = {"receipts": "requests", "sdk": "started", "tasks": "tasks"}[meta["basis"]]
+    unit = {"receipts": "requests", "sdk": "started", "tasks": "tasks"}.get(meta["basis"])
     for end, raw, conflict in history.execute(
             "SELECT end, packet, conflict FROM windows WHERE end>? AND end<=?", (since, through)):
         if conflict:
@@ -131,7 +131,10 @@ def aggregate(history, meta, since, through, dropped=0):
         require(row["end"] == end)
         c = counters(meta, row)
         valid += 1
-        idle += int(c[unit] == 0 and c.get("registered", 0) == 0)
+        if meta["basis"] == "observations":
+            idle += int(not any(c.values()))
+        else:
+            idle += int(c[unit] == 0 and c.get("registered", 0) == 0)
         corrections += int(packet["revision"] > 1)
         if meta["basis"] == "receipts" and c["replied"] != c["completed"]:
             mismatch = True
@@ -156,6 +159,11 @@ def aggregate(history, meta, since, through, dropped=0):
             review.append("reply_mismatch")
         if totals["unknown"]:
             review.append("unknown_state")
+    elif meta["basis"] == "observations":
+        if totals["write_conflicts"]:
+            review.append("write_conflict")
+        if totals["runs_with_gap"] or totals["interrupted_unknown"]:
+            review.append("incomplete_observation")
     elif meta["basis"] == "sdk":
         if totals["accepted_truncation"]:
             review.append("accepted_truncation")

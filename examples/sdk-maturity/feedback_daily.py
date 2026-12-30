@@ -20,7 +20,7 @@ def ratio(numerator, denominator):
 
 def measures(row, basis):
     c = row["totals"]
-    if not c:
+    if not c or basis == "observations":
         return {}
     if basis == "receipts":
         return dict(registration=ratio(c["registered"], c["requests"]),
@@ -84,6 +84,7 @@ def compare(before, after):
     """Side by side only. Product mix, model and account scope are not in the packets."""
     left, a = before
     right, b = after
+    require(left["basis"] != "observations")
     require(all(left[k] == right[k] for k in left if k not in ("sdk", "host")))
     require(all(d["closed"] and not d["partial_start"] and not d["expired"] for d in (a, b)))
     warnings = ["model_and_population_unverified"]
@@ -132,6 +133,8 @@ def brief(report):
     generated = datetime.fromtimestamp(report["generated"], timezone.utc).isoformat()
     yield (f"{m['environment']} / {m['samples']} · SDK {sdk} · 宿主 {host} · 验收 {m['policy']} · "
            f"规则 {RULE} · 生成时间 {generated} · 来源 {report['source']} · 授权期淘汰 {report['dropped']}")
+    if m["basis"] == "observations":
+        yield "按 UTC 采样周期归档相邻快照的事件变化。空窗表示计数无变化。首次合格率和费用未知。"
     if not report["days"]:
         yield "尚无应收完整窗口。"
     for d in reversed(report["days"]):
@@ -155,6 +158,13 @@ def brief(report):
                    f"截断后接纳 {c['accepted_truncation']} · 事件缺口 {c['runs_with_gap']}")
             roots = [f"{k[5:]} {v}" for k, v in sorted(c.items()) if k.startswith("root_")]
             yield "根结果 " + "、".join(roots) if c["started"] else "无运行"
+        elif m["basis"] == "observations":
+            yield (f"请求 {c['requests']} · 跳过 {c['skipped']} · 前置条件失败 {c['precondition_failed']} · "
+                   f"中断 {c['interrupted_unknown']} · 启动前失败 {c['pre_start_failed']} · 模型失败 {c['model_failed']}")
+            yield (f"完整校验通过 {c['full_pass']} · 部分采纳 {c['partial_accept']} · 来源拒绝 {c['source_rejected']} · "
+                   f"完整保存 {c['saved_full']} · 部分保存 {c['saved_partial']} · "
+                   f"写冲突 {c['write_conflicts']} · 保存失败 {c['save_failed']}")
+            yield (f"组织器运行 {c['runs']} · 模型重试 {c['model_retries']} · 事件缺口 {c['runs_with_gap']}")
         else:
             yield (f"已收任务 {c['tasks']} · 跳过 {c['skipped']} · 在途 {c['pending']} · "
                    f"部分采纳 {c['partial']} · 未判定 {c['unassessed']} · 写冲突 {c['write_conflicts']}")
