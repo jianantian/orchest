@@ -230,3 +230,39 @@ test("TTS transport and provider recovery", { timeout: 20000 }, async () => {
     child.kill();
   }
 });
+
+test("ASR control through the installed native package", { timeout: 25000 }, async () => {
+  const { startAsrStream } = require("../index.js");
+  const local = path.join(__dirname, "sdk-tts-server.py");
+  const fixture = existsSync(local) ? local : path.join(__dirname, "../../crates/orchest/tests/fixtures/sdk-tts-server.py");
+  const child = spawn(process.env.PYTHON || "python3", [fixture], { stdio: ["ignore", "pipe", "inherit"] });
+  const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  try {
+    const { endpoint, ca } = JSON.parse((await lines.next()).value);
+    for (const mode of ["cancel", "stall", "normal"]) {
+      const events = [];
+      const stream = await startAsrStream({
+        format: "pcm", sampleRate: 16000, provider: "aliyun", apiKey: "fixture-key",
+        apiUrl: endpoint + "/asr", options: {
+          ca_cert_pem: ca, stall: mode === "stall",
+          orchest_stream: { diagnostics: true, timing: true, finish_timeout_ms: mode === "stall" ? 50 : 5000 },
+        },
+      }, event => { events.push(event); });
+      if (mode === "cancel") stream.cancel();
+      else {
+        await stream.sendAudio(Buffer.from("pcm"));
+        stream.finish();
+      }
+      if (mode === "normal") {
+        await stream.wait();
+        assert.deepEqual(events.filter(e => "text" in e).map(e => e.text), ["draft", "", "final"]);
+        assert.equal(events.at(-1).kind, "session_closed");
+        assert.equal(events[0].data.begin_ms, 0);
+      } else {
+        await assert.rejects(stream.wait(), { code: mode === "cancel" ? "cancelled" : "timeout" });
+      }
+      assert.equal(events.at(-2).data.type, "stream_diagnostics");
+      assert.equal((await lines.next()).value, "closed");
+    }
+  } finally { child.kill(); }
+});

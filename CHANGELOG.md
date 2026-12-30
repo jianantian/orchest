@@ -20,6 +20,10 @@ except for the items `orchest-provider` re-exports.
 - Opt into a content-free ASR latency summary with `orchest_stream.diagnostics` (#567).
 - Read optional segment offsets from Aliyun and Volcengine openspeech with `orchest_stream.timing` (#568).
 
+### Fixed
+
+- Aliyun clears abandoned drafts with an empty snapshot and ignores replays of retired sentence IDs (#569).
+
 ## [0.11.0]
 
 See the [upgrade guide](docs/releases/0.11.0.md).

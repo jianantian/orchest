@@ -272,6 +272,8 @@ impl ServerEvent {
 #[derive(Debug, Default)]
 pub struct AliyunMapper {
     current_id: Option<u64>,
+    current_native: Option<u64>,
+    retired_native: u64,
     next_id: u64,
 }
 
@@ -285,55 +287,99 @@ impl AliyunMapper {
     }
 
     fn map_with_timing(&mut self, event: ServerEvent, timing: bool) -> Vec<StreamEvent> {
+        let mut events = Vec::new();
         match event.header.event.as_str() {
             "result-generated" => {
-                let sentence = event
+                if let Some(sentence) = event
                     .payload
                     .and_then(|p| p.output)
-                    .and_then(|o| o.sentence);
-                match sentence {
-                    Some(s) if !s.heartbeat && !s.text.is_empty() => {
-                        // Keep fallback numbers above all previously emitted ids.
-                        let id = *self.current_id.get_or_insert_with(|| {
-                            s.sentence_id
-                                .filter(|&n| n > 0 && n >= self.next_id)
-                                .unwrap_or(self.next_id)
-                        });
-                        let segment = Some(SegmentRef {
-                            segment_id: Some(format!("s{id}")),
-                            update_kind: TranscriptUpdateKind::Snapshot,
-                        });
-                        let mut events = Vec::new();
-                        if timing {
-                            events.extend(super::timing_event(&segment, s.begin_time, s.end_time));
-                        }
-                        events.push(StreamEvent::Transcript {
-                            text: s.text,
-                            stability: if s.sentence_end {
-                                TranscriptStability::Committed
-                            } else {
-                                TranscriptStability::Provisional
-                            },
-                            segment: segment.clone(),
-                        });
-                        if s.sentence_end {
-                            self.current_id = None;
-                            self.next_id = id.saturating_add(1);
-                            events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
-                                segment,
-                            }));
-                        }
-                        events
-                    }
-                    _ => Vec::new(),
+                    .and_then(|o| o.sentence)
+                {
+                    self.sentence(sentence, timing, &mut events);
                 }
             }
-            "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)],
-            "task-failed" => vec![StreamEvent::Error {
+            "task-finished" => {
+                self.discard(&mut events);
+                events.push(StreamEvent::Lifecycle(LifecycleEvent::SessionClosed));
+            }
+            "task-failed" => events.push(StreamEvent::Error {
                 error: event.task_error(),
                 fatal: true,
-            }],
-            _ => Vec::new(),
+            }),
+            _ => {}
+        }
+        events
+    }
+
+    fn segment(id: u64) -> SegmentRef {
+        SegmentRef {
+            segment_id: Some(format!("s{id}")),
+            update_kind: TranscriptUpdateKind::Snapshot,
+        }
+    }
+
+    fn retire(&mut self) {
+        if let Some(id) = self.current_id.take() {
+            self.next_id = id.saturating_add(1);
+        }
+        if let Some(native) = self.current_native.take() {
+            self.retired_native = native;
+        }
+    }
+
+    fn discard(&mut self, events: &mut Vec<StreamEvent>) {
+        if let Some(id) = self.current_id {
+            // Clear the preview without inventing a Stable or a Turn.
+            events.push(StreamEvent::Transcript {
+                segment: Some(Self::segment(id)),
+                text: String::new(),
+                stability: TranscriptStability::Provisional,
+            });
+        }
+        self.retire();
+    }
+
+    fn sentence(&mut self, s: Sentence, timing: bool, events: &mut Vec<StreamEvent>) {
+        if s.heartbeat || (s.text.is_empty() && !s.sentence_end) {
+            return;
+        }
+        // DashScope numbers sentences monotonically from one. Keep this
+        // watermark separate from synthetic IDs, including when the first
+        // numbered frame arrives after an unnumbered draft.
+        if let Some(native) = s.sentence_id.filter(|n| *n > 0) {
+            if native <= self.retired_native || self.current_native.is_some_and(|n| native < n) {
+                return;
+            }
+            if self.current_native.is_some_and(|n| native > n) {
+                self.discard(events);
+            }
+            self.current_native = Some(native);
+        }
+        if s.text.is_empty() {
+            self.discard(events);
+            return;
+        }
+        let id = *self
+            .current_id
+            .get_or_insert(self.current_native.unwrap_or_default().max(self.next_id));
+        let segment = Some(Self::segment(id));
+        if timing {
+            events.extend(super::timing_event(&segment, s.begin_time, s.end_time));
+        }
+        events.push(StreamEvent::Transcript {
+            text: s.text,
+            stability: if s.sentence_end {
+                TranscriptStability::Committed
+            } else {
+                TranscriptStability::Provisional
+            },
+            segment: segment.clone(),
+        });
+        if s.sentence_end {
+            self.retire();
+            events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
+                segment,
+            }));
         }
     }
 }
@@ -995,6 +1041,63 @@ mod tests {
             .collect();
         // Provisional and its committed share the id; the next sentence bumps it.
         assert_eq!(ids, ["s0", "s0", "s1"]);
+    }
+
+    fn snapshot(
+        mapper: &mut AliyunMapper,
+        id: Option<u64>,
+        text: &str,
+        done: bool,
+    ) -> Vec<StreamEvent> {
+        let frame = json!({"header":{"event":"result-generated"},"payload":{"output":{
+            "sentence":{"text":text,"sentence_id":id,"sentence_end":done}
+        }}});
+        mapper.map(parse_server_event(&frame.to_string()).unwrap())
+    }
+
+    fn is_draft(event: &StreamEvent, id: &str, expected: &str) -> bool {
+        matches!(event,StreamEvent::Transcript{stability:TranscriptStability::Provisional,
+            segment:Some(s),text} if s.segment_id.as_deref()==Some(id) && text==expected)
+    }
+
+    #[test]
+    fn empty_final_and_close_withdraw_only_the_outstanding_draft() {
+        let mut mapper = AliyunMapper::new();
+        assert!(is_draft(
+            &snapshot(&mut mapper, Some(1), "a", false)[0],
+            "s1",
+            "a"
+        ));
+        assert!(
+            matches!(&snapshot(&mut mapper,None,"",true)[..],[clear] if is_draft(clear,"s1",""))
+        );
+        assert!(snapshot(&mut mapper, Some(1), "late", true).is_empty());
+        assert!(is_draft(
+            &snapshot(&mut mapper, None, "b", false)[0],
+            "s2",
+            "b"
+        ));
+        let close = parse_server_event(&event("task-finished", None, false)).unwrap();
+        assert!(
+            matches!(&mapper.map(close)[..],[clear,StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)] if is_draft(clear,"s2",""))
+        );
+    }
+
+    #[test]
+    fn new_sentence_retires_old_draft_and_late_replays_cannot_steal_it() {
+        let mut mapper = AliyunMapper::new();
+        snapshot(&mut mapper, Some(7), "old", false);
+        assert!(matches!(&snapshot(&mut mapper,Some(8),"new",false)[..],
+            [a,b] if is_draft(a,"s7","") && is_draft(b,"s8","new")));
+        assert!(snapshot(&mut mapper, Some(7), "old", true).is_empty());
+        assert!(matches!(&snapshot(&mut mapper,None,"new",true)[..],
+            [StreamEvent::Transcript{segment:Some(s),stability:TranscriptStability::Committed,..},
+            StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech{..})] if s.segment_id.as_deref()==Some("s8")));
+        assert!(snapshot(&mut mapper, Some(8), "new", true).is_empty());
+        // Equal words in distinct sentences still count, even without native IDs.
+        for id in [Some(9), None, None] {
+            assert_eq!(snapshot(&mut mapper, id, "new", true).len(), 2);
+        }
     }
 
     #[test]

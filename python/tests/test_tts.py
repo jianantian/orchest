@@ -230,3 +230,42 @@ def test_tts_fixture_performance():
             await process.wait()
 
     asyncio.run(asyncio.wait_for(scenario(), 25))
+
+
+def test_asr_control_through_installed_wheel():
+    from orchest import start_asr_stream
+
+    async def scenario():
+        server, config = await run_fixture()
+        try:
+            for mode in ("cancel", "stall", "normal"):
+                events = []
+                stream = await start_asr_stream(
+                    provider="aliyun", api_key="fixture-key", format="pcm", sample_rate=16000,
+                    api_url=config["api_url"].replace("/one-shot", "/asr"),
+                    options={**config["provider_options"], "stall": mode == "stall",
+                             "orchest_stream": {"diagnostics": True, "timing": True,
+                                                "finish_timeout_ms": 50 if mode == "stall" else 5000}},
+                    on_event=events.append,
+                )
+                if mode == "cancel":
+                    stream.cancel()
+                else:
+                    await stream.send_audio(b"pcm")
+                    stream.finish()
+                if mode == "normal":
+                    await stream.wait()
+                    assert [e["text"] for e in events if "text" in e] == ["draft", "", "final"]
+                    assert events[-1]["kind"] == "session_closed"
+                    assert events[0]["data"]["begin_ms"] == 0
+                else:
+                    with pytest.raises(ModelError) as exc:
+                        await stream.wait()
+                    assert exc.value.code == ("cancelled" if mode == "cancel" else "timeout")
+                assert events[-2]["data"]["type"] == "stream_diagnostics"
+                assert await server.stdout.readline() == b"closed\n"
+        finally:
+            server.kill()
+            await server.wait()
+
+    asyncio.run(asyncio.wait_for(scenario(), 25))
