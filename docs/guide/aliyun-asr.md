@@ -1,6 +1,6 @@
 # 阿里云 Qwen Audio 3.1 语音识别
 
-本页适用于包含 [#561](https://github.com/jianantian/orchest/issues/561) 和 [#562](https://github.com/jianantian/orchest/issues/562) 的版本。0.10.0 可以显式传入模型名，但没有下述新增目录项和请求校验。
+本页适用于包含 [#561](https://github.com/jianantian/orchest/issues/561) 和 [#562](https://github.com/jianantian/orchest/issues/562) 的版本。0.10.0 可以显式传入模型名，但没有下述新增目录项和错误详情。
 
 | 使用场景 | 模型名 | 调用方式 |
 |---|---|---|
@@ -10,7 +10,9 @@
 
 ## 选择请求参数
 
-使用 `options` 设置本次识别。Rust 可通过 `descriptor().supports_asr(...)` 查询能力。三种语言都可以在 `options.require_capabilities` 中传入下表的参数名数组。该数组用于请求前检查，不会发送给服务端，也不会打开任何开关。
+使用 `options` 设置本次识别。下表列出阿里云文档中的常用配置。取值范围、组合和模型支持情况由服务端决定。新参数可以直接放入 `options`。
+
+Rust 可通过 `descriptor().supports_asr(...)` 查询能力。三种语言都可以在 `options.require_capabilities` 中传入下表的参数名数组。该数组用于请求前检查，不会发送给服务端，也不会打开任何开关。
 
 | 范围 | 参数 | 取值与行为 |
 |---|---|---|
@@ -24,9 +26,21 @@
 | 仅 Message | `intermediate_result_enabled` | 开启草稿预览，默认关闭 |
 | 仅 Message | `disfluency_removal_enabled` | 开启定稿润色，默认关闭。最终文本可能改写草稿 |
 
-不要同时传 `language` 和 `language_hints`。冲突或值非法会返回 `InvalidRequest`。模型不支持的已知开关（包括 `semantic_punctuation_enabled`）会返回 `UnsupportedOption`。其他扩展字段仍可透传。能力声明表示适配器支持该参数，实际服务可用性取决于地域和账号。
+同时传入 `language` 和 `options.language_hints` 时，显式的 `language_hints` 优先。SDK 仅在缺少该字段时把单语快捷参数转换为数组。未列入目录的能力也可以直接尝试。若主动设置 `require_capabilities`，目录中未声明的能力会在调用前返回 `UnsupportedOption`。
 
 流式上下文只在启动时发送。Rust 将上下文放在 `options.context`，Python 和 TypeScript 的流式接口也可直接传 `context`。SDK 会构造 `input.context`，同步接口则把上下文放在音频消息之前。只传入已获授权的内容。
+
+## 处理服务端错误
+
+SDK 负责构造请求。例如，`options` 需要是对象，简化的 `context` 需要能转换为角色和文本。热词权重、轮数、语言数量、VAD 阈值和润色开关由上游判定。
+
+Rust 的 `ProtocolError`、Python 的 `orchest.ModelError` 和 Node 的 `ProviderError` 都保留统一的错误类别。服务返回错误时，通过 `upstream` 读取详情。
+
+- `code` 和 `message` 对应服务端的错误码和错误原文。
+- `body` 保留完整 JSON 对象或文本。同步响应中的 `request_id` 和 WebSocket 失败帧中的 `header.task_id` 可以用于排查。
+- HTTP 状态在外层 `status`。会话启动失败从启动调用返回，会话中的任务失败通过错误事件和 SDK 的 `wait()` 返回。
+
+本地错误和没有收到响应的网络错误可能没有 `upstream`。响应体可能含有业务数据，记录日志前请脱敏。
 
 ## Rust
 

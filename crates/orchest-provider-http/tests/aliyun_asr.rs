@@ -87,23 +87,25 @@ fn missing_output_text_is_a_protocol_error() {
 }
 
 #[test]
-fn flash_31_preserves_multilingual_hints_and_rejects_conflicting_language() {
-    let model = "qwen-audio-3.1-asr-flash";
+fn flash_31_preserves_explicit_hints_and_vendor_options() {
     let mut req = request(AudioFormat::Wav);
-    req.options["language_hints"] = json!(["zh", "en"]);
-    assert_eq!(
-        build_request_body(model, &req).unwrap_err().code,
-        ErrorCode::InvalidRequest
-    );
-    req.language = None;
-    let body = build_request_body(model, &req).unwrap();
-    assert_eq!(body["parameters"]["language_hints"], json!(["zh", "en"]));
-    assert_eq!(body["parameters"]["vocabulary"]["Orchest"], 5);
+    req.options["language_hints"] = json!(["zh", "en", "ja", "ko", "fr"]);
+    req.options["vad_model"] = json!("new-model");
+    req.options["vocabulary"] = json!({"Orchest": 99});
+    let body = build_request_body("qwen-audio-3.1-asr-flash", &req).unwrap();
+    for key in ["language_hints", "vocabulary", "vad_model"] {
+        assert_eq!(body["parameters"][key], req.options[key]);
+    }
     assert!(body["parameters"].get("context").is_none());
     assert_eq!(body["input"]["messages"][0]["role"], "user");
-    req.options["vad_model"] = json!("near_meeting_16k");
-    assert_eq!(
-        build_request_body(model, &req).unwrap_err().code,
-        ErrorCode::UnsupportedOption
-    );
+}
+
+#[test]
+fn preserves_application_errors_in_successful_http_responses() {
+    let body = json!({"code":"InvalidParameter","message":"保留原文","request_id":"req-2"});
+    let err = parse_response(body.clone()).unwrap_err();
+    assert_eq!(err.message, "保留原文");
+    let upstream = err.upstream.unwrap();
+    assert_eq!(upstream.code.as_deref(), Some("InvalidParameter"));
+    assert_eq!(upstream.body.as_ref(), Some(&body));
 }

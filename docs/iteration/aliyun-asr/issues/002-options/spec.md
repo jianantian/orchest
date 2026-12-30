@@ -1,4 +1,4 @@
-# feat(asr): 声明和校验 Qwen Audio 3.1 模型参数，补齐 SDK 示例（P1）
+# feat(asr): 声明 Qwen Audio 3.1 能力并透传参数和错误，补齐 SDK 示例（P1）
 
 GitHub [#562](https://github.com/jianantian/orchest/issues/562)
 
@@ -6,11 +6,12 @@ GitHub [#562](https://github.com/jianantian/orchest/issues/562)
 调用方目前需要猜测可用参数。单语 language 还会覆盖多语种提示，导致评测配置和线上请求不同。
 
 ## 目标
-通过现有 ASR 能力查询和 require_capabilities 暴露模型差异，在发送前校验 3.1 已知参数。保留扩展字段、旧模型和自定义模型透传。
+通过现有 ASR 能力查询和 require_capabilities 暴露模型差异，统一请求映射和错误传递。普通参数由服务端判定，只有调用方明确要求的能力才按目录检查。
 
 ## 验收
 - [x] 三个 3.1 模型支持即时热词、词表 ID、上下文、多语种提示，两个流式模型支持 VAD 调节，Message 可开启中间结果与润色。静态目录和运行时描述一致。
-- [x] 对非法权重、语言冲突、上下文、VAD 范围和模型不支持的已知开关，在联网前明确报错。测试正确的参数位置和边界。
+- [x] 热词、语种、上下文长度、VAD 范围及新开关不受本地参数表限制。显式 language_hints 优先，language 作为缺省值。
+- [x] 同步 HTTP、WebSocket 握手和识别任务失败时，保留服务端错误码、消息和响应体，跨语言验证上游错误。
 - [x] Rust、Python、TypeScript 指南提供示例，区分自动识别、多语种、近场和润色。真实合成音频验证三种模型，运行仓库门禁。
 - [x] 保持 SDK 绑定只做转换。动态 continue-task 不在本轮范围。
 
@@ -24,3 +25,7 @@ GitHub [#562](https://github.com/jianantian/orchest/issues/562)
 - 这组样本只验证接入与事件契约。真机 CER、延迟和润色效果由 [Murmur #1](https://github.com/jianantian/murmur/issues/1) 跟踪。逐请求配置由 [galac-voice #7](https://github.com/jianantian/galac-voice/issues/7) 跟踪。
 
 本地 `./scripts/verify.sh` 通过，覆盖格式、Clippy、工作区测试、安装包测试、跨语言恢复和消息预览。另将[指南](../../../../guide/aliyun-asr.md)的 Rust 片段置于异步函数内编译检查，并用同一段合成 PCM 运行安装后的 Python 包和本地编译的 Node 扩展。两个示例均输出“明天早上一起去公园散步。”。
+
+## 错误透传复验
+
+未指定 `require_capabilities` 时，以未登记且不存在的模型名调用 DashScope。同步请求收到 HTTP 404，保留 `code`、`message` 和 `request_id`。流式请求收到 `task-failed`，保留 `InvalidParameter`、`Model not exist.` 和包含 `task_id` 的完整帧。Python 和 Node 安装包测试使用本地 HTTP 服务验证服务端返回的 JSON 字段，包括未知扩展字段。Rust 测试覆盖握手拒绝、任务启动前后失败和非 JSON 文本。

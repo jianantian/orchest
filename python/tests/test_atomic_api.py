@@ -308,21 +308,35 @@ def test_events_are_delivered_with_kind(monkeypatch) -> None:
     ]
 
 
-def test_message_rejects_conflicting_language_hints_before_connecting() -> None:
-    from orchest.exceptions import ModelError
+def test_aliyun_asr_forwards_options_and_returns_upstream_error() -> None:
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
 
-    async def run() -> None:
-        await orchest.start_asr_stream(
-            format="pcm",
-            sample_rate=16_000,
-            provider="aliyun",
-            model="qwen-audio-3.1-asr-flash-message",
-            api_key="test-key",
-            api_url="wss://127.0.0.1:1",
-            on_event=lambda event: None,
-            language="zh",
-            options={"language_hints": ["zh", "en"]},
-        )
+    body = {"code": "BadWeight", "message": "热词权重无效", "request_id": "req-1"}
+    requests = []
 
-    with pytest.raises(ModelError, match="language_hints"):
-        asyncio.run(run())
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.timeout = 5
+        thread = threading.Thread(target=server.handle_request, daemon=True)
+        thread.start()
+        with pytest.raises(orchest.ModelError) as caught:
+            orchest.transcribe(
+                b"audio", format="wav", provider="aliyun", model="qwen-audio-3.1-asr-flash",
+                api_key="test-key", api_url=f"http://127.0.0.1:{server.server_port}",
+                language="zh", options={"language_hints": ["zh", "en"], "vocabulary": {"x": 99}},
+            )
+        thread.join(timeout=5)
+    assert requests[0]["parameters"]["language_hints"] == ["zh", "en"]
+    assert requests[0]["parameters"]["vocabulary"] == {"x": 99}
+    error = caught.value
+    assert error.status == 400
+    assert error.upstream == {"code": body["code"], "message": body["message"], "body": body}

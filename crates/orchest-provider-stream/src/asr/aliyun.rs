@@ -76,6 +76,8 @@ struct ClientHeader {
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct ServerEvent {
     pub header: ServerHeader,
+    #[serde(skip)]
+    failure_body: Option<Value>,
     #[serde(default)]
     pub payload: Option<ServerPayload>,
 }
@@ -147,24 +149,11 @@ pub fn build_run_task(
     parameters.remove("context");
     parameters.entry("sample_rate").or_insert(json!(16000));
     parameters.entry("format").or_insert(json!("pcm"));
-    if let Some(sample_rate) = parameters.get_mut("sample_rate") {
-        if let Value::String(value) = sample_rate {
-            let parsed = value.parse::<u64>().map_err(|_| {
-                ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "Aliyun realtime ASR sample_rate must be an integer",
-                )
-            })?;
-            *sample_rate = json!(parsed);
-        }
-        if !sample_rate.is_u64() {
-            return Err(ProtocolError::new(
-                ErrorCode::InvalidRequest,
-                "Aliyun realtime ASR sample_rate must be an integer",
-            ));
+    if let Some(Value::String(rate)) = parameters.get("sample_rate") {
+        if let Ok(hz) = rate.parse::<u64>() {
+            parameters.insert("sample_rate".into(), json!(hz));
         }
     }
-    aliyun_asr::validate_parameters(model, &parameters)?;
     let context = context
         .into_iter()
         .map(|message| match message.role {
@@ -220,12 +209,52 @@ pub fn build_finish_task(task_id: &str) -> Result<String, ProtocolError> {
 /// Parse a DashScope server event text frame.
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn parse_server_event(text: &str) -> Result<ServerEvent, ProtocolError> {
-    serde_json::from_str(text).map_err(|e| {
-        ProtocolError::new(
-            ErrorCode::ProviderStreamError,
-            format!("failed to parse DashScope event: {e}"),
+    // Only retain the original frame on failure. Error payloads need not
+    // follow the recognition schema, even when the header is well formed.
+    let parsed = serde_json::from_str::<ServerEvent>(text);
+    if matches!(&parsed, Ok(event) if event.header.event != "task-failed") {
+        return parsed.map_err(parse_error);
+    }
+    let body: Value = serde_json::from_str(text).map_err(parse_error)?;
+    if body.pointer("/header/event").and_then(Value::as_str) == Some("task-failed") {
+        return Ok(ServerEvent {
+            header: ServerHeader {
+                event: "task-failed".into(),
+                error_code: body
+                    .pointer("/header/error_code")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                error_message: body
+                    .pointer("/header/error_message")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            },
+            payload: None,
+            failure_body: Some(body),
+        });
+    }
+    parsed.map_err(parse_error)
+}
+
+fn parse_error(error: serde_json::Error) -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::ProviderStreamError,
+        format!("failed to parse DashScope event: {error}"),
+    )
+}
+
+impl ServerEvent {
+    fn task_error(self) -> ProtocolError {
+        aliyun_asr::upstream_error(
+            ErrorCode::ProviderTaskFailed,
+            self.failure_body.unwrap_or_else(|| {
+                json!({"header": {
+                    "error_message": self.header.error_message, "error_code": self.header.error_code
+                }})
+            }),
+            "Aliyun task failed",
         )
-    })
+    }
 }
 
 /// Stateful projector of DashScope events onto unified events:
@@ -289,17 +318,10 @@ impl AliyunMapper {
                 }
             }
             "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)],
-            "task-failed" => {
-                let message = event
-                    .header
-                    .error_message
-                    .or(event.header.error_code)
-                    .unwrap_or_else(|| "aliyun task failed".to_string());
-                vec![StreamEvent::Error {
-                    error: ProtocolError::new(ErrorCode::ProviderTaskFailed, message),
-                    fatal: true,
-                }]
-            }
+            "task-failed" => vec![StreamEvent::Error {
+                error: event.task_error(),
+                fatal: true,
+            }],
             _ => Vec::new(),
         }
     }
@@ -350,15 +372,9 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                 break;
             }
             "task-failed" => {
-                let message = event
-                    .header
-                    .error_message
-                    .or(event.header.error_code)
-                    .unwrap_or_else(|| "Aliyun task failed before start".to_string());
-                let _ = ready.send(Err(ProtocolError::new(
-                    ErrorCode::ProviderTaskFailed,
-                    message,
-                )));
+                let mut error = event.task_error();
+                error.model = meter.model().map(str::to_owned);
+                let _ = ready.send(Err(error));
                 return;
             }
             other => {
@@ -430,7 +446,10 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                             event.header.event.as_str(),
                             "task-finished" | "task-failed"
                         );
-                        for unified in mapper.map(event) {
+                        for mut unified in mapper.map(event) {
+                            if let StreamEvent::Error { error, .. } = &mut unified {
+                                error.model = meter.model().map(str::to_owned);
+                            }
                             if events.send(unified).await.is_err() {
                                 return;
                             }
@@ -493,6 +512,20 @@ fn realtime_format_name(format: AudioFormat) -> Result<&'static str, ProtocolErr
             ErrorCode::UnsupportedAudioFormat,
             "audio format is not supported by Aliyun realtime ASR",
         )),
+    }
+}
+
+fn connection_error(error: tungstenite::Error) -> ProtocolError {
+    match error {
+        tungstenite::Error::Http(response) => aliyun_asr::http_error(
+            response.status().as_u16(),
+            response.body().as_deref().unwrap_or_default(),
+        ),
+        other => ProtocolError::new(
+            ErrorCode::ProviderStreamError,
+            format!("Aliyun WebSocket connection failed: {other}"),
+        )
+        .with_provider("aliyun"),
     }
 }
 
@@ -598,7 +631,7 @@ impl Asr for AliyunAsr {
             json!(realtime_format_name(request.format)?),
         );
         if let Some(language) = request.language {
-            aliyun_asr::set_language(&self.config.model, &mut options, &language.0)?;
+            aliyun_asr::set_language(&mut options, &language.0);
         }
         let sample_rate = options.get("sample_rate").map_or(Some(16_000), |value| {
             value.as_u64().or_else(|| value.as_str()?.parse().ok())
@@ -622,12 +655,10 @@ impl Asr for AliyunAsr {
                 ProtocolError::new(ErrorCode::InvalidRequest, format!("build ws request: {e}"))
             })?;
 
-        let ws_stream = connector.connect(ws_request).await.map_err(|e| {
-            ProtocolError::new(
-                ErrorCode::ProviderStreamError,
-                format!("Aliyun WebSocket connection failed: {e}"),
-            )
-        })?;
+        let ws_stream = connector
+            .connect(ws_request)
+            .await
+            .map_err(|error| connection_error(error).with_model(self.config.model.clone()))?;
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -719,6 +750,22 @@ mod tests {
             "input_text"
         );
         assert!(build_finish_task("t1").unwrap().contains("finish-task"));
+    }
+
+    #[test]
+    fn forwards_vendor_options_independently_of_the_catalog() {
+        let options = json!({
+            "sample_rate": 48000, "format":"pcm", "language_hints":["zh","en","ko","ja","fr"],
+            "vocabulary":{"x":99}, "max_sentence_silence":8000, "speech_noise_threshold":1.5,
+            "vad_model":"next", "semantic_punctuation_enabled":true,
+            "intermediate_result_enabled":true, "disfluency_removal_enabled":true,
+            "future_option":{"mode":"new"}
+        });
+        for model in [DEFAULT_MODEL, aliyun_asr::MESSAGE, "custom"] {
+            let run = build_run_task("t", model, &options).unwrap();
+            let value: Value = serde_json::from_str(&run).unwrap();
+            assert_eq!(value["payload"]["parameters"], options);
+        }
     }
 
     #[test]
@@ -928,6 +975,68 @@ mod tests {
         }
         async fn recv(&mut self) -> Option<WsFrame> {
             self.inbound.recv().await
+        }
+    }
+
+    #[test]
+    fn rejected_upgrade_retains_status_and_plain_text_body() {
+        let response = tungstenite::http::Response::builder()
+            .status(403)
+            .body(Some(b"workspace denied".to_vec()))
+            .unwrap();
+        let error = connection_error(tungstenite::Error::Http(response));
+        assert_eq!(error.status, Some(403));
+        assert_eq!(error.message, "workspace denied");
+        assert_eq!(
+            error.upstream.unwrap().body.as_ref(),
+            Some(&json!("workspace denied"))
+        );
+    }
+
+    #[tokio::test]
+    async fn task_failures_retain_the_entire_frame_before_and_after_ready() {
+        let body = json!({"header":{"event":"task-failed","error_code":"BadWeight",
+            "error_message":"热词权重无效","task_id":"id"},"payload":{"output":"extra detail"}});
+        for started in [false, true] {
+            let (out, _sent) = mpsc::channel(2);
+            let (incoming, inbound) = mpsc::channel(2);
+            let (_audio, input) = mpsc::channel(2);
+            let (events, mut rx) = mpsc::channel(2);
+            let (ready, result) = oneshot::channel();
+            if started {
+                incoming
+                    .send(WsFrame::Text(event("task-started", None, false)))
+                    .await
+                    .unwrap();
+            }
+            incoming
+                .send(WsFrame::Text(body.to_string()))
+                .await
+                .unwrap();
+            run_aliyun_stream(
+                ChannelDuplex { out, inbound },
+                "run".into(),
+                "finish".into(),
+                input,
+                events,
+                ready,
+                VoiceMeter::default(),
+            )
+            .await;
+            let error = if started {
+                result.await.unwrap().unwrap();
+                let Some(StreamEvent::Error { error, fatal: true }) = rx.recv().await else {
+                    panic!("missing error")
+                };
+                error
+            } else {
+                result.await.unwrap().unwrap_err()
+            };
+            assert_eq!(error.code, ErrorCode::ProviderTaskFailed);
+            assert_eq!(error.message, "热词权重无效");
+            let upstream = error.upstream.unwrap();
+            assert_eq!(upstream.code.as_deref(), Some("BadWeight"));
+            assert_eq!(upstream.body.as_ref(), Some(&body));
         }
     }
 

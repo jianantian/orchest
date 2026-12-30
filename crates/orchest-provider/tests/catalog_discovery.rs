@@ -196,31 +196,13 @@ async fn voice_capabilities_are_checked_before_connecting() {
         .id("aliyun/qwen-audio-3.1-asr-flash-streaming")
         .build(&config)
         .unwrap();
-    for (opts, code) in [
-        (
-            json!({"require_capabilities":["disfluency_removal_enabled"]}),
-            ErrorCode::UnsupportedOption,
-        ),
-        (
-            json!({"require_capabilities":["vocabulary"], "vocabulary":{"x":6}}),
-            ErrorCode::InvalidRequest,
-        ),
-    ] {
-        assert_eq!(
-            streaming
-                .start_stream(request(opts))
-                .await
-                .unwrap_err()
-                .code,
-            code
-        );
-    }
-    let mut conflict = request(json!({"language_hints":["zh","en"]}));
-    conflict.language = Some(orchest_protocol::Language("zh".into()));
-    assert_eq!(
-        streaming.start_stream(conflict).await.unwrap_err().code,
-        ErrorCode::InvalidRequest
-    );
+    let error = streaming
+        .start_stream(request(json!({
+            "require_capabilities":["disfluency_removal_enabled"]
+        })))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::UnsupportedOption);
 
     let tts = registry
         .tts()

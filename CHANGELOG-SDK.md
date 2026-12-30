@@ -15,10 +15,10 @@ from.
 
 ### Changed
 
-- **Breaking:** Aliyun Qwen Audio 3.1 ASR now rejects conflicting `language`
-  and `language_hints`, invalid tuning values and unsupported model switches
-  before connecting. Use [model-specific options](docs/guide/aliyun-asr.md)
-  and `require_capabilities` to check support (#562).
+- Aliyun ASR forwards provider options without enforcing model-specific
+  limits. Explicit `options.language_hints` now takes precedence over
+  `language`. HTTP and streaming failures preserve the provider's code,
+  message and response body in `upstream`. See the [ASR guide](docs/guide/aliyun-asr.md) (#562).
 
 ### Added
 

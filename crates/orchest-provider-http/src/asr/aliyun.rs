@@ -76,23 +76,12 @@ pub fn build_request_body(
     };
     parameters.remove("context");
     parameters.insert("format".into(), json!(format));
-    if let Some(sample_rate) = parameters.get_mut("sample_rate") {
-        let normalized = match sample_rate {
-            Value::Number(number) => number.to_string(),
-            Value::String(value) => value.clone(),
-            _ => {
-                return Err(ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "Aliyun ASR sample_rate must be an integer or decimal string",
-                ))
-            }
-        };
-        *sample_rate = Value::String(normalized);
+    if let Some(rate @ Value::Number(_)) = parameters.get_mut("sample_rate") {
+        *rate = Value::String(rate.to_string());
     }
     if let Some(language) = &request.language {
-        aliyun_asr::set_language(model, &mut parameters, &language.0)?;
+        aliyun_asr::set_language(&mut parameters, &language.0);
     }
-    aliyun_asr::validate_parameters(model, &parameters)?;
 
     let mut messages = context
         .into_iter()
@@ -122,16 +111,17 @@ pub fn build_request_body(
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries provider diagnostics by workspace convention
 pub fn parse_response(value: Value) -> Result<TranscribeResult, ProtocolError> {
-    let text = value
+    let Some(text) = value
         .pointer("/output/text")
         .and_then(Value::as_str)
-        .ok_or_else(|| {
-            ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                "Aliyun ASR response is missing output.text",
-            )
-        })?
-        .to_string();
+        .map(str::to_owned)
+    else {
+        return Err(aliyun_asr::upstream_error(
+            ErrorCode::ProviderHttpError,
+            value,
+            "Aliyun ASR response is missing output.text",
+        ));
+    };
     Ok(TranscribeResult {
         voice_usage: None,
         text,
@@ -221,23 +211,27 @@ impl Asr for AliyunAsr {
                 .with_model(self.config.model.clone())
             })?;
         let status = response.status();
-        if !status.is_success() {
-            return Err(ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                format!("Aliyun ASR request returned HTTP {status}"),
-            )
-            .with_provider("aliyun")
-            .with_model(self.config.model.clone())
-            .with_status(status.as_u16()));
-        }
-        let value = response.json::<Value>().await.map_err(|error| {
-            ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                format!("failed to parse Aliyun ASR response: {error}"),
-            )
-            .with_provider("aliyun")
-            .with_model(self.config.model.clone())
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse().ok());
+        let bytes = response.bytes().await.map_err(|error| {
+            ProtocolError::new(ErrorCode::ProviderHttpError, error.to_string())
+                .with_provider("aliyun")
+                .with_model(self.config.model.clone())
+                .with_status(status.as_u16())
         })?;
+        let response_error = || {
+            let mut error = aliyun_asr::http_error(status.as_u16(), &bytes)
+                .with_model(self.config.model.clone());
+            error.retry_after_secs = retry_after;
+            error
+        };
+        if !status.is_success() {
+            return Err(response_error());
+        }
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| response_error())?;
         let reported = value
             .pointer("/usage/duration")
             .and_then(Value::as_f64)
@@ -251,7 +245,11 @@ impl Asr for AliyunAsr {
                     },
                 )
             });
-        let mut result = parse_response(value)?;
+        let mut result = parse_response(value).map_err(|error| {
+            error
+                .with_model(self.config.model.clone())
+                .with_status(status.as_u16())
+        })?;
         let mut usage = orchest_provider_core::voice::batch_audio_usage(
             "aliyun",
             &self.config.model,
