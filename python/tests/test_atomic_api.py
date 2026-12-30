@@ -362,3 +362,39 @@ def test_stream_cancel_signals_native_session(monkeypatch):
         assert session.cancelled and not session.finished
 
     asyncio.run(run())
+
+
+def test_completion_retry_is_opt_in_and_bounded() -> None:
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    class Limited(BaseHTTPRequestHandler):
+        attempts = 0
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            type(self).attempts += 1
+            self.send_response(429)
+            self.send_header("Retry-After", "0")
+            self.end_headers()
+            self.wfile.write(b'{"error":{"type":"rate_limit_error"}}')
+
+    with HTTPServer(("127.0.0.1", 0), Limited) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for options, expected in [({}, 1), ({"retry": True}, 4)]:
+                Limited.attempts = 0
+                with pytest.raises(orchest.ModelError) as caught:
+                    orchest.complete(
+                        model="anthropic/claude-sonnet-4-6",
+                        user="hello",
+                        api_key="fixture",
+                        api_url=f"http://127.0.0.1:{server.server_port}",
+                        **options,
+                    )
+                assert caught.value.status == 429
+                assert Limited.attempts == expected
+        finally:
+            server.shutdown()
+            thread.join()

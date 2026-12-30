@@ -255,3 +255,33 @@ test("ASR cancel uses the native cancellation path independently of finish", asy
   assert.equal(session.cancelled, true);
   assert.equal(session.finished, false);
 });
+
+test("completion retry is opt-in and bounded", async () => {
+  const sdk = require("../index.js");
+  let attempts = 0;
+  const server = require("node:http").createServer((request, reply) => {
+    request.resume();
+    attempts++;
+    reply.writeHead(429, { "retry-after": "0", "content-type": "application/json" });
+    reply.end('{"error":{"type":"rate_limit_error"}}');
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    for (const [options, expected] of [[{}, 1], [{ retry: true }, 4]]) {
+      attempts = 0;
+      await assert.rejects(
+        sdk.complete({
+          model: "anthropic/claude-sonnet-4-6",
+          user: "hello",
+          apiKey: "fixture",
+          apiUrl: `http://127.0.0.1:${server.address().port}`,
+          ...options,
+        }),
+        (error) => error instanceof sdk.ProviderError && error.status === 429,
+      );
+      assert.equal(attempts, expected);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
