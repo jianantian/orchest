@@ -308,3 +308,24 @@ fn duplex_validator_preserves_the_unit_result_and_consumes_requirements() {
     let mut unknown = json!({"require_capabilities":["unsupported"]});
     assert!(ext.validate_duplex_options(&mut unknown).is_err());
 }
+
+#[cfg(feature = "stream")]
+#[test]
+fn aliyun_message_and_batch_flash_are_explicit_unpriced_choices() {
+    let registry = orchest_provider::Registry::with_builtin();
+    let cfg = orchest_provider::ProviderConfig::new("aliyun", "").with_api_key("test");
+    for (model, streaming) in [
+        ("qwen-audio-3.1-asr-flash-message", true),
+        ("qwen-audio-3.1-asr-flash", false),
+    ] {
+        let id = format!("aliyun/{model}");
+        let row = find_model_for(&id, Capability::Asr).unwrap();
+        assert_eq!(row.streaming, streaming);
+        assert_eq!(row.duplex, streaming);
+        assert!(!row.default_for_provider);
+        assert!(row.voice_pricing.is_none());
+        let adapter = registry.asr().id(&id).build(&cfg).unwrap();
+        assert_eq!(adapter.model_name(), model);
+        assert_eq!(adapter.descriptor().streaming, streaming);
+    }
+}

@@ -730,6 +730,46 @@ mod tests {
     }
 
     #[test]
+    fn message_commits_once_with_or_without_intermediate_results() {
+        let model = "qwen-audio-3.1-asr-flash-message";
+        for preview in [false, true] {
+            let options =
+                json!({"intermediate_result_enabled": preview, "disfluency_removal_enabled": true});
+            let run: Value =
+                serde_json::from_str(&build_run_task("id", model, &options).unwrap()).unwrap();
+            assert_eq!(run["payload"]["model"], model);
+            assert_eq!(
+                run["payload"]["parameters"]["intermediate_result_enabled"],
+                preview
+            );
+            let mut mapper = AliyunMapper::new();
+            if preview {
+                let draft = parse_server_event(&event_at(
+                    "result-generated",
+                    Some("嗯明天"),
+                    false,
+                    Some(0),
+                ))
+                .unwrap();
+                assert!(matches!(mapper.map(draft).as_slice(), [
+                    StreamEvent::Transcript { segment: Some(s), stability: TranscriptStability::Provisional, .. }
+                ] if s.segment_id.as_deref() == Some("s0")));
+            }
+            let final_frame = parse_server_event(&event_at(
+                "result-generated",
+                Some("明天。"),
+                true,
+                Some(120),
+            ))
+            .unwrap();
+            assert!(matches!(mapper.map(final_frame).as_slice(), [
+                StreamEvent::Transcript { segment: Some(s), text, stability: TranscriptStability::Committed },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
+            ] if s == turn && s.segment_id.as_deref() == Some("s0") && text == "明天。"));
+        }
+    }
+
+    #[test]
     fn native_ids_survive_missing_fields_and_heartbeats() {
         let mut mapper = AliyunMapper::new();
         let mut check = |sentence: Value, expected: Option<&str>| {

@@ -6,6 +6,8 @@
 
 [三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4
 
+[阿里云语音输入与流式分句](aliyun-asr/prd.md) · #560–#562
+
 ## 当前发布
 
 [SDK 0.10.0](../releases/0.10.0.md) 增加 Rust 工具完成入口。见[发布验收](sdk-maintenance/issues/006-release-0100/spec.md)。

@@ -14,6 +14,11 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Added
+
+- Aliyun ASR discovery includes Qwen Audio 3.1 Flash Message for voice input
+  and 3.1 Flash for batch transcription. Existing defaults are unchanged (#561).
+
 ### Fixed
 
 - Aliyun and Volcengine streaming ASR keep the same segment ID when a

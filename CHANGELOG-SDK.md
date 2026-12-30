@@ -13,6 +13,16 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Aliyun ASR discovery includes Qwen Audio 3.1 Flash Message for voice input
+  and 3.1 Flash for batch transcription. Existing defaults are unchanged (#561).
+
+### Fixed
+
+- Streaming Aliyun and Volcengine transcripts keep stable segment IDs as
+  timestamps change (#560).
+
 ## [0.10.0]
 
 Built with the Orchest 0.10.0 crates. Python and Node retain their existing tool callbacks. Explicit completion after tool delivery is available to Rust tools only. See the [upgrade guide](docs/releases/0.10.0.md).
