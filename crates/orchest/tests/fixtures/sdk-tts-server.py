@@ -60,6 +60,35 @@ def serve_volcengine(stream):
         send_frame(stream, 2, frame)
 
 
+def serve_asr(stream):
+    request = read_frame(stream)
+    assert request["header"]["action"] == "run-task"
+    params = request["payload"]["parameters"]
+    assert "orchest_stream" not in params and "ca_cert_pem" not in params
+
+    def emit(event, **payload):
+        body = {"header": {"event": event}, "payload": payload}
+        send_frame(stream, 1, json.dumps(body).encode())
+
+    emit("task-started")
+    audio = read_frame(stream)
+    if audio is None:  # explicit cancellation
+        return
+    assert audio == b"pcm"
+    assert read_frame(stream)["header"]["action"] == "finish-task"
+    if params.get("stall"):
+        assert read_frame(stream) is None
+        return
+    for sentence in [
+        dict(text="draft", sentence_id=1, begin_time=0),
+        dict(text="", sentence_id=1, sentence_end=True),
+        dict(text="final", sentence_id=2, sentence_end=True, begin_time=25, end_time=80),
+        dict(text="final", sentence_id=2, sentence_end=True, begin_time=25, end_time=80),
+    ]:
+        emit("result-generated", output={"sentence": sentence})
+    emit("task-finished")
+
+
 def serve(stream):
     request_line = stream.readline().decode()
     if not request_line:
@@ -70,7 +99,10 @@ def serve(stream):
     while (line := stream.readline().decode()) not in ("", "\r\n"):
         name, value = line.split(":", 1)
         headers[name.lower()] = value.strip()
-    if volcengine:
+    asr = request_line.startswith("GET /asr ")
+    if asr:
+        assert headers["authorization"] == "bearer fixture-key"
+    elif volcengine:
         assert headers["x-api-key"] == "fixture-key"
     else:
         assert headers["authorization"] == "Bearer fixture-key"
@@ -80,6 +112,9 @@ def serve(stream):
     stream.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                  b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
     stream.flush()
+    if asr:
+        serve_asr(stream)
+        return
     if volcengine:
         serve_volcengine(stream)
         return

@@ -11,6 +11,7 @@ pub struct VoiceMeter {
     settlement: Option<Settlement>,
     audio_bytes: u64,
     cancelled: bool,
+    pub(crate) aborted: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     submitted_characters: Option<u64>,
 }
 
@@ -31,6 +32,7 @@ impl VoiceMeter {
     ) -> (Self, EventStream) {
         let (sender, receiver) = oneshot::channel();
         let meter = Self {
+            aborted: None,
             settlement: Some(Settlement {
                 sender,
                 usage: VoiceUsage::new(provider, model, VoiceOutcome::Failed),
@@ -114,7 +116,12 @@ impl Drop for VoiceMeter {
         else {
             return;
         };
-        if self.cancelled {
+        if self.cancelled
+            || self
+                .aborted
+                .as_ref()
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+        {
             usage.outcome = VoiceOutcome::Cancelled;
         }
         if usage.audio_duration_ms.is_none() {

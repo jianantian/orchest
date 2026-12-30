@@ -371,6 +371,8 @@ pub struct StreamingTranscribeRequest {
     pub language: Option<Language>,
     /// Dialect-specific options. Built-in adapters also accept
     /// `require_capabilities`, an array of catalog capability names.
+    /// Built-in streams consume `orchest_stream` locally. Set its optional
+    /// `startup_timeout_ms` and `finish_timeout_ms` independently.
     #[serde(default)]
     pub options: Value,
 }

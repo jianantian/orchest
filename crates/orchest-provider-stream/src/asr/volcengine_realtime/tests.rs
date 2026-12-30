@@ -64,7 +64,11 @@ impl Peer {
     }
     async fn open(options: Value) -> (Self, RealtimeHandle) {
         let (socket, mut peer) = Self::pair();
-        let task = tokio::spawn(start(socket, options::prepare(req(options)).unwrap()));
+        let task = tokio::spawn(start(
+            socket,
+            options::prepare(req(options)).unwrap(),
+            crate::asr::control::Control::default(),
+        ));
         let create = peer.expect("session.create").await;
         assert_eq!(create["session"]["type"], "transcription");
         assert_eq!(
@@ -276,9 +280,13 @@ async fn refuses_unconfirmed_session_and_insecure_endpoint() {
     let (socket, mut peer) = Peer::pair();
     peer.reply(json!({"type":"error","error":{"code":"bad_format","message":"invalid format"}}))
         .await;
-    let error = start(socket, options::prepare(req(Value::Null)).unwrap())
-        .await
-        .unwrap_err();
+    let error = start(
+        socket,
+        options::prepare(req(Value::Null)).unwrap(),
+        crate::asr::control::Control::default(),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(error.upstream.unwrap().code.as_deref(), Some("bad_format"));
     peer.expect("session.create").await;
     assert!(peer.rx.recv().await.is_none());

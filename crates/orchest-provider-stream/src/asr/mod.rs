@@ -6,7 +6,9 @@
 //! live transport; the per-vendor streaming dialects (deepgram/soniox/…) follow.
 
 pub mod aliyun;
+mod control;
 pub mod deepgram;
+mod diagnostics;
 pub mod elevenlabs;
 pub mod soniox;
 pub mod volcengine;
@@ -22,6 +24,24 @@ use orchest_protocol::{
 };
 use serde_json::json;
 use tokio::time::Instant;
+
+/// Offsets refer to the audio, not to the local clock. Emit immediately before
+/// the matching snapshot so a Stable and its Turn stay adjacent.
+fn timing_event(
+    segment: &Option<orchest_protocol::SegmentRef>,
+    begin: Option<i64>,
+    end: Option<i64>,
+) -> Option<StreamEvent> {
+    if begin.is_none() && end.is_none() {
+        return None;
+    }
+    let id = segment.as_ref()?.segment_id.as_deref()?;
+    Some(StreamEvent::Extension(
+        orchest_protocol::CapabilityEventExt::Asr(json!({
+            "type": "segment_timing", "segment_id": id, "begin_ms": begin, "end_ms": end
+        })),
+    ))
+}
 
 /// Encode an opaque ID once, preserving any existing signed query parameters.
 fn model_url(base: &str, field: &str, model: &str) -> Result<String, ProtocolError> {

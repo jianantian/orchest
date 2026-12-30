@@ -285,6 +285,11 @@ class AsrStream {
     }
   }
 
+  /** Abort the session. An active stream reports cancellation through wait(). */
+  cancel() {
+    this.#session.cancel();
+  }
+
   /** @returns {void} */
   finish() {
     this.#session.finish();
@@ -335,7 +340,7 @@ async function startAsrStream(options, onEvent) {
     } catch (error) {
       callbackError.push(error);
       if (session !== undefined) {
-        session.finish();
+        session.cancel();
       }
     }
   };
@@ -345,7 +350,7 @@ async function startAsrStream(options, onEvent) {
     throw normalizeProviderError(error);
   }
   if (callbackError.length > 0) {
-    session.finish();
+    session.cancel();
   }
   return new AsrStream(session, callbackError);
 }

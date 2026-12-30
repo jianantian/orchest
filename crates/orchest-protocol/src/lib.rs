@@ -65,8 +65,8 @@ pub use response::{ModelResponse, OptionAdjustment, StopReason, TokenUsage};
 
 // --- streaming event model ---
 pub use stream::{
-    AudioFormat, CapabilityEventExt, EventStream, LifecycleEvent, SegmentRef, StreamEvent,
-    TranscriptStability, TranscriptUpdateKind,
+    AudioFormat, CapabilityEventExt, EventStream, LifecycleEvent, SegmentRef, StreamCancellation,
+    StreamEvent, TranscriptStability, TranscriptUpdateKind,
 };
 
 // --- content model ---

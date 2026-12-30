@@ -320,9 +320,10 @@ pub async fn run_soniox_stream<T: ByteDuplex>(
     mut transport: T,
     config_frame: String,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     if transport.send(WsFrame::Text(config_frame)).await.is_err() {
         return;
     }
@@ -336,6 +337,7 @@ pub async fn run_soniox_stream<T: ByteDuplex>(
                     if transport.send(WsFrame::Binary(bytes.to_vec())).await.is_err() {
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 end @ (None | Some(SessionInput::Interrupt)) => {
@@ -343,7 +345,8 @@ pub async fn run_soniox_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
-                    let _ = transport.send(WsFrame::Binary(Vec::new())).await; // end-of-audio
+                    events.finishing();
+                    if transport.send(WsFrame::Binary(Vec::new())).await.is_ok() { events.trace.mark("finish_sent_ms"); } // end-of-audio
                 }
                 Some(SessionInput::Finalize) => {
                     if transport.send(WsFrame::Text(FINALIZE_FRAME.to_string())).await.is_err() {
@@ -514,7 +517,23 @@ impl Asr for SonioxAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl SonioxAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
@@ -546,6 +565,7 @@ impl Asr for SonioxAsr {
                 format!("Soniox WebSocket connection failed: {e}"),
             )
         })?;
+        control.trace.mark("connected_ms");
 
         let model = request
             .options
@@ -571,13 +591,16 @@ impl Asr for SonioxAsr {
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
         let (meter, events) = VoiceMeter::attach(events, "soniox", model, pcm, None);
-        tokio::spawn(run_soniox_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            config_frame,
-            input_rx,
-            events_tx,
-            meter,
-        ));
+        control.trace.mark("ready_ms");
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_soniox_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                config_frame,
+                input_rx,
+                events_tx,
+                meter,
+            )
+        });
         Ok(RealtimeHandle {
             input: input_tx,
             events,

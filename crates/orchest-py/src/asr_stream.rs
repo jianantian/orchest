@@ -38,6 +38,7 @@ impl StreamFailure {
 
 #[pyclass(name = "_NativeAsrStream")]
 pub struct NativeAsrStream {
+    cancellation: Option<orchest_protocol::StreamCancellation>,
     input: Arc<Mutex<Option<tokio::sync::mpsc::Sender<SessionInput>>>>,
     completion: Arc<Completion>,
     /// Whether the selected model honours `SessionInput::Finalize`.
@@ -81,6 +82,13 @@ impl NativeAsrStream {
                 .await
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })
+    }
+
+    fn cancel(&self) -> PyResult<()> {
+        if let Some(handle) = &self.cancellation {
+            handle.cancel();
+        }
+        self.finish()
     }
 
     fn finish(&self) -> PyResult<()> {
@@ -206,6 +214,7 @@ pub fn start_asr_stream<'py>(
             })
             .await
             .map_err(super::error::protocol_error)?;
+        let cancellation = realtime.events.cancellation_handle();
         let input = Arc::new(Mutex::new(Some(realtime.input)));
         let completion = Arc::new(Completion {
             result: Mutex::new(None),
@@ -271,6 +280,7 @@ pub fn start_asr_stream<'py>(
             completion_task.notify.notify_waiters();
         });
         Ok(NativeAsrStream {
+            cancellation,
             input,
             completion,
             client_finalize,

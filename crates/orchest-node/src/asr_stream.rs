@@ -36,6 +36,7 @@ struct Completion {
 
 #[napi]
 pub struct NativeAsrStream {
+    cancellation: Option<orchest_protocol::StreamCancellation>,
     input: Arc<Mutex<Option<tokio::sync::mpsc::Sender<SessionInput>>>>,
     completion: Arc<Completion>,
     /// Whether the selected model honours `SessionInput::Finalize`.
@@ -77,6 +78,14 @@ impl NativeAsrStream {
         enqueue_finalize(sender)
             .await
             .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+
+    #[napi]
+    pub fn cancel(&self) -> napi::Result<()> {
+        if let Some(handle) = &self.cancellation {
+            handle.cancel();
+        }
+        self.finish()
     }
 
     #[napi]
@@ -187,6 +196,7 @@ async fn start(
         })
         .await
         .map_err(super::error::protocol_error)?;
+    let cancellation = realtime.events.cancellation_handle();
     let input_sender = Arc::new(Mutex::new(Some(realtime.input)));
     let completion = Arc::new(Completion {
         result: Mutex::new(None),
@@ -234,6 +244,7 @@ async fn start(
         completion_task.notify.notify_waiters();
     });
     Ok(NativeAsrStream {
+        cancellation,
         input: input_sender,
         completion,
         client_finalize,

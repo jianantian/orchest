@@ -48,7 +48,10 @@ pub const CLIENT_FINALIZE: bool = false;
 
 pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
     "dashscope_inference_ws",
-    &[AsrCapability::ServerEndpointing],
+    &[
+        AsrCapability::ServerEndpointing,
+        AsrCapability::SegmentTiming,
+    ],
 );
 
 pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
@@ -269,6 +272,8 @@ impl ServerEvent {
 #[derive(Debug, Default)]
 pub struct AliyunMapper {
     current_id: Option<u64>,
+    current_native: Option<u64>,
+    retired_native: u64,
     next_id: u64,
 }
 
@@ -278,51 +283,103 @@ impl AliyunMapper {
     }
 
     pub fn map(&mut self, event: ServerEvent) -> Vec<StreamEvent> {
+        self.map_with_timing(event, false)
+    }
+
+    fn map_with_timing(&mut self, event: ServerEvent, timing: bool) -> Vec<StreamEvent> {
+        let mut events = Vec::new();
         match event.header.event.as_str() {
             "result-generated" => {
-                let sentence = event
+                if let Some(sentence) = event
                     .payload
                     .and_then(|p| p.output)
-                    .and_then(|o| o.sentence);
-                match sentence {
-                    Some(s) if !s.heartbeat && !s.text.is_empty() => {
-                        // Keep fallback numbers above all previously emitted ids.
-                        let id = *self.current_id.get_or_insert_with(|| {
-                            s.sentence_id
-                                .filter(|&n| n > 0 && n >= self.next_id)
-                                .unwrap_or(self.next_id)
-                        });
-                        let segment = Some(SegmentRef {
-                            segment_id: Some(format!("s{id}")),
-                            update_kind: TranscriptUpdateKind::Snapshot,
-                        });
-                        let mut events = vec![StreamEvent::Transcript {
-                            text: s.text,
-                            stability: if s.sentence_end {
-                                TranscriptStability::Committed
-                            } else {
-                                TranscriptStability::Provisional
-                            },
-                            segment: segment.clone(),
-                        }];
-                        if s.sentence_end {
-                            self.current_id = None;
-                            self.next_id = id.saturating_add(1);
-                            events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
-                                segment,
-                            }));
-                        }
-                        events
-                    }
-                    _ => Vec::new(),
+                    .and_then(|o| o.sentence)
+                {
+                    self.sentence(sentence, timing, &mut events);
                 }
             }
-            "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)],
-            "task-failed" => vec![StreamEvent::Error {
+            "task-finished" => {
+                self.discard(&mut events);
+                events.push(StreamEvent::Lifecycle(LifecycleEvent::SessionClosed));
+            }
+            "task-failed" => events.push(StreamEvent::Error {
                 error: event.task_error(),
                 fatal: true,
-            }],
-            _ => Vec::new(),
+            }),
+            _ => {}
+        }
+        events
+    }
+
+    fn segment(id: u64) -> SegmentRef {
+        SegmentRef {
+            segment_id: Some(format!("s{id}")),
+            update_kind: TranscriptUpdateKind::Snapshot,
+        }
+    }
+
+    fn retire(&mut self) {
+        if let Some(id) = self.current_id.take() {
+            self.next_id = id.saturating_add(1);
+        }
+        if let Some(native) = self.current_native.take() {
+            self.retired_native = native;
+        }
+    }
+
+    fn discard(&mut self, events: &mut Vec<StreamEvent>) {
+        if let Some(id) = self.current_id {
+            // Clear the preview without inventing a Stable or a Turn.
+            events.push(StreamEvent::Transcript {
+                segment: Some(Self::segment(id)),
+                text: String::new(),
+                stability: TranscriptStability::Provisional,
+            });
+        }
+        self.retire();
+    }
+
+    fn sentence(&mut self, s: Sentence, timing: bool, events: &mut Vec<StreamEvent>) {
+        if s.heartbeat || (s.text.is_empty() && !s.sentence_end) {
+            return;
+        }
+        // DashScope numbers sentences monotonically from one. Keep this
+        // watermark separate from synthetic IDs, including when the first
+        // numbered frame arrives after an unnumbered draft.
+        if let Some(native) = s.sentence_id.filter(|n| *n > 0) {
+            if native <= self.retired_native || self.current_native.is_some_and(|n| native < n) {
+                return;
+            }
+            if self.current_native.is_some_and(|n| native > n) {
+                self.discard(events);
+            }
+            self.current_native = Some(native);
+        }
+        if s.text.is_empty() {
+            self.discard(events);
+            return;
+        }
+        let id = *self
+            .current_id
+            .get_or_insert(self.current_native.unwrap_or_default().max(self.next_id));
+        let segment = Some(Self::segment(id));
+        if timing {
+            events.extend(super::timing_event(&segment, s.begin_time, s.end_time));
+        }
+        events.push(StreamEvent::Transcript {
+            text: s.text,
+            stability: if s.sentence_end {
+                TranscriptStability::Committed
+            } else {
+                TranscriptStability::Provisional
+            },
+            segment: segment.clone(),
+        });
+        if s.sentence_end {
+            self.retire();
+            events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
+                segment,
+            }));
         }
     }
 }
@@ -336,10 +393,11 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
     run_task: String,
     finish_task: String,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
     ready: oneshot::Sender<Result<(), ProtocolError>>,
     mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     if transport.send(WsFrame::Text(run_task)).await.is_err() {
         let _ = ready.send(Err(ProtocolError::new(
             ErrorCode::ProviderStreamError,
@@ -368,6 +426,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
         };
         match event.header.event.as_str() {
             "task-started" => {
+                events.trace.mark("ready_ms");
                 let _ = ready.send(Ok(()));
                 break;
             }
@@ -401,6 +460,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         }).await;
                         break;
                     }
+                    events.audio_sent();
                     meter.audio_sent(bytes.len());
                 }
                 end @ (None | Some(SessionInput::Interrupt)) => {
@@ -408,6 +468,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         meter.cancel();
                     }
                     input_open = false;
+                    events.finishing();
                     if transport.send(WsFrame::Text(finish_task.clone())).await.is_err() {
                         let _ = events.send(StreamEvent::Error {
                             error: ProtocolError::new(
@@ -418,6 +479,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                         }).await;
                         break;
                     }
+                    events.trace.mark("finish_sent_ms");
                 }
                 Some(SessionInput::Finalize) => {
                     if events.send(super::finalize_unsupported("aliyun")).await.is_err() {
@@ -446,7 +508,7 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                             event.header.event.as_str(),
                             "task-finished" | "task-failed"
                         );
-                        for mut unified in mapper.map(event) {
+                        for mut unified in mapper.map_with_timing(event, events.timing) {
                             if let StreamEvent::Error { error, .. } = &mut unified {
                                 error.model = meter.model().map(str::to_owned);
                             }
@@ -604,7 +666,23 @@ impl Asr for AliyunAsr {
 
     async fn start_stream(
         &self,
+        request: StreamingTranscribeRequest,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl AliyunAsr {
+    async fn open_stream(
+        &self,
         mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
     ) -> Result<RealtimeHandle, ProtocolError> {
         catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
@@ -659,6 +737,7 @@ impl Asr for AliyunAsr {
             .connect(ws_request)
             .await
             .map_err(|error| connection_error(error).with_model(self.config.model.clone()))?;
+        control.trace.mark("connected_ms");
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -672,15 +751,17 @@ impl Asr for AliyunAsr {
                 .then_some(QWEN_STREAM_PRICE),
         );
         let (ready_tx, ready_rx) = oneshot::channel();
-        tokio::spawn(run_aliyun_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            run_task,
-            finish_task,
-            input_rx,
-            events_tx,
-            ready_tx,
-            meter,
-        ));
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_aliyun_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                run_task,
+                finish_task,
+                input_rx,
+                events_tx,
+                ready_tx,
+                meter,
+            )
+        });
         ready_rx.await.map_err(|_| {
             ProtocolError::new(
                 ErrorCode::ProviderStreamError,
@@ -837,6 +918,26 @@ mod tests {
     }
 
     #[test]
+    fn timing_follows_revisions_without_changing_identity() {
+        let mut mapper = AliyunMapper::new();
+        for (begin, end) in [(None, false), (Some(0), false), (Some(120), true)] {
+            let frame = parse_server_event(&event_at("result-generated", Some("word"), end, begin))
+                .unwrap();
+            let events = mapper.map_with_timing(frame, true);
+            if begin.is_some() {
+                assert!(
+                    matches!(&events[0],StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))
+                    if data == &json!({"type":"segment_timing","segment_id":"s0","begin_ms":begin,"end_ms":null}))
+                );
+            }
+            assert!(
+                matches!(&events[usize::from(begin.is_some())],StreamEvent::Transcript {segment:Some(s),..}
+                if s.segment_id.as_deref()==Some("s0"))
+            );
+        }
+    }
+
+    #[test]
     fn native_ids_survive_missing_fields_and_heartbeats() {
         let mut mapper = AliyunMapper::new();
         let mut check = |sentence: Value, expected: Option<&str>| {
@@ -942,6 +1043,63 @@ mod tests {
         assert_eq!(ids, ["s0", "s0", "s1"]);
     }
 
+    fn snapshot(
+        mapper: &mut AliyunMapper,
+        id: Option<u64>,
+        text: &str,
+        done: bool,
+    ) -> Vec<StreamEvent> {
+        let frame = json!({"header":{"event":"result-generated"},"payload":{"output":{
+            "sentence":{"text":text,"sentence_id":id,"sentence_end":done}
+        }}});
+        mapper.map(parse_server_event(&frame.to_string()).unwrap())
+    }
+
+    fn is_draft(event: &StreamEvent, id: &str, expected: &str) -> bool {
+        matches!(event,StreamEvent::Transcript{stability:TranscriptStability::Provisional,
+            segment:Some(s),text} if s.segment_id.as_deref()==Some(id) && text==expected)
+    }
+
+    #[test]
+    fn empty_final_and_close_withdraw_only_the_outstanding_draft() {
+        let mut mapper = AliyunMapper::new();
+        assert!(is_draft(
+            &snapshot(&mut mapper, Some(1), "a", false)[0],
+            "s1",
+            "a"
+        ));
+        assert!(
+            matches!(&snapshot(&mut mapper,None,"",true)[..],[clear] if is_draft(clear,"s1",""))
+        );
+        assert!(snapshot(&mut mapper, Some(1), "late", true).is_empty());
+        assert!(is_draft(
+            &snapshot(&mut mapper, None, "b", false)[0],
+            "s2",
+            "b"
+        ));
+        let close = parse_server_event(&event("task-finished", None, false)).unwrap();
+        assert!(
+            matches!(&mapper.map(close)[..],[clear,StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)] if is_draft(clear,"s2",""))
+        );
+    }
+
+    #[test]
+    fn new_sentence_retires_old_draft_and_late_replays_cannot_steal_it() {
+        let mut mapper = AliyunMapper::new();
+        snapshot(&mut mapper, Some(7), "old", false);
+        assert!(matches!(&snapshot(&mut mapper,Some(8),"new",false)[..],
+            [a,b] if is_draft(a,"s7","") && is_draft(b,"s8","new")));
+        assert!(snapshot(&mut mapper, Some(7), "old", true).is_empty());
+        assert!(matches!(&snapshot(&mut mapper,None,"new",true)[..],
+            [StreamEvent::Transcript{segment:Some(s),stability:TranscriptStability::Committed,..},
+            StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech{..})] if s.segment_id.as_deref()==Some("s8")));
+        assert!(snapshot(&mut mapper, Some(8), "new", true).is_empty());
+        // Equal words in distinct sentences still count, even without native IDs.
+        for id in [Some(9), None, None] {
+            assert_eq!(snapshot(&mut mapper, id, "new", true).len(), 2);
+        }
+    }
+
     #[test]
     fn maps_finished_and_failed() {
         let mut mapper = AliyunMapper::new();
@@ -958,6 +1116,100 @@ mod tests {
             mapper.map(failed).as_slice(),
             [StreamEvent::Error { fatal: true, .. }]
         ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn diagnostics_follow_actual_wire_writes_and_precede_close() {
+        let (out, mut upstream) = mpsc::channel(8);
+        let (reply, inbound) = mpsc::channel(8);
+        let request = StreamingTranscribeRequest {
+            format: orchest_protocol::AudioFormat::Pcm16Le,
+            language: None,
+            options: json!({"orchest_stream":{"diagnostics":true},"future_option":42}),
+        };
+        let task = tokio::spawn(crate::asr::control::open(
+            request,
+            "aliyun",
+            "model",
+            |req, control| async move {
+                let (input, rx) = mpsc::channel(8);
+                let (tx, events) = EventStream::channel(8);
+                let (ready, started) = oneshot::channel();
+                let run = build_run_task("t", "model", &req.options)?;
+                control.trace.mark("connected_ms");
+                control.spawn(tx, VoiceMeter::default(), |events, meter| {
+                    run_aliyun_stream(
+                        ChannelDuplex { out, inbound },
+                        run,
+                        String::from("finish"),
+                        rx,
+                        events,
+                        ready,
+                        meter,
+                    )
+                });
+                started.await.unwrap()?;
+                Ok(RealtimeHandle { input, events })
+            },
+        ));
+        let WsFrame::Text(run) = upstream.recv().await.unwrap() else {
+            panic!()
+        };
+        assert!(!run.contains("orchest_stream"));
+        assert!(run.contains("future_option"));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        reply
+            .send(WsFrame::Text(event("task-started", None, false)))
+            .await
+            .unwrap();
+        let RealtimeHandle { input, mut events } = task.await.unwrap().unwrap();
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            input
+                .send(SessionInput::Audio(bytes::Bytes::from_static(b"private")))
+                .await
+                .unwrap();
+            assert!(matches!(upstream.recv().await, Some(WsFrame::Binary(_))));
+        }
+        drop(input);
+        assert!(matches!(upstream.recv().await, Some(WsFrame::Text(_))));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        reply
+            .send(WsFrame::Text(event(
+                "result-generated",
+                Some("secret"),
+                true,
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Transcript { .. })
+        ));
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { .. }))
+        ));
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        reply
+            .send(WsFrame::Text(event("task-finished", None, false)))
+            .await
+            .unwrap();
+        let Some(StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))) =
+            events.next().await
+        else {
+            panic!()
+        };
+        assert_eq!(
+            data["elapsed_ms"],
+            json!({"connected_ms":0,"ready_ms":5,"first_audio_ms":15,"last_audio_ms":25,
+            "input_drained_ms":25,"finish_sent_ms":25,"first_text_ms":55,"last_commit_ms":55,"terminal_ms":56})
+        );
+        assert!(matches!(
+            events.next().await,
+            Some(StreamEvent::Lifecycle(LifecycleEvent::SessionClosed))
+        ));
+        assert!(events.next().await.is_none());
     }
 
     struct ChannelDuplex {

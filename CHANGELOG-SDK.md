@@ -13,6 +13,16 @@ from.
 
 ## [Unreleased]
 
+### Added
+
+- Built-in streaming ASR supports optional startup and finish deadlines and explicit [cancellation](docs/guide/asr-reliability.md) (#566).
+- Opt into a content-free ASR latency summary with `orchest_stream.diagnostics` (#567).
+- Read optional segment offsets from Aliyun and Volcengine openspeech with `orchest_stream.timing` (#568).
+
+### Fixed
+
+- Aliyun clears abandoned drafts with an empty snapshot and ignores replays of retired sentence IDs (#569).
+
 ## [0.11.0]
 
 Built with the Orchest 0.11.0 crates. See the [upgrade guide](docs/releases/0.11.0.md).
