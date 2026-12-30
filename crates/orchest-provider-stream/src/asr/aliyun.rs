@@ -101,11 +101,16 @@ pub struct Output {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct Sentence {
+    /// One-based on recognition results. Heartbeats reserve zero.
+    #[serde(default)]
+    pub sentence_id: Option<u64>,
+    #[serde(default)]
+    pub heartbeat: bool,
+    #[serde(default)]
     pub text: String,
     #[serde(default)]
     pub sentence_end: bool,
-    /// Native sentence begin/end offsets (ms) — the segment identity
-    /// (`seg{begin_time}`); absent on some models, hence optional.
+    /// Optional offset in milliseconds. Alignment may change during decoding.
     #[serde(default)]
     pub begin_time: Option<i64>,
     #[serde(default)]
@@ -220,13 +225,12 @@ pub fn parse_server_event(text: &str) -> Result<ServerEvent, ProtocolError> {
 /// it (ADR-0006 D6); `task-finished` → `SessionClosed`; `task-failed` → a
 /// fatal `Error`.
 ///
-/// Segment identity comes from the sentence's native `begin_time`
-/// (`seg{begin_time}`, `Snapshot`); when the wire omits it, a synthesized
-/// `s{n}` counter is used, bumped each time a sentence commits so its
-/// provisional updates and the final share the id.
+/// Ignore heartbeats. Pin the first snapshot's native sentence number or local
+/// fallback until commit, even if later frames omit the number or revise timing.
 #[derive(Debug, Default)]
 pub struct AliyunMapper {
-    fallback_counter: u64,
+    current_id: Option<u64>,
+    next_id: u64,
 }
 
 impl AliyunMapper {
@@ -242,19 +246,15 @@ impl AliyunMapper {
                     .and_then(|p| p.output)
                     .and_then(|o| o.sentence);
                 match sentence {
-                    Some(s) if !s.text.is_empty() => {
-                        let segment_id = match s.begin_time {
-                            Some(ms) => format!("seg{ms}"),
-                            None => {
-                                let id = format!("s{}", self.fallback_counter);
-                                if s.sentence_end {
-                                    self.fallback_counter += 1;
-                                }
-                                id
-                            }
-                        };
+                    Some(s) if !s.heartbeat && !s.text.is_empty() => {
+                        // Keep fallback numbers above all previously emitted ids.
+                        let id = *self.current_id.get_or_insert_with(|| {
+                            s.sentence_id
+                                .filter(|&n| n > 0 && n >= self.next_id)
+                                .unwrap_or(self.next_id)
+                        });
                         let segment = Some(SegmentRef {
-                            segment_id: Some(segment_id),
+                            segment_id: Some(format!("s{id}")),
                             update_kind: TranscriptUpdateKind::Snapshot,
                         });
                         let mut events = vec![StreamEvent::Transcript {
@@ -267,6 +267,8 @@ impl AliyunMapper {
                             segment: segment.clone(),
                         }];
                         if s.sentence_end {
+                            self.current_id = None;
+                            self.next_id = id.saturating_add(1);
                             events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
                                 segment,
                             }));
@@ -728,34 +730,89 @@ mod tests {
     }
 
     #[test]
-    fn mapper_uses_native_begin_time_as_segment_id() {
+    fn native_ids_survive_missing_fields_and_heartbeats() {
         let mut mapper = AliyunMapper::new();
-        let provisional =
-            parse_server_event(&event_at("result-generated", Some("你"), false, Some(1200)))
-                .unwrap();
-        let committed = parse_server_event(&event_at(
-            "result-generated",
-            Some("你好"),
-            true,
-            Some(1200),
-        ))
-        .unwrap();
-        for events in [mapper.map(provisional), mapper.map(committed)] {
-            assert!(matches!(
-                &events[0],
-                StreamEvent::Transcript {
-                    segment: Some(SegmentRef {
-                        segment_id,
-                        update_kind: TranscriptUpdateKind::Snapshot,
-                    }),
-                    ..
-                } if segment_id.as_deref() == Some("seg1200")
-            ));
-        }
+        let mut check = |sentence: Value, expected: Option<&str>| {
+            let wire = json!({"header": {"event": "result-generated"},
+                "payload": {"output": {"sentence": sentence}}});
+            let events = mapper.map(parse_server_event(&wire.to_string()).unwrap());
+            match expected {
+                None => assert!(events.is_empty()),
+                Some(id) => assert!(matches!(&events[0], StreamEvent::Transcript {
+                    segment: Some(segment), ..
+                } if segment.segment_id.as_deref() == Some(id))),
+            }
+        };
+        check(json!({"heartbeat": true, "sentence_id": 0}), None);
+        check(
+            json!({"text":"今天", "sentence_id":7, "begin_time":0}),
+            Some("s7"),
+        );
+        check(
+            json!({"heartbeat":true, "sentence_id":0, "text":"ping", "sentence_end":true}),
+            None,
+        );
+        check(
+            json!({"text":"今天下午", "begin_time":120, "sentence_end":true}),
+            Some("s7"),
+        );
+        check(json!({"text":"周末"}), Some("s8"));
+        check(
+            json!({"text":"周末见", "sentence_id":9, "sentence_end":true}),
+            Some("s8"),
+        );
+        check(json!({"text":"明天", "sentence_id":10}), Some("s10"));
     }
 
     #[test]
-    fn mapper_falls_back_to_counter_without_begin_time() {
+    fn snapshots_replace_drafts_despite_revised_or_missing_offsets() {
+        let mut mapper = AliyunMapper::new();
+        let mut segments = std::collections::BTreeMap::new();
+        for (id, begin, text, end) in [
+            ("s0", Some(0), "今天", false),
+            ("s0", Some(80), "今天下", false),
+            ("s0", Some(120), "今天下午3点", false),
+            ("s0", Some(160), "今天下午3点记得去图书馆划书", false),
+            ("s0", Some(120), "今天下午3点记得去图书馆还书。", true),
+            ("s1", Some(120), "周末", false),
+            ("s1", None, "周末约了", false),
+            ("s1", Some(120), "周末约了林医生。", true),
+        ] {
+            let wire = event_at("result-generated", Some(text), end, begin);
+            let events = mapper.map(parse_server_event(&wire).unwrap());
+            let StreamEvent::Transcript {
+                segment: Some(segment),
+                text,
+                stability,
+            } = &events[0]
+            else {
+                panic!("missing snapshot")
+            };
+            assert_eq!(segment.update_kind, TranscriptUpdateKind::Snapshot);
+            assert_eq!(segment.segment_id.as_deref(), Some(id));
+            if end {
+                assert_eq!(*stability, TranscriptStability::Committed);
+                assert!(matches!(&events[1..], [StreamEvent::Lifecycle(
+                    LifecycleEvent::EndOfSpeech { segment: Some(turn) }
+                )] if turn == segment));
+            } else {
+                assert_eq!(*stability, TranscriptStability::Provisional);
+                assert_eq!(events.len(), 1);
+            }
+            segments.insert(
+                segment.segment_id.clone().unwrap(),
+                (text.clone(), *stability),
+            );
+        }
+        assert!(segments
+            .values()
+            .all(|(_, s)| *s == TranscriptStability::Committed));
+        let transcript: String = segments.into_values().map(|(text, _)| text).collect();
+        assert_eq!(transcript, "今天下午3点记得去图书馆还书。周末约了林医生。");
+    }
+
+    #[test]
+    fn mapper_numbers_sentences_without_begin_time() {
         let mut mapper = AliyunMapper::new();
         let p1 = parse_server_event(&event("result-generated", Some("he"), false)).unwrap();
         let c1 = parse_server_event(&event("result-generated", Some("hello"), true)).unwrap();

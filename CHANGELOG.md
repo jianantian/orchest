@@ -14,6 +14,12 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Fixed
+
+- Aliyun and Volcengine streaming ASR keep the same segment ID when a
+  sentence’s estimated start time changes, so final snapshots replace earlier
+  drafts without duplicating transcript prefixes ([#560](https://github.com/jianantian/orchest/issues/560)).
+
 ## [0.10.0]
 
 See the [direct upgrade guide](docs/releases/0.10.0.md).
