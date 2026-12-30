@@ -7,12 +7,20 @@ use orchest_protocol::{
     Asr, AudioFormat, Capability, CapabilityDescriptor, ErrorCode, Language, Modality,
     ProtocolError, RealtimeHandle, StreamingTranscribeRequest, TranscribeRequest, TranscribeResult,
 };
-use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
+use orchest_provider_core::aliyun_asr::{self, parse_context, ContextRole};
 use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use serde_json::{json, Map, Value};
 
 pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct("dashscope_asr_http", &[]);
+
+pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
+    if model == aliyun_asr::BATCH {
+        AsrCatalogExt::direct(CATALOG_EXT.protocol, aliyun_asr::capabilities(model))
+    } else {
+        CATALOG_EXT
+    }
+}
 
 pub(crate) const QWEN_BATCH_PRICE: orchest_provider_core::voice::VoicePrice =
     orchest_provider_core::voice::VoicePrice {
@@ -82,8 +90,9 @@ pub fn build_request_body(
         *sample_rate = Value::String(normalized);
     }
     if let Some(language) = &request.language {
-        parameters.insert("language_hints".into(), json!([language.0]));
+        aliyun_asr::set_language(model, &mut parameters, &language.0)?;
     }
+    aliyun_asr::validate_parameters(model, &parameters)?;
 
     let mut messages = context
         .into_iter()
@@ -184,7 +193,7 @@ impl Asr for AliyunAsr {
         CapabilityDescriptor::new("aliyun", self.config.model.clone(), Capability::Asr)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(CATALOG_EXT.to_descriptor_ext())
+            .with_ext(catalog_ext(&self.config.model).to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -195,7 +204,7 @@ impl Asr for AliyunAsr {
         &self,
         mut request: TranscribeRequest,
     ) -> Result<TranscribeResult, ProtocolError> {
-        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         let response = crate::http::shared_client()
             .post(&self.config.api_url)
             .bearer_auth(&self.config.api_key)

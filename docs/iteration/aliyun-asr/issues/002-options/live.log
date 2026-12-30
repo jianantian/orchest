@@ -1,0 +1,26 @@
+qwen-audio-3.1-asr-flash-message preview=false
+Transcript { text: "明天早上一起去公园散步。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) })
+Lifecycle(SessionClosed)
+qwen-audio-3.1-asr-flash-message preview=true
+Transcript { text: "明", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步。", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) })
+Lifecycle(SessionClosed)
+qwen-audio-3.1-asr-flash-streaming preview=true
+Transcript { text: "明天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) })
+Lifecycle(SessionClosed)
+qwen-audio-3.1-asr-flash preview=false
+Ok("明天早上一起去公园散步。")

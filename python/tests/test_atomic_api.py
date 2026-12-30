@@ -306,3 +306,23 @@ def test_events_are_delivered_with_kind(monkeypatch) -> None:
         "turn",
         "session_closed",
     ]
+
+
+def test_message_rejects_conflicting_language_hints_before_connecting() -> None:
+    from orchest.exceptions import ModelError
+
+    async def run() -> None:
+        await orchest.start_asr_stream(
+            format="pcm",
+            sample_rate=16_000,
+            provider="aliyun",
+            model="qwen-audio-3.1-asr-flash-message",
+            api_key="test-key",
+            api_url="wss://127.0.0.1:1",
+            on_event=lambda event: None,
+            language="zh",
+            options={"language_hints": ["zh", "en"]},
+        )
+
+    with pytest.raises(ModelError, match="language_hints"):
+        asyncio.run(run())

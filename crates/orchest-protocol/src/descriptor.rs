@@ -47,6 +47,15 @@ pub enum AsrCapability {
     Confidence,
     SpeechStarted,
     Failover,
+    Vocabulary,
+    VocabularyId,
+    Context,
+    LanguageHints,
+    VadModel,
+    MaxSentenceSilence,
+    SpeechNoiseThreshold,
+    IntermediateResultEnabled,
+    DisfluencyRemovalEnabled,
 }
 
 impl AsrCapability {
@@ -60,6 +69,15 @@ impl AsrCapability {
             Self::Confidence => "confidence",
             Self::SpeechStarted => "speech_started",
             Self::Failover => "failover",
+            Self::Vocabulary => "vocabulary",
+            Self::VocabularyId => "vocabulary_id",
+            Self::Context => "context",
+            Self::LanguageHints => "language_hints",
+            Self::VadModel => "vad_model",
+            Self::MaxSentenceSilence => "max_sentence_silence",
+            Self::SpeechNoiseThreshold => "speech_noise_threshold",
+            Self::IntermediateResultEnabled => "intermediate_result_enabled",
+            Self::DisfluencyRemovalEnabled => "disfluency_removal_enabled",
         }
     }
 }

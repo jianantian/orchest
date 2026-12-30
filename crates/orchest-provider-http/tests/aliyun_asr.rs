@@ -85,3 +85,25 @@ fn missing_output_text_is_a_protocol_error() {
 
     assert_eq!(error.code, ErrorCode::ProviderHttpError);
 }
+
+#[test]
+fn flash_31_preserves_multilingual_hints_and_rejects_conflicting_language() {
+    let model = "qwen-audio-3.1-asr-flash";
+    let mut req = request(AudioFormat::Wav);
+    req.options["language_hints"] = json!(["zh", "en"]);
+    assert_eq!(
+        build_request_body(model, &req).unwrap_err().code,
+        ErrorCode::InvalidRequest
+    );
+    req.language = None;
+    let body = build_request_body(model, &req).unwrap();
+    assert_eq!(body["parameters"]["language_hints"], json!(["zh", "en"]));
+    assert_eq!(body["parameters"]["vocabulary"]["Orchest"], 5);
+    assert!(body["parameters"].get("context").is_none());
+    assert_eq!(body["input"]["messages"][0]["role"], "user");
+    req.options["vad_model"] = json!("near_meeting_16k");
+    assert_eq!(
+        build_request_body(model, &req).unwrap_err().code,
+        ErrorCode::UnsupportedOption
+    );
+}

@@ -63,12 +63,14 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             default_for_provider: true,
             pricing: None,
             voice_pricing: None,
-            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::STREAMING,
+            )),
         },
         ModelRecord {
             id: "aliyun/qwen-audio-3.1-asr-flash-message",
             provider: "aliyun",
-            model: "qwen-audio-3.1-asr-flash-message",
+            model: orchest_provider_core::aliyun_asr::MESSAGE,
             capability: Capability::Asr,
             display_name: "Qwen-Audio 3.1 ASR Flash Message",
             description:
@@ -84,7 +86,9 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             default_for_provider: false,
             pricing: None,
             voice_pricing: None,
-            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::MESSAGE,
+            )),
         },
         ModelRecord {
             id: "aliyun/qwen-audio-3.0-asr-flash-streaming",

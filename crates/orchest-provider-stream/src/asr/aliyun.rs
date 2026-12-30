@@ -16,7 +16,7 @@ use orchest_protocol::{
     StreamingTranscribeRequest, TranscribeRequest, TranscribeResult, TranscriptStability,
     TranscriptUpdateKind,
 };
-use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
+use orchest_provider_core::aliyun_asr::{self, parse_context, ContextRole};
 use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use orchest_provider_core::ws::{tungstenite, WsConnector};
@@ -37,7 +37,7 @@ pub(crate) const QWEN_STREAM_PRICE: orchest_provider_core::voice::VoicePrice =
     };
 
 const DEFAULT_WS_URL: &str = "wss://dashscope.aliyuncs.com/api-ws/v1/inference/";
-pub(crate) const DEFAULT_MODEL: &str = "qwen-audio-3.1-asr-flash-streaming";
+pub(crate) const DEFAULT_MODEL: &str = aliyun_asr::STREAMING;
 
 /// Whether this dialect honours `SessionInput::Finalize`. The DashScope
 /// realtime ASR protocol only has `run-task` / `continue-task` /
@@ -50,6 +50,15 @@ pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
     "dashscope_inference_ws",
     &[AsrCapability::ServerEndpointing],
 );
+
+pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
+    match model {
+        aliyun_asr::STREAMING | aliyun_asr::MESSAGE => {
+            AsrCatalogExt::direct(CATALOG_EXT.protocol, aliyun_asr::capabilities(model))
+        }
+        _ => CATALOG_EXT,
+    }
+}
 
 #[derive(Serialize)]
 struct ClientMessage {
@@ -155,6 +164,7 @@ pub fn build_run_task(
             ));
         }
     }
+    aliyun_asr::validate_parameters(model, &parameters)?;
     let context = context
         .into_iter()
         .map(|message| match message.role {
@@ -500,7 +510,7 @@ pub fn entry_descriptor() -> CapabilityDescriptor {
         .duplex(true)
         .with_input_modalities([Modality::Audio])
         .with_output_modalities([Modality::Text])
-        .with_ext(CATALOG_EXT.to_descriptor_ext())
+        .with_ext(catalog_ext(DEFAULT_MODEL).to_descriptor_ext())
 }
 
 /// Build an [`AliyunAsr`] from a registry [`ProviderConfig`].
@@ -542,7 +552,7 @@ impl Asr for AliyunAsr {
             .duplex(true)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(CATALOG_EXT.to_descriptor_ext())
+            .with_ext(catalog_ext(&self.config.model).to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -563,7 +573,7 @@ impl Asr for AliyunAsr {
         &self,
         mut request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
-        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -588,7 +598,7 @@ impl Asr for AliyunAsr {
             json!(realtime_format_name(request.format)?),
         );
         if let Some(language) = request.language {
-            options.insert("language_hints".into(), json!([language.0]));
+            aliyun_asr::set_language(&self.config.model, &mut options, &language.0)?;
         }
         let sample_rate = options.get("sample_rate").map_or(Some(16_000), |value| {
             value.as_u64().or_else(|| value.as_str()?.parse().ok())
@@ -681,7 +691,11 @@ mod tests {
             DEFAULT_MODEL,
             &json!({
                 "sample_rate": 48000,
-                "language_hints": ["zh"],
+                "language_hints": ["zh", "en"],
+                "vocabulary": {"Murmur": 50},
+                "vad_model": "near_meeting_16k",
+                "max_sentence_silence": 1500,
+                "speech_noise_threshold": 0.1,
                 "context": [
                     {"role": "user", "text": "Murmur"},
                     {"role": "assistant", "text": "好的"}
@@ -692,6 +706,12 @@ mod tests {
         assert!(run.contains("run-task") && run.contains(DEFAULT_MODEL));
         let value: Value = serde_json::from_str(&run).unwrap();
         assert_eq!(value["payload"]["parameters"]["sample_rate"], 48000);
+        let parameters = &value["payload"]["parameters"];
+        assert_eq!(parameters["language_hints"], json!(["zh", "en"]));
+        assert_eq!(parameters["vocabulary"]["Murmur"], 50);
+        assert_eq!(parameters["vad_model"], "near_meeting_16k");
+        assert_eq!(parameters["max_sentence_silence"], 1500);
+        assert_eq!(parameters["speech_noise_threshold"], 0.1);
         assert!(value["payload"]["parameters"].get("context").is_none());
         assert_eq!(value["payload"]["input"]["context"][0]["role"], "user");
         assert_eq!(

@@ -151,6 +151,8 @@ agent.register_tool(get_weather, approval="never")   # "never" | "when_risky" | 
 
 ## 4. 原子下游 API
 
+[阿里云 Qwen Audio 3.1 语音输入示例](aliyun-asr.md)介绍 Message 的中间结果、润色、热词与多语种配置。
+
 使用已有协议的新部署时，给 `transcribe` 或 `start_asr_stream` 同时传入 `provider` 和 `model`。例如将下方流式识别的模型换成账号下的 `private/team-a/vNext`，无需先更新本地目录。省略 `model` 仍使用原默认值。火山流式识别默认沿用 `bigmodel`，也可指定 [`seed-asr-realtime-2.0` 使用新版 JSON 接口](volcengine-realtime-asr.md)。
 
 不需要 agent loop 时，可直接使用 completion、结构化判断、一次性 ASR 和 realtime ASR：

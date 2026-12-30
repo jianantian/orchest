@@ -215,3 +215,22 @@ test("events are delivered with kind", async () => {
   await stream.wait();
   assert.deepEqual(received, ["draft", "stable", "turn", "session_closed"]);
 });
+
+test("native Message requests reject conflicting hints before connecting", async () => {
+  await assert.rejects(
+    realStartAsrStream(
+      {
+        format: "pcm",
+        sampleRate: 16_000,
+        provider: "aliyun",
+        model: "qwen-audio-3.1-asr-flash-message",
+        apiKey: "test-key",
+        apiUrl: "wss://127.0.0.1:1",
+        language: "zh",
+        options: { language_hints: ["zh", "en"] },
+      },
+      () => {},
+    ),
+    /language_hints/,
+  );
+});

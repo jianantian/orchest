@@ -35,7 +35,7 @@ pub static HTTP_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
         ModelRecord {
             id: "aliyun/qwen-audio-3.1-asr-flash",
             provider: "aliyun",
-            model: "qwen-audio-3.1-asr-flash",
+            model: orchest_provider_core::aliyun_asr::BATCH,
             capability: Capability::Asr,
             display_name: "Qwen Audio 3.1 ASR Flash",
             description: "阿里云 DashScope Qwen Audio 3.1 同步 HTTP 语音识别",
@@ -50,7 +50,9 @@ pub static HTTP_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             default_for_provider: false,
             pricing: None,
             voice_pricing: None,
-            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::BATCH,
+            )),
         },
         ModelRecord {
             id: "aliyun/fun-asr-flash-2026-06-15",

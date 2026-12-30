@@ -14,6 +14,13 @@ except for the items `orchest-provider` re-exports.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Aliyun Qwen Audio 3.1 ASR now rejects conflicting `language`
+  and `language_hints`, invalid tuning values and unsupported model switches
+  before connecting. Use [model-specific options](docs/guide/aliyun-asr.md)
+  and `require_capabilities` to check support (#562).
+
 ### Added
 
 - Aliyun ASR discovery includes Qwen Audio 3.1 Flash Message for voice input
