@@ -6,8 +6,6 @@
 
 [三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4
 
-[阿里云语音输入与流式分句](aliyun-asr/prd.md) · #560–#562
-
 ## 当前发布
 
 [SDK 0.10.0](../releases/0.10.0.md) 增加 Rust 工具完成入口。见[发布验收](sdk-maintenance/issues/006-release-0100/spec.md)。
@@ -86,6 +84,7 @@
 | 持久审批 | 功能 | 会话恢复第四阶段。显式启用后可跨进程检查、答复和继续首次工具审批。派发标记已落盘但结果缺失时，交由宿主核对，禁止自动重派。[PR #423](https://github.com/jianantian/orchest/pull/423) · [PRD](../archive/iteration/durable-approval/prd.md) · [验收报告](../archive/iteration/durable-approval/verification.md) · [四阶段复查](../review/session-recovery.md) |
 | 会话恢复端到端回归 | 测试 | 同一 SQLite 实例串联两次压缩、只读检查、可靠更正和持久审批。SDK CI 已覆盖 Rust 发起、Python 答复和 Node 接管。[PR #425](https://github.com/jianantian/orchest/pull/425) · [验收与复现](../archive/iteration/session-recovery-e2e/prd.md) |
 | Qwen4 Chat 接入 | 功能 | Aliyun Qwen4 Chat provider：`aliyun/qwen4-max`、`aliyun/qwen4-35b-a3b` 经 provider wall 身份选择可调用（`enable_thinking`/`thinking_budget` 方言、`reasoning_content` SSE、1M 上下文目录、CNY 定价）；两模型 live 思考流式 + 工具两轮回填验证通过。[PRD](./qwen4-chat/prd.md) · [#462](https://github.com/jianantian/orchest/issues/462) |
+| 阿里云语音输入与流式分句 | 功能与修复 | Qwen Audio 3.1 Message 与同步 Flash 可按模型选择。阿里云和火山引擎同句标识保持稳定。阿里云 ASR 透传厂商参数及错误详情。[PR #563](https://github.com/jianantian/orchest/pull/563) · [PRD](aliyun-asr/prd.md) · [联调记录](aliyun-asr/issues/002-options/spec.md) |
 
 ## 迭代编号约定
 
@@ -289,7 +288,7 @@ galac、Motif、Murmur 都需要长期积累可交换的运行记录。由此将
 | Supervised Delegation 完整 | ~~无~~ → LlmWatcher + supervisor 恢复 + 多 watcher FIFO | ✅ v0.9 |
 | galac M2 Supervised Delegation seam readiness | v0.11 deterministic evidence 已通过；[Seam Gap Analysis](../review/v0_11_seam_gap_analysis.md) 中 SB-1–SB-8、RB-1 与 P1-6 均已 `verified`；required live provider 两项均 `passed`（normal + controlled-fault，4/4 复现），readiness `ready` | #258 证据已复核关闭（#301–#305 收尾 backlog） |
 | Image AIGC Gateway | ~~无~~ → **v0.6.1 已完成** | ✅ |
-| ASR Provider Gateway | ~~无~~ → **v0.9.1 已完成** | ✅ |
+| ASR Provider Gateway | v0.9.1 接入。支持 Qwen Audio 3.1 实时、语音消息和同步识别，提供能力查询与原始错误详情。[接入指南](../guide/aliyun-asr.md) | ✅ |
 | TTS Provider Gateway | ~~无统一 TTS provider crate~~ → **v0.9.3 已完成** | ✅ |
 | 多模态图片输入（`ContentBlock::Image` 经 agent loop） | ~~v0.10 demo 验证发现无公开 API 可走~~ → **hotfix 2026-07-02 已完成**：新增 `RunInput` 类型，`AgentRun::start(config, RunInput, ..)`；`RunInput::text(..)`/`.with_image(..)`/`.from_blocks(..)` 覆盖纯文本与多模态；demo `describe_image` 工具驱动真实 `ContentBlock::Image` → `ModelAdapter::complete()` 调用（[#195](https://github.com/jianantian/orchest/issues/195)） | ✅ |
 | Harness eval / trajectory 闭环 | ~~无应用层闭环~~ → **v0.16 + hotfix 2026-08-06b 已完成**（Briefing Desk Eval Lab：corpus/recorder/graders/runner/compare；有效 live baseline、保守 attempt/resource contract、可复算[脱敏证据](../review/evidence/v0_16_eval_repair/README.md)；仍为 demo-local，非 core） | ✅ |
