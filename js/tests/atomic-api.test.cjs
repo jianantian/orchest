@@ -215,3 +215,32 @@ test("events are delivered with kind", async () => {
   await stream.wait();
   assert.deepEqual(received, ["draft", "stable", "turn", "session_closed"]);
 });
+
+test("Aliyun ASR returns the service error and preserves extension fields", async () => {
+  const sdk = loadSdkWithStart(async () => fakeSession());
+  const body = { code: "NewError", message: "原始错误", request_id: "req-2", extra: [1, 2] };
+  const server = require("node:http").createServer((request, response) => {
+    request.resume();
+    response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "3" });
+    response.end(JSON.stringify(body));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    await assert.rejects(
+      sdk.transcribe(Buffer.from("audio"), {
+        format: "wav", provider: "aliyun", model: "qwen-audio-3.1-asr-flash",
+        apiKey: "test-key", apiUrl: `http://127.0.0.1:${server.address().port}`,
+        options: { vad_model: "new-model" },
+      }),
+      (error) => {
+        assert.ok(error instanceof sdk.ProviderError);
+        assert.equal(error.status, 429);
+        assert.equal(error.retryAfterSecs, 3);
+        assert.deepEqual(error.upstream, { code: body.code, message: body.message, body });
+        return true;
+      },
+    );
+  } finally {
+    server.close();
+  }
+});

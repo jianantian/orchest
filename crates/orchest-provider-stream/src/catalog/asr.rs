@@ -63,7 +63,32 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             default_for_provider: true,
             pricing: None,
             voice_pricing: None,
-            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::STREAMING,
+            )),
+        },
+        ModelRecord {
+            id: "aliyun/qwen-audio-3.1-asr-flash-message",
+            provider: "aliyun",
+            model: orchest_provider_core::aliyun_asr::MESSAGE,
+            capability: Capability::Asr,
+            display_name: "Qwen-Audio 3.1 ASR Flash Message",
+            description:
+                "阿里云 DashScope Qwen-Audio 3.1 语音输入与语音消息，支持中间结果和文本润色",
+            input_modalities: vec![Modality::Audio],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            duplex: true,
+            interruptible: false,
+            tools: false,
+            thinking: false,
+            status: ModelStatus::Stable,
+            default_for_provider: false,
+            pricing: None,
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::MESSAGE,
+            )),
         },
         ModelRecord {
             id: "aliyun/qwen-audio-3.0-asr-flash-streaming",

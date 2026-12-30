@@ -212,6 +212,8 @@ mod tests {
     #[test]
     fn known_models_only_constrain_default_endpoints() {
         for (model, operation) in [
+            ("qwen-audio-3.1-asr-flash-message", "batch"),
+            ("qwen-audio-3.1-asr-flash", "streaming"),
             ("qwen-audio-3.0-asr-flash-streaming", "batch"),
             ("qwen-audio-3.0-asr-flash", "streaming"),
         ] {

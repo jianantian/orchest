@@ -7,12 +7,20 @@ use orchest_protocol::{
     Asr, AudioFormat, Capability, CapabilityDescriptor, ErrorCode, Language, Modality,
     ProtocolError, RealtimeHandle, StreamingTranscribeRequest, TranscribeRequest, TranscribeResult,
 };
-use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
+use orchest_provider_core::aliyun_asr::{self, parse_context, ContextRole};
 use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use serde_json::{json, Map, Value};
 
 pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct("dashscope_asr_http", &[]);
+
+pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
+    if model == aliyun_asr::BATCH {
+        AsrCatalogExt::direct(CATALOG_EXT.protocol, aliyun_asr::capabilities(model))
+    } else {
+        CATALOG_EXT
+    }
+}
 
 pub(crate) const QWEN_BATCH_PRICE: orchest_provider_core::voice::VoicePrice =
     orchest_provider_core::voice::VoicePrice {
@@ -68,21 +76,11 @@ pub fn build_request_body(
     };
     parameters.remove("context");
     parameters.insert("format".into(), json!(format));
-    if let Some(sample_rate) = parameters.get_mut("sample_rate") {
-        let normalized = match sample_rate {
-            Value::Number(number) => number.to_string(),
-            Value::String(value) => value.clone(),
-            _ => {
-                return Err(ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "Aliyun ASR sample_rate must be an integer or decimal string",
-                ))
-            }
-        };
-        *sample_rate = Value::String(normalized);
+    if let Some(rate @ Value::Number(_)) = parameters.get_mut("sample_rate") {
+        *rate = Value::String(rate.to_string());
     }
     if let Some(language) = &request.language {
-        parameters.insert("language_hints".into(), json!([language.0]));
+        aliyun_asr::set_language(&mut parameters, &language.0);
     }
 
     let mut messages = context
@@ -113,16 +111,17 @@ pub fn build_request_body(
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries provider diagnostics by workspace convention
 pub fn parse_response(value: Value) -> Result<TranscribeResult, ProtocolError> {
-    let text = value
+    let Some(text) = value
         .pointer("/output/text")
         .and_then(Value::as_str)
-        .ok_or_else(|| {
-            ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                "Aliyun ASR response is missing output.text",
-            )
-        })?
-        .to_string();
+        .map(str::to_owned)
+    else {
+        return Err(aliyun_asr::upstream_error(
+            ErrorCode::ProviderHttpError,
+            value,
+            "Aliyun ASR response is missing output.text",
+        ));
+    };
     Ok(TranscribeResult {
         voice_usage: None,
         text,
@@ -184,7 +183,7 @@ impl Asr for AliyunAsr {
         CapabilityDescriptor::new("aliyun", self.config.model.clone(), Capability::Asr)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(CATALOG_EXT.to_descriptor_ext())
+            .with_ext(catalog_ext(&self.config.model).to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -195,7 +194,7 @@ impl Asr for AliyunAsr {
         &self,
         mut request: TranscribeRequest,
     ) -> Result<TranscribeResult, ProtocolError> {
-        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         let response = crate::http::shared_client()
             .post(&self.config.api_url)
             .bearer_auth(&self.config.api_key)
@@ -212,23 +211,27 @@ impl Asr for AliyunAsr {
                 .with_model(self.config.model.clone())
             })?;
         let status = response.status();
-        if !status.is_success() {
-            return Err(ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                format!("Aliyun ASR request returned HTTP {status}"),
-            )
-            .with_provider("aliyun")
-            .with_model(self.config.model.clone())
-            .with_status(status.as_u16()));
-        }
-        let value = response.json::<Value>().await.map_err(|error| {
-            ProtocolError::new(
-                ErrorCode::ProviderHttpError,
-                format!("failed to parse Aliyun ASR response: {error}"),
-            )
-            .with_provider("aliyun")
-            .with_model(self.config.model.clone())
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse().ok());
+        let bytes = response.bytes().await.map_err(|error| {
+            ProtocolError::new(ErrorCode::ProviderHttpError, error.to_string())
+                .with_provider("aliyun")
+                .with_model(self.config.model.clone())
+                .with_status(status.as_u16())
         })?;
+        let response_error = || {
+            let mut error = aliyun_asr::http_error(status.as_u16(), &bytes)
+                .with_model(self.config.model.clone());
+            error.retry_after_secs = retry_after;
+            error
+        };
+        if !status.is_success() {
+            return Err(response_error());
+        }
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| response_error())?;
         let reported = value
             .pointer("/usage/duration")
             .and_then(Value::as_f64)
@@ -242,7 +245,11 @@ impl Asr for AliyunAsr {
                     },
                 )
             });
-        let mut result = parse_response(value)?;
+        let mut result = parse_response(value).map_err(|error| {
+            error
+                .with_model(self.config.model.clone())
+                .with_status(status.as_u16())
+        })?;
         let mut usage = orchest_provider_core::voice::batch_audio_usage(
             "aliyun",
             &self.config.model,

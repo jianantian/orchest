@@ -1,0 +1,45 @@
+Transcript { text: "今天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点记得去图", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点记得去图书馆划", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点记得去图书馆划书", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点记得去图书馆还书。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s1"), update_kind: Snapshot }) })
+Transcript { text: "周", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Transcript { text: "周末", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Transcript { text: "周末约了临一", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s2"), update_kind: Snapshot }) })
+Transcript { text: "明", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Transcript { text: "明天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Transcript { text: "明天早上一起去公园散步。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("s3"), update_kind: Snapshot }) })
+Lifecycle(SessionClosed)
+wire 1 null 0 false ""
+wire 1 null 0 false "今天"
+wire 1 null 120 false "今天下"
+wire 1 null 120 false "今天下午3点"
+wire 1 null 120 false "今天下午3点记得去图"
+wire 1 null 120 false "今天下午3点记得去图书馆划"
+wire 1 null 160 false "今天下午3点记得去图书馆划书"
+wire 1 null 160 true "今天下午3点记得去图书馆还书。"
+wire 2 null 4640 false ""
+wire 2 null 4640 false "周"
+wire 2 null 5040 false "周末"
+wire 2 null 5080 false "周末约了临一"
+wire 2 null 5080 false "周末约了林医生复查"
+wire 2 null 5080 false "周末约了林医生复查牙齿"
+wire 2 null 5080 true "周末约了林医生复查牙齿。"
+wire 3 null 8750 false ""
+wire 3 null 8750 false "明"
+wire 3 null 9190 false "明天"
+wire 3 null 9190 false "明天早上一"
+wire 3 null 9230 false "明天早上一起去公"
+wire 3 null 9230 false "明天早上一起去公园散步"
+wire 3 null 9230 true "明天早上一起去公园散步。"

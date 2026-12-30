@@ -16,7 +16,7 @@ use orchest_protocol::{
     StreamingTranscribeRequest, TranscribeRequest, TranscribeResult, TranscriptStability,
     TranscriptUpdateKind,
 };
-use orchest_provider_core::aliyun_asr::{parse_context, ContextRole};
+use orchest_provider_core::aliyun_asr::{self, parse_context, ContextRole};
 use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use orchest_provider_core::ws::{tungstenite, WsConnector};
@@ -37,7 +37,7 @@ pub(crate) const QWEN_STREAM_PRICE: orchest_provider_core::voice::VoicePrice =
     };
 
 const DEFAULT_WS_URL: &str = "wss://dashscope.aliyuncs.com/api-ws/v1/inference/";
-pub(crate) const DEFAULT_MODEL: &str = "qwen-audio-3.1-asr-flash-streaming";
+pub(crate) const DEFAULT_MODEL: &str = aliyun_asr::STREAMING;
 
 /// Whether this dialect honours `SessionInput::Finalize`. The DashScope
 /// realtime ASR protocol only has `run-task` / `continue-task` /
@@ -50,6 +50,15 @@ pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
     "dashscope_inference_ws",
     &[AsrCapability::ServerEndpointing],
 );
+
+pub(crate) fn catalog_ext(model: &str) -> AsrCatalogExt {
+    match model {
+        aliyun_asr::STREAMING | aliyun_asr::MESSAGE => {
+            AsrCatalogExt::direct(CATALOG_EXT.protocol, aliyun_asr::capabilities(model))
+        }
+        _ => CATALOG_EXT,
+    }
+}
 
 #[derive(Serialize)]
 struct ClientMessage {
@@ -67,6 +76,8 @@ struct ClientHeader {
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct ServerEvent {
     pub header: ServerHeader,
+    #[serde(skip)]
+    failure_body: Option<Value>,
     #[serde(default)]
     pub payload: Option<ServerPayload>,
 }
@@ -101,11 +112,16 @@ pub struct Output {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct Sentence {
+    /// One-based on recognition results. Heartbeats reserve zero.
+    #[serde(default)]
+    pub sentence_id: Option<u64>,
+    #[serde(default)]
+    pub heartbeat: bool,
+    #[serde(default)]
     pub text: String,
     #[serde(default)]
     pub sentence_end: bool,
-    /// Native sentence begin/end offsets (ms) — the segment identity
-    /// (`seg{begin_time}`); absent on some models, hence optional.
+    /// Optional offset in milliseconds. Alignment may change during decoding.
     #[serde(default)]
     pub begin_time: Option<i64>,
     #[serde(default)]
@@ -133,21 +149,9 @@ pub fn build_run_task(
     parameters.remove("context");
     parameters.entry("sample_rate").or_insert(json!(16000));
     parameters.entry("format").or_insert(json!("pcm"));
-    if let Some(sample_rate) = parameters.get_mut("sample_rate") {
-        if let Value::String(value) = sample_rate {
-            let parsed = value.parse::<u64>().map_err(|_| {
-                ProtocolError::new(
-                    ErrorCode::InvalidRequest,
-                    "Aliyun realtime ASR sample_rate must be an integer",
-                )
-            })?;
-            *sample_rate = json!(parsed);
-        }
-        if !sample_rate.is_u64() {
-            return Err(ProtocolError::new(
-                ErrorCode::InvalidRequest,
-                "Aliyun realtime ASR sample_rate must be an integer",
-            ));
+    if let Some(Value::String(rate)) = parameters.get("sample_rate") {
+        if let Ok(hz) = rate.parse::<u64>() {
+            parameters.insert("sample_rate".into(), json!(hz));
         }
     }
     let context = context
@@ -205,12 +209,52 @@ pub fn build_finish_task(task_id: &str) -> Result<String, ProtocolError> {
 /// Parse a DashScope server event text frame.
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn parse_server_event(text: &str) -> Result<ServerEvent, ProtocolError> {
-    serde_json::from_str(text).map_err(|e| {
-        ProtocolError::new(
-            ErrorCode::ProviderStreamError,
-            format!("failed to parse DashScope event: {e}"),
+    // Only retain the original frame on failure. Error payloads need not
+    // follow the recognition schema, even when the header is well formed.
+    let parsed = serde_json::from_str::<ServerEvent>(text);
+    if matches!(&parsed, Ok(event) if event.header.event != "task-failed") {
+        return parsed.map_err(parse_error);
+    }
+    let body: Value = serde_json::from_str(text).map_err(parse_error)?;
+    if body.pointer("/header/event").and_then(Value::as_str) == Some("task-failed") {
+        return Ok(ServerEvent {
+            header: ServerHeader {
+                event: "task-failed".into(),
+                error_code: body
+                    .pointer("/header/error_code")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                error_message: body
+                    .pointer("/header/error_message")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            },
+            payload: None,
+            failure_body: Some(body),
+        });
+    }
+    parsed.map_err(parse_error)
+}
+
+fn parse_error(error: serde_json::Error) -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::ProviderStreamError,
+        format!("failed to parse DashScope event: {error}"),
+    )
+}
+
+impl ServerEvent {
+    fn task_error(self) -> ProtocolError {
+        aliyun_asr::upstream_error(
+            ErrorCode::ProviderTaskFailed,
+            self.failure_body.unwrap_or_else(|| {
+                json!({"header": {
+                    "error_message": self.header.error_message, "error_code": self.header.error_code
+                }})
+            }),
+            "Aliyun task failed",
         )
-    })
+    }
 }
 
 /// Stateful projector of DashScope events onto unified events:
@@ -220,13 +264,12 @@ pub fn parse_server_event(text: &str) -> Result<ServerEvent, ProtocolError> {
 /// it (ADR-0006 D6); `task-finished` → `SessionClosed`; `task-failed` → a
 /// fatal `Error`.
 ///
-/// Segment identity comes from the sentence's native `begin_time`
-/// (`seg{begin_time}`, `Snapshot`); when the wire omits it, a synthesized
-/// `s{n}` counter is used, bumped each time a sentence commits so its
-/// provisional updates and the final share the id.
+/// Ignore heartbeats. Pin the first snapshot's native sentence number or local
+/// fallback until commit, even if later frames omit the number or revise timing.
 #[derive(Debug, Default)]
 pub struct AliyunMapper {
-    fallback_counter: u64,
+    current_id: Option<u64>,
+    next_id: u64,
 }
 
 impl AliyunMapper {
@@ -242,19 +285,15 @@ impl AliyunMapper {
                     .and_then(|p| p.output)
                     .and_then(|o| o.sentence);
                 match sentence {
-                    Some(s) if !s.text.is_empty() => {
-                        let segment_id = match s.begin_time {
-                            Some(ms) => format!("seg{ms}"),
-                            None => {
-                                let id = format!("s{}", self.fallback_counter);
-                                if s.sentence_end {
-                                    self.fallback_counter += 1;
-                                }
-                                id
-                            }
-                        };
+                    Some(s) if !s.heartbeat && !s.text.is_empty() => {
+                        // Keep fallback numbers above all previously emitted ids.
+                        let id = *self.current_id.get_or_insert_with(|| {
+                            s.sentence_id
+                                .filter(|&n| n > 0 && n >= self.next_id)
+                                .unwrap_or(self.next_id)
+                        });
                         let segment = Some(SegmentRef {
-                            segment_id: Some(segment_id),
+                            segment_id: Some(format!("s{id}")),
                             update_kind: TranscriptUpdateKind::Snapshot,
                         });
                         let mut events = vec![StreamEvent::Transcript {
@@ -267,6 +306,8 @@ impl AliyunMapper {
                             segment: segment.clone(),
                         }];
                         if s.sentence_end {
+                            self.current_id = None;
+                            self.next_id = id.saturating_add(1);
                             events.push(StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
                                 segment,
                             }));
@@ -277,17 +318,10 @@ impl AliyunMapper {
                 }
             }
             "task-finished" => vec![StreamEvent::Lifecycle(LifecycleEvent::SessionClosed)],
-            "task-failed" => {
-                let message = event
-                    .header
-                    .error_message
-                    .or(event.header.error_code)
-                    .unwrap_or_else(|| "aliyun task failed".to_string());
-                vec![StreamEvent::Error {
-                    error: ProtocolError::new(ErrorCode::ProviderTaskFailed, message),
-                    fatal: true,
-                }]
-            }
+            "task-failed" => vec![StreamEvent::Error {
+                error: event.task_error(),
+                fatal: true,
+            }],
             _ => Vec::new(),
         }
     }
@@ -338,15 +372,9 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                 break;
             }
             "task-failed" => {
-                let message = event
-                    .header
-                    .error_message
-                    .or(event.header.error_code)
-                    .unwrap_or_else(|| "Aliyun task failed before start".to_string());
-                let _ = ready.send(Err(ProtocolError::new(
-                    ErrorCode::ProviderTaskFailed,
-                    message,
-                )));
+                let mut error = event.task_error();
+                error.model = meter.model().map(str::to_owned);
+                let _ = ready.send(Err(error));
                 return;
             }
             other => {
@@ -418,7 +446,10 @@ pub async fn run_aliyun_stream<T: ByteDuplex>(
                             event.header.event.as_str(),
                             "task-finished" | "task-failed"
                         );
-                        for unified in mapper.map(event) {
+                        for mut unified in mapper.map(event) {
+                            if let StreamEvent::Error { error, .. } = &mut unified {
+                                error.model = meter.model().map(str::to_owned);
+                            }
                             if events.send(unified).await.is_err() {
                                 return;
                             }
@@ -484,6 +515,20 @@ fn realtime_format_name(format: AudioFormat) -> Result<&'static str, ProtocolErr
     }
 }
 
+fn connection_error(error: tungstenite::Error) -> ProtocolError {
+    match error {
+        tungstenite::Error::Http(response) => aliyun_asr::http_error(
+            response.status().as_u16(),
+            response.body().as_deref().unwrap_or_default(),
+        ),
+        other => ProtocolError::new(
+            ErrorCode::ProviderStreamError,
+            format!("Aliyun WebSocket connection failed: {other}"),
+        )
+        .with_provider("aliyun"),
+    }
+}
+
 fn host_of(url: &str) -> &str {
     url.strip_prefix("wss://")
         .or_else(|| url.strip_prefix("ws://"))
@@ -498,7 +543,7 @@ pub fn entry_descriptor() -> CapabilityDescriptor {
         .duplex(true)
         .with_input_modalities([Modality::Audio])
         .with_output_modalities([Modality::Text])
-        .with_ext(CATALOG_EXT.to_descriptor_ext())
+        .with_ext(catalog_ext(DEFAULT_MODEL).to_descriptor_ext())
 }
 
 /// Build an [`AliyunAsr`] from a registry [`ProviderConfig`].
@@ -540,7 +585,7 @@ impl Asr for AliyunAsr {
             .duplex(true)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(CATALOG_EXT.to_descriptor_ext())
+            .with_ext(catalog_ext(&self.config.model).to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -561,7 +606,7 @@ impl Asr for AliyunAsr {
         &self,
         mut request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
-        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        catalog_ext(&self.config.model).take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -586,7 +631,7 @@ impl Asr for AliyunAsr {
             json!(realtime_format_name(request.format)?),
         );
         if let Some(language) = request.language {
-            options.insert("language_hints".into(), json!([language.0]));
+            aliyun_asr::set_language(&mut options, &language.0);
         }
         let sample_rate = options.get("sample_rate").map_or(Some(16_000), |value| {
             value.as_u64().or_else(|| value.as_str()?.parse().ok())
@@ -610,12 +655,10 @@ impl Asr for AliyunAsr {
                 ProtocolError::new(ErrorCode::InvalidRequest, format!("build ws request: {e}"))
             })?;
 
-        let ws_stream = connector.connect(ws_request).await.map_err(|e| {
-            ProtocolError::new(
-                ErrorCode::ProviderStreamError,
-                format!("Aliyun WebSocket connection failed: {e}"),
-            )
-        })?;
+        let ws_stream = connector
+            .connect(ws_request)
+            .await
+            .map_err(|error| connection_error(error).with_model(self.config.model.clone()))?;
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
@@ -679,7 +722,11 @@ mod tests {
             DEFAULT_MODEL,
             &json!({
                 "sample_rate": 48000,
-                "language_hints": ["zh"],
+                "language_hints": ["zh", "en"],
+                "vocabulary": {"Murmur": 50},
+                "vad_model": "near_meeting_16k",
+                "max_sentence_silence": 1500,
+                "speech_noise_threshold": 0.1,
                 "context": [
                     {"role": "user", "text": "Murmur"},
                     {"role": "assistant", "text": "好的"}
@@ -690,6 +737,12 @@ mod tests {
         assert!(run.contains("run-task") && run.contains(DEFAULT_MODEL));
         let value: Value = serde_json::from_str(&run).unwrap();
         assert_eq!(value["payload"]["parameters"]["sample_rate"], 48000);
+        let parameters = &value["payload"]["parameters"];
+        assert_eq!(parameters["language_hints"], json!(["zh", "en"]));
+        assert_eq!(parameters["vocabulary"]["Murmur"], 50);
+        assert_eq!(parameters["vad_model"], "near_meeting_16k");
+        assert_eq!(parameters["max_sentence_silence"], 1500);
+        assert_eq!(parameters["speech_noise_threshold"], 0.1);
         assert!(value["payload"]["parameters"].get("context").is_none());
         assert_eq!(value["payload"]["input"]["context"][0]["role"], "user");
         assert_eq!(
@@ -697,6 +750,22 @@ mod tests {
             "input_text"
         );
         assert!(build_finish_task("t1").unwrap().contains("finish-task"));
+    }
+
+    #[test]
+    fn forwards_vendor_options_independently_of_the_catalog() {
+        let options = json!({
+            "sample_rate": 48000, "format":"pcm", "language_hints":["zh","en","ko","ja","fr"],
+            "vocabulary":{"x":99}, "max_sentence_silence":8000, "speech_noise_threshold":1.5,
+            "vad_model":"next", "semantic_punctuation_enabled":true,
+            "intermediate_result_enabled":true, "disfluency_removal_enabled":true,
+            "future_option":{"mode":"new"}
+        });
+        for model in [DEFAULT_MODEL, aliyun_asr::MESSAGE, "custom"] {
+            let run = build_run_task("t", model, &options).unwrap();
+            let value: Value = serde_json::from_str(&run).unwrap();
+            assert_eq!(value["payload"]["parameters"], options);
+        }
     }
 
     #[test]
@@ -728,34 +797,129 @@ mod tests {
     }
 
     #[test]
-    fn mapper_uses_native_begin_time_as_segment_id() {
-        let mut mapper = AliyunMapper::new();
-        let provisional =
-            parse_server_event(&event_at("result-generated", Some("你"), false, Some(1200)))
+    fn message_commits_once_with_or_without_intermediate_results() {
+        let model = "qwen-audio-3.1-asr-flash-message";
+        for preview in [false, true] {
+            let options =
+                json!({"intermediate_result_enabled": preview, "disfluency_removal_enabled": true});
+            let run: Value =
+                serde_json::from_str(&build_run_task("id", model, &options).unwrap()).unwrap();
+            assert_eq!(run["payload"]["model"], model);
+            assert_eq!(
+                run["payload"]["parameters"]["intermediate_result_enabled"],
+                preview
+            );
+            let mut mapper = AliyunMapper::new();
+            if preview {
+                let draft = parse_server_event(&event_at(
+                    "result-generated",
+                    Some("嗯明天"),
+                    false,
+                    Some(0),
+                ))
                 .unwrap();
-        let committed = parse_server_event(&event_at(
-            "result-generated",
-            Some("你好"),
-            true,
-            Some(1200),
-        ))
-        .unwrap();
-        for events in [mapper.map(provisional), mapper.map(committed)] {
-            assert!(matches!(
-                &events[0],
-                StreamEvent::Transcript {
-                    segment: Some(SegmentRef {
-                        segment_id,
-                        update_kind: TranscriptUpdateKind::Snapshot,
-                    }),
-                    ..
-                } if segment_id.as_deref() == Some("seg1200")
-            ));
+                assert!(matches!(mapper.map(draft).as_slice(), [
+                    StreamEvent::Transcript { segment: Some(s), stability: TranscriptStability::Provisional, .. }
+                ] if s.segment_id.as_deref() == Some("s0")));
+            }
+            let final_frame = parse_server_event(&event_at(
+                "result-generated",
+                Some("明天。"),
+                true,
+                Some(120),
+            ))
+            .unwrap();
+            assert!(matches!(mapper.map(final_frame).as_slice(), [
+                StreamEvent::Transcript { segment: Some(s), text, stability: TranscriptStability::Committed },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
+            ] if s == turn && s.segment_id.as_deref() == Some("s0") && text == "明天。"));
         }
     }
 
     #[test]
-    fn mapper_falls_back_to_counter_without_begin_time() {
+    fn native_ids_survive_missing_fields_and_heartbeats() {
+        let mut mapper = AliyunMapper::new();
+        let mut check = |sentence: Value, expected: Option<&str>| {
+            let wire = json!({"header": {"event": "result-generated"},
+                "payload": {"output": {"sentence": sentence}}});
+            let events = mapper.map(parse_server_event(&wire.to_string()).unwrap());
+            match expected {
+                None => assert!(events.is_empty()),
+                Some(id) => assert!(matches!(&events[0], StreamEvent::Transcript {
+                    segment: Some(segment), ..
+                } if segment.segment_id.as_deref() == Some(id))),
+            }
+        };
+        check(json!({"heartbeat": true, "sentence_id": 0}), None);
+        check(
+            json!({"text":"今天", "sentence_id":7, "begin_time":0}),
+            Some("s7"),
+        );
+        check(
+            json!({"heartbeat":true, "sentence_id":0, "text":"ping", "sentence_end":true}),
+            None,
+        );
+        check(
+            json!({"text":"今天下午", "begin_time":120, "sentence_end":true}),
+            Some("s7"),
+        );
+        check(json!({"text":"周末"}), Some("s8"));
+        check(
+            json!({"text":"周末见", "sentence_id":9, "sentence_end":true}),
+            Some("s8"),
+        );
+        check(json!({"text":"明天", "sentence_id":10}), Some("s10"));
+    }
+
+    #[test]
+    fn snapshots_replace_drafts_despite_revised_or_missing_offsets() {
+        let mut mapper = AliyunMapper::new();
+        let mut segments = std::collections::BTreeMap::new();
+        for (id, begin, text, end) in [
+            ("s0", Some(0), "今天", false),
+            ("s0", Some(80), "今天下", false),
+            ("s0", Some(120), "今天下午3点", false),
+            ("s0", Some(160), "今天下午3点记得去图书馆划书", false),
+            ("s0", Some(120), "今天下午3点记得去图书馆还书。", true),
+            ("s1", Some(120), "周末", false),
+            ("s1", None, "周末约了", false),
+            ("s1", Some(120), "周末约了林医生。", true),
+        ] {
+            let wire = event_at("result-generated", Some(text), end, begin);
+            let events = mapper.map(parse_server_event(&wire).unwrap());
+            let StreamEvent::Transcript {
+                segment: Some(segment),
+                text,
+                stability,
+            } = &events[0]
+            else {
+                panic!("missing snapshot")
+            };
+            assert_eq!(segment.update_kind, TranscriptUpdateKind::Snapshot);
+            assert_eq!(segment.segment_id.as_deref(), Some(id));
+            if end {
+                assert_eq!(*stability, TranscriptStability::Committed);
+                assert!(matches!(&events[1..], [StreamEvent::Lifecycle(
+                    LifecycleEvent::EndOfSpeech { segment: Some(turn) }
+                )] if turn == segment));
+            } else {
+                assert_eq!(*stability, TranscriptStability::Provisional);
+                assert_eq!(events.len(), 1);
+            }
+            segments.insert(
+                segment.segment_id.clone().unwrap(),
+                (text.clone(), *stability),
+            );
+        }
+        assert!(segments
+            .values()
+            .all(|(_, s)| *s == TranscriptStability::Committed));
+        let transcript: String = segments.into_values().map(|(text, _)| text).collect();
+        assert_eq!(transcript, "今天下午3点记得去图书馆还书。周末约了林医生。");
+    }
+
+    #[test]
+    fn mapper_numbers_sentences_without_begin_time() {
         let mut mapper = AliyunMapper::new();
         let p1 = parse_server_event(&event("result-generated", Some("he"), false)).unwrap();
         let c1 = parse_server_event(&event("result-generated", Some("hello"), true)).unwrap();
@@ -811,6 +975,68 @@ mod tests {
         }
         async fn recv(&mut self) -> Option<WsFrame> {
             self.inbound.recv().await
+        }
+    }
+
+    #[test]
+    fn rejected_upgrade_retains_status_and_plain_text_body() {
+        let response = tungstenite::http::Response::builder()
+            .status(403)
+            .body(Some(b"workspace denied".to_vec()))
+            .unwrap();
+        let error = connection_error(tungstenite::Error::Http(response));
+        assert_eq!(error.status, Some(403));
+        assert_eq!(error.message, "workspace denied");
+        assert_eq!(
+            error.upstream.unwrap().body.as_ref(),
+            Some(&json!("workspace denied"))
+        );
+    }
+
+    #[tokio::test]
+    async fn task_failures_retain_the_entire_frame_before_and_after_ready() {
+        let body = json!({"header":{"event":"task-failed","error_code":"BadWeight",
+            "error_message":"热词权重无效","task_id":"id"},"payload":{"output":"extra detail"}});
+        for started in [false, true] {
+            let (out, _sent) = mpsc::channel(2);
+            let (incoming, inbound) = mpsc::channel(2);
+            let (_audio, input) = mpsc::channel(2);
+            let (events, mut rx) = mpsc::channel(2);
+            let (ready, result) = oneshot::channel();
+            if started {
+                incoming
+                    .send(WsFrame::Text(event("task-started", None, false)))
+                    .await
+                    .unwrap();
+            }
+            incoming
+                .send(WsFrame::Text(body.to_string()))
+                .await
+                .unwrap();
+            run_aliyun_stream(
+                ChannelDuplex { out, inbound },
+                "run".into(),
+                "finish".into(),
+                input,
+                events,
+                ready,
+                VoiceMeter::default(),
+            )
+            .await;
+            let error = if started {
+                result.await.unwrap().unwrap();
+                let Some(StreamEvent::Error { error, fatal: true }) = rx.recv().await else {
+                    panic!("missing error")
+                };
+                error
+            } else {
+                result.await.unwrap().unwrap_err()
+            };
+            assert_eq!(error.code, ErrorCode::ProviderTaskFailed);
+            assert_eq!(error.message, "热词权重无效");
+            let upstream = error.upstream.unwrap();
+            assert_eq!(upstream.code.as_deref(), Some("BadWeight"));
+            assert_eq!(upstream.body.as_ref(), Some(&body));
         }
     }
 

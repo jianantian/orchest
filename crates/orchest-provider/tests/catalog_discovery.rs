@@ -191,6 +191,19 @@ async fn voice_capabilities_are_checked_before_connecting() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::UnsupportedOption);
 
+    let streaming = registry
+        .asr()
+        .id("aliyun/qwen-audio-3.1-asr-flash-streaming")
+        .build(&config)
+        .unwrap();
+    let error = streaming
+        .start_stream(request(json!({
+            "require_capabilities":["disfluency_removal_enabled"]
+        })))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::UnsupportedOption);
+
     let tts = registry
         .tts()
         .id("minimax/speech-2.8-hd")
@@ -307,4 +320,66 @@ fn duplex_validator_preserves_the_unit_result_and_consumes_requirements() {
     assert_eq!(options, json!({"speed":1}));
     let mut unknown = json!({"require_capabilities":["unsupported"]});
     assert!(ext.validate_duplex_options(&mut unknown).is_err());
+}
+
+#[cfg(feature = "stream")]
+#[test]
+fn aliyun_message_and_batch_flash_are_explicit_unpriced_choices() {
+    let registry = orchest_provider::Registry::with_builtin();
+    let cfg = orchest_provider::ProviderConfig::new("aliyun", "").with_api_key("test");
+    for (model, streaming) in [
+        ("qwen-audio-3.1-asr-flash-message", true),
+        ("qwen-audio-3.1-asr-flash", false),
+    ] {
+        let id = format!("aliyun/{model}");
+        let row = find_model_for(&id, Capability::Asr).unwrap();
+        assert_eq!(row.streaming, streaming);
+        assert_eq!(row.duplex, streaming);
+        assert!(!row.default_for_provider);
+        assert!(row.voice_pricing.is_none());
+        let adapter = registry.asr().id(&id).build(&cfg).unwrap();
+        assert_eq!(adapter.model_name(), model);
+        assert_eq!(adapter.descriptor().streaming, streaming);
+    }
+}
+
+#[cfg(feature = "stream")]
+#[test]
+fn qwen_31_capabilities_match_catalog_filters_and_live_descriptors() {
+    use orchest_protocol::AsrCapability::*;
+    let registry = orchest_provider::Registry::with_builtin();
+    let cfg = orchest_provider::ProviderConfig::new("aliyun", "").with_api_key("test");
+    for (suffix, streaming, message) in [
+        ("", false, false),
+        ("-streaming", true, false),
+        ("-message", true, true),
+    ] {
+        let id = format!("aliyun/qwen-audio-3.1-asr-flash{suffix}");
+        let row = find_model_for(&id, Capability::Asr).unwrap();
+        let descriptor = registry.asr().id(&id).build(&cfg).unwrap().descriptor();
+        for (capability, expected) in [
+            (Vocabulary, true),
+            (VocabularyId, true),
+            (LanguageHints, true),
+            (Context, true),
+            (VadModel, streaming),
+            (SpeechNoiseThreshold, streaming),
+            (MaxSentenceSilence, streaming),
+            (IntermediateResultEnabled, message),
+            (DisfluencyRemovalEnabled, message),
+            (ServerEndpointing, streaming),
+            (ClientFinalize, false),
+        ] {
+            assert_eq!(row.to_descriptor().supports_asr(capability), expected);
+            assert_eq!(descriptor.supports_asr(capability), expected);
+        }
+    }
+    let rows: Vec<_> = list_models(ModelFilter {
+        provider: Some("aliyun"),
+        asr_capabilities: vec![DisfluencyRemovalEnabled],
+        ..Default::default()
+    })
+    .map(|row| row.model)
+    .collect();
+    assert_eq!(rows, ["qwen-audio-3.1-asr-flash-message"]);
 }

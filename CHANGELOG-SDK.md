@@ -13,6 +13,23 @@ from.
 
 ## [Unreleased]
 
+### Changed
+
+- Aliyun ASR forwards provider options without enforcing model-specific
+  limits. Explicit `options.language_hints` now takes precedence over
+  `language`. HTTP and streaming failures preserve the provider's code,
+  message and response body in `upstream`. See the [ASR guide](docs/guide/aliyun-asr.md) (#562).
+
+### Added
+
+- Aliyun ASR discovery includes Qwen Audio 3.1 Flash Message for voice input
+  and 3.1 Flash for batch transcription. Existing defaults are unchanged (#561).
+
+### Fixed
+
+- Streaming Aliyun and Volcengine transcripts keep stable segment IDs as
+  timestamps change (#560).
+
 ## [0.10.0]
 
 Built with the Orchest 0.10.0 crates. Python and Node retain their existing tool callbacks. Explicit completion after tool delivery is available to Rust tools only. See the [upgrade guide](docs/releases/0.10.0.md).

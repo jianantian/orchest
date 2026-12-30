@@ -239,11 +239,10 @@ const ROLLING_SEGMENT_ID: &str = "rolling";
 /// [`StreamEvent`]s — the bridge the streaming `Asr` reader loop emits onto its
 /// `EventStream`.
 ///
-/// With `result_type: "single"` the server resends the **full** utterance list
-/// every frame, so the mapper diffs each utterance (keyed by its native
-/// `start_time`) against what it last emitted and only emits on change: one
-/// utterance maps to one segment (`utt{start_time}`, `Snapshot`), and its
-/// `Provisional` updates and final `Committed` share that segment id. A
+/// Match outstanding utterances in speech order. The wire defines `start_time`
+/// as an offset with no stability guarantee (docs/external/volceengine/asr.md).
+/// Incremental results can omit earlier sentences, while full results can
+/// replay them. Skip repeated finals before matching the open snapshots. A
 /// response with no utterances but a non-empty rolling `text` maps to the fixed
 /// `ROLLING_SEGMENT_ID` segment (committed iff the frame is last). A
 /// `definite` utterance is a whole-sentence Stable, so the mapper synthesizes
@@ -252,17 +251,44 @@ const ROLLING_SEGMENT_ID: &str = "rolling";
 /// frame becomes a single fatal `Error`. Both are unaffected by the diff.
 #[derive(Debug, Default)]
 pub struct VolcengineMapper {
-    /// `start_time` → last emitted `(text, definite)`.
-    emitted: std::collections::HashMap<i32, (String, bool)>,
-    /// Last emitted rolling `(text, committed)`.
+    next_id: u64,
+    /// Outstanding (segment number, last snapshot) in speech order.
+    pending: Vec<(u64, String)>,
+    /// Exact final replays only. Timing never identifies an open segment.
+    committed: std::collections::HashSet<(i32, i32, String)>,
+    /// Last emitted rolling (text, committed).
     rolling: Option<(String, bool)>,
-    /// `start_time`s whose Turn has been emitted.
-    turned: std::collections::HashSet<i32>,
 }
 
 impl VolcengineMapper {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn update_utterance(&mut self, position: usize, utt: &VolcengineUtterance) -> Option<u64> {
+        if utt.definite
+            && !self
+                .committed
+                .insert((utt.start_time, utt.end_time, utt.text.clone()))
+        {
+            return None;
+        }
+        if let Some((id, text)) = self.pending.get_mut(position) {
+            if utt.definite {
+                return Some(self.pending.remove(position).0);
+            }
+            if *text == utt.text {
+                return None;
+            }
+            text.clone_from(&utt.text);
+            return Some(*id);
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        if !utt.definite {
+            self.pending.push((id, utt.text.clone()));
+        }
+        Some(id)
     }
 
     /// Project one frame onto events for what changed since the previous frame.
@@ -275,18 +301,16 @@ impl VolcengineMapper {
                 if let Some(result) = payload.result {
                     match result.utterances {
                         Some(utterances) if !utterances.is_empty() => {
+                            let mut position = 0;
                             for utt in utterances {
-                                if self
-                                    .emitted
-                                    .get(&utt.start_time)
-                                    .is_some_and(|(t, d)| t == &utt.text && *d == utt.definite)
-                                {
-                                    continue;
+                                let id = self.update_utterance(position, &utt);
+                                // A final removes its slot, so only drafts advance the cursor.
+                                if !utt.definite {
+                                    position += 1;
                                 }
-                                self.emitted
-                                    .insert(utt.start_time, (utt.text.clone(), utt.definite));
+                                let Some(id) = id else { continue };
                                 let segment = Some(SegmentRef {
-                                    segment_id: Some(format!("utt{}", utt.start_time)),
+                                    segment_id: Some(format!("utt{id}")),
                                     update_kind: TranscriptUpdateKind::Snapshot,
                                 });
                                 events.push(StreamEvent::Transcript {
@@ -298,7 +322,7 @@ impl VolcengineMapper {
                                     },
                                     segment: segment.clone(),
                                 });
-                                if utt.definite && self.turned.insert(utt.start_time) {
+                                if utt.definite {
                                     events.push(StreamEvent::Lifecycle(
                                         LifecycleEvent::EndOfSpeech { segment },
                                     ));
@@ -872,7 +896,7 @@ mod tests {
     }
 
     #[test]
-    fn mapper_emits_per_utterance_with_native_segment_ids() {
+    fn mapper_emits_per_utterance_with_sequential_segment_ids() {
         let mut mapper = VolcengineMapper::new();
         let events = mapper.map(server(
             false,
@@ -899,21 +923,21 @@ mod tests {
                 stability: TranscriptStability::Committed,
                 segment: Some(SegmentRef { segment_id, .. }),
                 ..
-            } if segment_id.as_deref() == Some("utt500")
+            } if segment_id.as_deref() == Some("utt1")
         ));
         // the definite utterance is followed by its synthesized Turn
         assert!(matches!(
             &events[2],
             StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
                 segment: Some(SegmentRef { segment_id, .. }),
-            }) if segment_id.as_deref() == Some("utt500")
+            }) if segment_id.as_deref() == Some("utt1")
         ));
     }
 
     #[test]
     fn mapper_suppresses_unchanged_utterances_on_resend() {
         let mut mapper = VolcengineMapper::new();
-        // `result_type: "single"` resends the same definite utterance every frame.
+        // A full response can repeat a definite utterance.
         let frame = || {
             server(
                 false,
@@ -925,19 +949,57 @@ mod tests {
     }
 
     #[test]
+    fn replayed_finals_do_not_consume_pending_segments() {
+        let mut mapper = VolcengineMapper::new();
+        let first = utterance("one", true, 0);
+        let drafts = vec![
+            first.clone(),
+            utterance("tw", false, 500),
+            utterance("th", false, 900),
+        ];
+        assert_eq!(
+            mapper
+                .map(server(false, utterances_payload(drafts.clone())))
+                .len(),
+            4
+        );
+        assert!(mapper
+            .map(server(false, utterances_payload(drafts)))
+            .is_empty());
+        let finals = vec![
+            first,
+            utterance("two", true, 520),
+            utterance("three", true, 880),
+        ];
+        let events = mapper.map(server(false, utterances_payload(finals)));
+        assert_eq!(events.len(), 4);
+        for (pair, id) in events.chunks_exact(2).zip(["utt1", "utt2"]) {
+            assert!(matches!(pair, [
+                StreamEvent::Transcript { segment: Some(segment), stability: TranscriptStability::Committed, .. },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
+            ] if segment == turn && segment.segment_id.as_deref() == Some(id)));
+        }
+    }
+
+    #[test]
     fn mapper_shares_segment_id_across_provisional_and_committed() {
         let mut mapper = VolcengineMapper::new();
-        let first = mapper.map(server(
-            false,
-            utterances_payload(vec![utterance("he", false, 450)]),
-        ));
+        // Live bigmodel_async omitted the first offset, then supplied 40 ms.
+        let draft = server_frame(
+            FLAG_NO_SEQUENCE,
+            None,
+            &json!({
+                "result": {"utterances": [{"text": "今天", "definite": false, "end_time": 500}]}
+            }),
+        );
+        let first = mapper.map(parse_response(&draft).unwrap());
         let second = mapper.map(server(
             false,
-            utterances_payload(vec![utterance("hello", false, 450)]),
+            utterances_payload(vec![utterance("今天下午", false, 40)]),
         ));
         let third = mapper.map(server(
             false,
-            utterances_payload(vec![utterance("hello", true, 450)]),
+            utterances_payload(vec![utterance("今天下午。", true, 40)]),
         ));
         assert_eq!(third.len(), 2); // Stable + its Turn
         for events in [&first, &second, &third] {
@@ -949,7 +1011,7 @@ mod tests {
                         update_kind: TranscriptUpdateKind::Snapshot,
                     }),
                     ..
-                } if segment_id.as_deref() == Some("utt450")
+                } if segment_id.as_deref() == Some("utt0")
             ));
         }
         assert!(matches!(

@@ -87,6 +87,11 @@ impl AsrCatalogExt {
         ] {
             detail[capability.name()] = self.capabilities.contains(&capability).into();
         }
+        // Preserve the original explicit false flags above. Additional model
+        // capabilities are opt-in and absent keys already read as false.
+        for capability in self.capabilities {
+            detail[capability.name()] = true.into();
+        }
         CapabilityExt::Asr(detail)
     }
 }
