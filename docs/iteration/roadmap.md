@@ -2,8 +2,6 @@
 
 > 前瞻方向、里程碑与成功指标见 [direction.md](./direction.md)。本文只记录版本状态与依赖关系。
 
-[显式部署推理与执行控制](explicit-reasoning/prd.md) · #555、#519（未发布）
-
 [模型在线发现和思考等级](provider-discovery/prd.md) · #426–#428、#430、#432
 
 [三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4
@@ -90,6 +88,7 @@
 | Qwen4 Chat 接入 | 功能 | Aliyun Qwen4 Chat provider：`aliyun/qwen4-max`、`aliyun/qwen4-35b-a3b` 经 provider wall 身份选择可调用（`enable_thinking`/`thinking_budget` 方言、`reasoning_content` SSE、1M 上下文目录、CNY 定价）；两模型 live 思考流式 + 工具两轮回填验证通过。[PRD](./qwen4-chat/prd.md) · [#462](https://github.com/jianantian/orchest/issues/462) |
 | 阿里云语音输入与流式分句 | 功能与修复 | Qwen Audio 3.1 Message 与同步 Flash 可按模型选择。阿里云和火山引擎同句标识保持稳定。阿里云 ASR 透传厂商参数及错误详情。[PR #563](https://github.com/jianantian/orchest/pull/563) · [PRD](../archive/iteration/aliyun-asr/prd.md) · [联调记录](../archive/iteration/aliyun-asr/issues/002-options/spec.md) |
 | 流式 ASR 可靠性 | 功能与修复 | 六条流式识别路径支持超时、取消与可选耗时诊断。阿里云与火山引擎 openspeech 提供分段时间，阿里云清理未提交草稿。[PR #570](https://github.com/jianantian/orchest/pull/570) · [验收记录](../archive/iteration/asr-reliability/prd.md) · [使用指南](../guide/asr-reliability.md) |
+| 显式部署推理与执行控制 | 功能与验证 | Rust 显式绑定可按部署声明 Messages 与 Responses 推理档位。三端重试及运行取消已复验，保留执行控制 API。[PR #571](https://github.com/jianantian/orchest/pull/571) · [验收记录](../archive/iteration/explicit-reasoning/prd.md) · [使用指南](../guide/model-protocols.md) |
 
 ## 迭代编号约定
 
