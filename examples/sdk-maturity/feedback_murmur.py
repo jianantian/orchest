@@ -1,12 +1,13 @@
 """Project Murmur's local v1 process counters into independent observation intervals."""
 from collections import Counter
 from datetime import datetime, timezone
-import json
 
-from feedback_contract import OBSERVATIONS
-from feedback_pull import read_private
 from feedback_report import count, require, summarize
-from feedback_store import encode, store
+
+OBSERVATIONS = ("requests", "skipped", "full_pass", "partial_accept", "source_rejected",
+                "pre_start_failed", "model_failed", "precondition_failed", "interrupted_unknown",
+                "saved_full", "saved_partial", "write_conflicts", "save_failed",
+                "runs", "model_retries", "runs_with_gap")
 
 
 def keys(obj, names, *, sparse=False):
@@ -88,53 +89,27 @@ def project(data, grant, now):
                 missed=count(w["missed_windows"]), errors=count(data["write_errors"]))
 
 
-def stage(queue, source, grant, now, through):
-    """Caller commits the high water mark and the corresponding packet together."""
-    try:
-        raw = read_private(source / "snapshot.json", 16384)
-    except FileNotFoundError:
-        return "missing"
-    point = project(raw, grant, now)
-    if point is None:
-        return "disabled"
-    meta = grant["profile"]
-    p = meta["period"]
-    if point["at"] < grant["since"]:
-        return "warming"
-    queue.execute("CREATE TABLE IF NOT EXISTS baseline (id INTEGER PRIMARY KEY, point TEXT, status TEXT)")
-    prior = queue.execute("SELECT point, status FROM baseline WHERE id=1").fetchone()
-    # A poll may cross a UTC tick after the producer wrote the file.
-    end = point["at"] // p * p
-    if now - point["at"] >= p or end <= through - p * grant["slots"]:
-        return "stale"
-    status = "warming"
-    if prior:
-        old = json.loads(prior[0])
-        if point == old:
-            return prior[1]
-        require(point["at"] > old["at"] and point["started"] >= old["started"])
-        if point["started"] != old["started"]:
-            require(point["started"] >= old["at"])
-            status = "restart"
-        else:
-            require(point["expires"] == old["expires"])
-            delta = Counter()
-            for name in old["parts"].keys() | point["parts"].keys():
-                change = Counter(point["parts"].get(name, {}))
-                change.subtract(old["parts"].get(name, {}))
-                require(all(n >= 0 for n in change.values()))
-                delta.update(change)
-            require(point["errors"] >= old["errors"] and point["missed"] >= old["missed"])
-            elapsed = point["at"] - old["at"]
-            if elapsed < p:
-                # The host also publishes on exit. Never seal a short interval.
-                return "short"
-            status = "gap"
-            if (end - p <= old["at"] < end and elapsed <= p + 1
-                    and point["errors"] == old["errors"] and point["missed"] == old["missed"]):
-                row = dict(end=end, previous=old["at"], observed=point["at"],
-                           counts={k: delta[k] for k in OBSERVATIONS})
-                store(queue, meta, dict(schema=1, profile=meta, revision=1, window=row), outgoing=True)
-                status = "observed"
-    queue.execute("INSERT OR REPLACE INTO baseline VALUES (1, ?, ?)", (encode(point), status))
-    return status
+def filename(meta):
+    return "snapshot.json"
+
+
+def check_profile(meta):
+    require(5 <= count(meta["period"]) <= 3600)
+
+
+def interval(changes):
+    delta = Counter()
+    for change in changes.values():
+        delta.update(change)
+    return {key: delta[key] for key in OBSERVATIONS}
+
+
+def validate_counts(c):
+    require(set(c) == set(OBSERVATIONS))
+
+
+def review(totals):
+    if totals["write_conflicts"]:
+        yield "write_conflict"
+    if totals["runs_with_gap"] or totals["interrupted_unknown"]:
+        yield "incomplete_observation"

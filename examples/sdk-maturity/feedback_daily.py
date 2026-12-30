@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 
+import feedback_motif as motif
 from feedback_report import require
 from feedback_store import aggregate, encode
 
@@ -43,6 +44,18 @@ def measures(row, basis):
                 cost_per_accepted=unit)
 
 
+def motif_measures(counts):
+    results = {}
+    for entry in motif.ENTRIES:
+        c = {k: counts[f"{entry}.{k}"] for k in motif.FIELDS}
+        parsed = c["first_accepted"] + c["first_rejected"]
+        results[entry] = dict(first_parse=ratio(c["first_accepted"], parsed),
+                              parse_coverage=ratio(parsed, c["finished"]),
+                              usage_coverage=ratio(c["bill_known"], c["finished"]),
+                              known_micro_usd=c["micro_usd"] if c["bill_known"] else None)
+    return results
+
+
 def days(history, grant, now):
     """A window ending exactly at midnight belongs to the day that just ended."""
     meta = grant["profile"]
@@ -71,6 +84,8 @@ def days(history, grant, now):
                    closed=now >= start + DAY, partial_start=authorized > boundary,
                    expired=expired, late=late, timing_unknown=row["valid"]-known, updated=updated,
                    coverage=ratio(row["valid"], row["expected"]), measures=measures(row, meta["basis"]))
+        if meta["basis"] == "observations" and meta["product"] == "motif" and row["totals"]:
+            row["measures"] = motif_measures(row["totals"])
         if meta["basis"] == "tasks" and row["totals"]:
             if row["measures"]["unbilled"]:
                 row["review"].append("incomplete_billing")
@@ -126,6 +141,28 @@ def money(bill):
     return f"{value:.6g} {bill['currency']}"
 
 
+def motif_brief(counts, measures):
+    for entry in motif.ENTRIES:
+        c = {k: counts[f"{entry}.{k}"] for k in motif.FIELDS}
+        m = measures[entry]
+        yield (f"### {entry} · 新增请求 {c['requests']} · 结束请求 {c['finished']} · "
+               f"根运行 {sum(c[k] for k in motif.RUNS)} · brief 调用 {c['brief_calls']} · 重试 {c['model_retries']}")
+        if not c["finished"]:
+            continue
+        roots = [f"{k[5:]} {c[k]}" for k in motif.RESULTS if c[k]]
+        if roots:
+            yield "根结果 " + "、".join(roots)
+        yield (f"首稿解析通过 {rate(m['first_parse'])} · 解析判定覆盖 {rate(m['parse_coverage'])} · "
+               f"未判定 {c['first_unassessed']} · 首稿失败 {c['first_failed']}")
+        yield (f"保留原稿 {c['final_original']} · 新稿 {c['final_new']} · 局部编辑 {c['final_edit']} · "
+               f"对话 {c['final_conversation']} · 拒绝 {c['final_rejected']} · 失败 {c['final_failed']} · "
+               f"含降级 {c['degraded']}")
+        yield (f"终态入队 {c['sse_queued']} · 接收端关闭 {c['sse_closed']} · 未尝试 {c['sse_not_attempted']}")
+        amount = m["known_micro_usd"]
+        cost = "未知" if amount is None else f"{Decimal(amount) / 1_000_000} USD"
+        yield (f"已知模型用量费用 {cost} · 覆盖 {rate(m['usage_coverage'])} · 缺费 {c['bill_unknown']}")
+
+
 def brief(report):
     m = report["profile"]
     sdk, host = (".".join(map(str, m[key])) for key in ("sdk", "host"))
@@ -134,7 +171,11 @@ def brief(report):
     yield (f"{m['environment']} / {m['samples']} · SDK {sdk} · 宿主 {host} · 验收 {m['policy']} · "
            f"规则 {RULE} · 生成时间 {generated} · 来源 {report['source']} · 授权期淘汰 {report['dropped']}")
     if m["basis"] == "observations":
-        yield "按 UTC 采样周期归档相邻快照的事件变化。空窗表示计数无变化。首次合格率和费用未知。"
+        yield "按 UTC 采样周期归档相邻快照的事件变化。空窗表示计数无变化。"
+        if m["product"] == "motif":
+            yield "判定和用量按请求结束时计入。终态入队后是否送达、用户是否采用及实际结算金额未知。"
+        else:
+            yield "首次合格率和费用未知。"
     if not report["days"]:
         yield "尚无应收完整窗口。"
     for d in reversed(report["days"]):
@@ -158,6 +199,8 @@ def brief(report):
                    f"截断后接纳 {c['accepted_truncation']} · 事件缺口 {c['runs_with_gap']}")
             roots = [f"{k[5:]} {v}" for k, v in sorted(c.items()) if k.startswith("root_")]
             yield "根结果 " + "、".join(roots) if c["started"] else "无运行"
+        elif m["basis"] == "observations" and m["product"] == "motif":
+            yield from motif_brief(c, rates)
         elif m["basis"] == "observations":
             yield (f"请求 {c['requests']} · 跳过 {c['skipped']} · 前置条件失败 {c['precondition_failed']} · "
                    f"中断 {c['interrupted_unknown']} · 启动前失败 {c['pre_start_failed']} · 模型失败 {c['model_failed']}")

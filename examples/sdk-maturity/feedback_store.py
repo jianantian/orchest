@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import time
 
-from feedback_contract import counters, validate
+from feedback_contract import OBSERVERS, counters, validate
 from feedback_report import require, unique
 
 
@@ -160,10 +160,7 @@ def aggregate(history, meta, since, through, dropped=0):
         if totals["unknown"]:
             review.append("unknown_state")
     elif meta["basis"] == "observations":
-        if totals["write_conflicts"]:
-            review.append("write_conflict")
-        if totals["runs_with_gap"] or totals["interrupted_unknown"]:
-            review.append("incomplete_observation")
+        review.extend(OBSERVERS[meta["product"]].review(totals))
     elif meta["basis"] == "sdk":
         if totals["accepted_truncation"]:
             review.append("accepted_truncation")

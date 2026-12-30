@@ -2,7 +2,7 @@
 
 适用于 SDK 0.8.0、0.9.0、0.10.0 和 [0.11.0](../releases/0.11.0.md)。示例按 0.11.0 编写，使用其他版本时将依赖和两端的版本标记一同改为实际版本。**只安装 SDK 不会采集或上传反馈。** 采集器和读取器随仓库示例提供，独立于 crates.io、PyPI 和 npm 的安装包。由宿主决定授权、范围、保留时间和接收方。
 
-Murmur 已有主线梳理累计快照时，直接使用 [Murmur 同机观察接入](../../examples/sdk-maturity/feedback-murmur.md)。
+使用产品已有累计快照时，参见 [Motif 创作反馈](../../examples/sdk-maturity/feedback-motif.md)和 [Murmur 主线梳理](../../examples/sdk-maturity/feedback-murmur.md)。
 
 需要断点恢复和按窗口重算时，参见[同机自动回流手册](../../examples/sdk-maturity/feedback-relay.md)。这组工具在 0.9.0 发布后加入仓库，需从同一提交取得整套示例。它使用独立的授权目录，不能与下文演练共用目录。
 
