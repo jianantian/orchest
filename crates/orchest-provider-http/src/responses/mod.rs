@@ -165,9 +165,11 @@ impl Adapter {
                     .collect(),
             );
         }
-        if opts.thinking != ThinkingLevel::Off {
-            body["reasoning"] = json!({"effort":crate::reasoning::name(opts.thinking)});
-        }
+        crate::reasoning::apply_effort(
+            &mut body,
+            crate::protocol::Protocol::Responses,
+            opts.thinking,
+        );
         let limit = opts.max_tokens.or(self.max_tokens);
         self.facts.check_output(limit)?;
         if let Some(n) = limit {

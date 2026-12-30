@@ -2,7 +2,7 @@
 //! The wire adapters are immutable once bound, including during retries.
 mod bind;
 mod explicit;
-pub use explicit::bind_explicit;
+pub use explicit::{bind_explicit, bind_explicit_with_reasoning};
 mod metadata;
 mod native;
 pub use native::{NativeClient, NativeEvent};

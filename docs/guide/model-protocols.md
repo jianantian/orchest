@@ -50,6 +50,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - 宿主负责校验地址是否可信、管理凭据、选择协议和版本路径。传入 API 根地址，保留租户前缀与服务要求的版本段，去掉查询参数、片段和推理后缀。SDK 按协议追加 `/messages` 或 `/responses`。模型 ID 中的斜线会原样保留。
 - 此入口只支持 `Api::Messages` 和 `Api::Responses`。流式输出与工具调用属于假定能力，绑定成功不能证明服务可用，也不提供已核实的定价、上下文上限或推理能力。宿主应按网关约定设置预算并核验[根结果](run-completion.md)。
 
+### 按部署声明推理档位（Rust，未发布）
+
+使用本分支的工作区依赖。已知网关支持哪些档位时，可替换上例的模型与配置构造。各个绑定独立声明，无需模型列表。
+
+```rust
+use orchest::model::ThinkingLevel;
+use orchest_provider::routing::bind_explicit_with_reasoning;
+
+let model = bind_explicit_with_reasoning(
+    Api::Messages, "https://gateway.example/team/v1", &key, "vendor/team/model",
+    [ThinkingLevel::Disabled, ThinkingLevel::High],
+)?;
+let mut config = AgentConfig::new("assistant", Default::default());
+config.model.options.thinking = ThinkingLevel::High;
+```
+
+| 每次请求的 thinking | Messages | Responses |
+|---|---|---|
+| Off | 省略 | 省略 |
+| Disabled | `thinking.type=disabled` | `reasoning.effort=none` |
+| High | `thinking.type=enabled` 和 `output_config.effort=high` | `reasoning.effort=high` |
+
+仅对使用表中格式的端点启用。Off 始终可选，省略时服务仍可能推理。默认请求为 Medium，声明了 Medium 就会发送。未声明的档位（含 Disabled）在 Coerce 下省略，必须保证发送时请设置 `compatibility_policy` 为 Strict，未声明时会在发请求前失败。原有 `bind_explicit` 仍拒绝 High。
+
+直接调用适配器成功后，查看 `ModelResponse.option_adjustments` 中的 `reasoning_wire`。其中 `requested` 为请求档位，`applied` 为发送的推理字段，空对象表示省略。原因分别为 `provider_default`、`deployment_declared` 或 `undeclared_effort_omitted`。这些信息无法证明服务实际使用的强度。
+
 ## 根据模型列表选择协议
 
 从 0.3.0 起，使用 `orchest-provider` 的 `llm` feature 和同版本的

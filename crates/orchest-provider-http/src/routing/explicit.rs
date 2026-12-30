@@ -21,6 +21,39 @@ pub fn bind_explicit(
     api_key: &str,
     model: &str,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    explicit(api, api_root, api_key, model, None)
+}
+
+/// Like [bind_explicit], with deployment-declared reasoning choices.
+/// Declare Disabled separately if supported. Off always omits controls.
+/// Messages uses enabled + output_config.effort, Responses uses reasoning.effort.
+/// Requests use the SDK default Medium unless the caller selects another level.
+/// Strict rejects undeclared choices. Coerce omits them. On success, the
+/// reasoning_wire adjustment reports only the requested level and sent fields,
+/// never a claim about how much reasoning the server performed.
+pub fn bind_explicit_with_reasoning(
+    api: Api,
+    api_root: &str,
+    api_key: &str,
+    model: &str,
+    efforts: impl IntoIterator<Item = ThinkingLevel>,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    explicit(
+        api,
+        api_root,
+        api_key,
+        model,
+        Some(efforts.into_iter().collect()),
+    )
+}
+
+fn explicit(
+    api: Api,
+    api_root: &str,
+    api_key: &str,
+    model: &str,
+    efforts: Option<Vec<ThinkingLevel>>,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
     let (provider, suffix) = match api {
         Api::Responses => ("openai", "responses"),
         Api::Messages => ("anthropic", "messages"),
@@ -61,11 +94,19 @@ pub fn bind_explicit(
     caps.parallel_tool_use = false;
     caps.prompt_cache.supported = false;
     caps.reasoning.replay_metadata_required = true;
+    let binding = if let Some(mut levels) = efforts {
+        levels.retain(|level| *level != ThinkingLevel::Off);
+        caps.reasoning.supported = levels.iter().any(|l| *l != ThinkingLevel::Disabled);
+        caps.reasoning.efforts = levels;
+        bind::Binding::Declared
+    } else {
+        bind::Binding::Conservative
+    };
     let request = Requirements {
         api: Some(api),
         tools: true,
         effort: Some(ThinkingLevel::Off),
         ..Default::default()
     };
-    bind::bind(&cx, target, caps, request, None)
+    bind::bind(&cx, target, caps, request, binding)
 }
