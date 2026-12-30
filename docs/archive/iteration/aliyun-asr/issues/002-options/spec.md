@@ -24,7 +24,7 @@ GitHub [#562](https://github.com/jianantian/orchest/issues/562)
 - Message 打开润色。关闭预览时没有草稿，开启预览时产生 8 条草稿。三次流式请求各有一次提交、一次对应的 EndOfSpeech 和一次 SessionClosed，定稿均与同步结果相同。
 - 这组样本只验证接入与事件契约。真机 CER、延迟和润色效果由 [Murmur #1](https://github.com/jianantian/murmur/issues/1) 跟踪。逐请求配置由 [galac-voice #7](https://github.com/jianantian/galac-voice/issues/7) 跟踪。
 
-本地 `./scripts/verify.sh` 通过，覆盖格式、Clippy、工作区测试、安装包测试、跨语言恢复和消息预览。另将[指南](../../../../guide/aliyun-asr.md)的 Rust 片段置于异步函数内编译检查，并用同一段合成 PCM 运行安装后的 Python 包和本地编译的 Node 扩展。两个示例均输出“明天早上一起去公园散步。”。
+本地 `./scripts/verify.sh` 通过，覆盖格式、Clippy、工作区测试、安装包测试、跨语言恢复和消息预览。另将[指南](../../../../../guide/aliyun-asr.md)的 Rust 片段置于异步函数内编译检查，并用同一段合成 PCM 运行安装后的 Python 包和本地编译的 Node 扩展。两个示例均输出“明天早上一起去公园散步。”。
 
 ## 错误透传复验
 

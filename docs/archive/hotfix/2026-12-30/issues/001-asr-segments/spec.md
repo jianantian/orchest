@@ -3,11 +3,11 @@
 ## 背景
 
 DashScope 会在一句内修正 begin_time，导致旧草稿无法被最终文本替换。
-火山引擎的 [ASR 协议](../../../../external/volceengine/asr.md) 仅定义 start_time 为毫秒偏移，未保证固定。本次联调观察到首帧省略 start_time，下一帧补为 40 ms，旧映射器会把这两帧拆成 utt0 和 utt40。
+火山引擎的 [ASR 协议](../../../../../external/volceengine/asr.md) 仅定义 start_time 为毫秒偏移，未保证固定。本次联调观察到首帧省略 start_time，下一帧补为 40 ms，旧映射器会把这两帧拆成 utt0 和 utt40。
 
 ## 目标与实施步骤
 
-1. 在 aliyun.rs 遵循[服务端协议](../../../../external/aliyun/asr/realtime/server-event.md)，跳过心跳包，优先采用原生 sentence_id，缺失时使用本地序号。
+1. 在 aliyun.rs 遵循[服务端协议](../../../../../external/aliyun/asr/realtime/server-event.md)，跳过心跳包，优先采用原生 sentence_id，缺失时使用本地序号。
 2. 在 volcengine.rs 按顺序匹配未完成分句，保留已完成分句的重发去重。single 只返回增量，full 可重发历史。
 3. 回放漂移序列，验证消费端覆盖和真实流式识别。
 
