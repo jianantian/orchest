@@ -170,6 +170,24 @@ pub fn preflight(
     })
 }
 
+/// Shared by request encoders and the content-free explicit binding report.
+pub(crate) fn apply_effort(body: &mut serde_json::Value, protocol: Protocol, level: ThinkingLevel) {
+    if level == ThinkingLevel::Off {
+        return;
+    }
+    match protocol {
+        Protocol::Messages if level == ThinkingLevel::Disabled => {
+            body["thinking"] = json!({"type":"disabled"})
+        }
+        Protocol::Messages => {
+            body["thinking"] = json!({"type":"enabled"});
+            body["output_config"] = json!({"effort":name(level)});
+        }
+        Protocol::Responses => body["reasoning"] = json!({"effort":name(level)}),
+        Protocol::Chat => {}
+    }
+}
+
 pub(crate) fn name(level: ThinkingLevel) -> &'static str {
     use ThinkingLevel::*;
     match level {

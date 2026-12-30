@@ -16,6 +16,7 @@ except for the items `orchest-provider` re-exports.
 
 ### Added
 
+- Rust callers can [declare reasoning levels per explicit deployment](docs/guide/model-protocols.md) and inspect the controls sent to Messages and Responses (#555).
 - Built-in streaming ASR supports optional startup and finish deadlines and explicit [cancellation](docs/guide/asr-reliability.md) (#566).
 - Opt into a content-free ASR latency summary with `orchest_stream.diagnostics` (#567).
 - Read optional segment offsets from Aliyun and Volcengine openspeech with `orchest_stream.timing` (#568).

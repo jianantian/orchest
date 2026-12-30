@@ -2,6 +2,8 @@
 
 > 前瞻方向、里程碑与成功指标见 [direction.md](./direction.md)。本文只记录版本状态与依赖关系。
 
+[显式部署推理与执行控制](explicit-reasoning/prd.md) · #555、#519（未发布）
+
 [模型在线发现和思考等级](provider-discovery/prd.md) · #426–#428、#430、#432
 
 [三种模型协议与官方规范对齐](protocol-conformance/prd.md) · #435–#440 · RC.4

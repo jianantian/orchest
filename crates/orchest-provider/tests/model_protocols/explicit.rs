@@ -1,6 +1,7 @@
 use super::{events, exchange, roundtrip, Api, RequestOptions, TcpListener, ThinkingLevel};
 use orchest_protocol::{CapabilitySource, CompatibilityPolicy};
-use orchest_provider::routing::bind_explicit;
+use orchest_provider::routing::{bind_explicit, bind_explicit_with_reasoning};
+use serde_json::json;
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -226,5 +227,121 @@ async fn isolated_failures_project_known_tokens_only() {
         let err = adapter.complete(&[], &[], &opts, None).await.unwrap_err();
         assert_eq!(err.diagnostic().unwrap().stage, Transport);
         assert!(!format!("{err:?}").contains(&root));
+    }
+}
+
+#[tokio::test]
+async fn declared_effort_is_per_request_and_reports_only_wire_controls() {
+    use ThinkingLevel::*;
+    for (api, suffix) in APIS {
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = format!("http://{}/team/v1", server.local_addr().unwrap());
+        let adapter =
+            bind_explicit_with_reasoning(api, &root, KEY, MODEL, [Disabled, High]).unwrap();
+        let caps = adapter.capabilities();
+        assert_eq!(caps.source, CapabilitySource::Assumed);
+        assert_eq!(caps.reasoning.efforts, [Disabled, High]);
+        let strict = RequestOptions {
+            thinking: Low,
+            compatibility_policy: CompatibilityPolicy::Strict,
+            ..Default::default()
+        };
+        let err = timeout(
+            Duration::from_secs(1),
+            adapter.complete(&[], &[], &strict, None),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("route_mismatch"));
+        for (thinking, reason) in [
+            (Medium, "undeclared_effort_omitted"),
+            (Off, "provider_default"),
+            (Disabled, "deployment_declared"),
+            (High, "deployment_declared"),
+            (Low, "undeclared_effort_omitted"),
+        ] {
+            let opts = RequestOptions {
+                thinking,
+                ..Default::default()
+            };
+            let frames = events(api, true);
+            let tools = [super::tool()];
+            let ((headers, body), result) = timeout(Duration::from_secs(5), async {
+                tokio::join!(
+                    exchange(&server, &frames, "200 OK"),
+                    adapter.complete(&[], &tools, &opts, None)
+                )
+            })
+            .await
+            .unwrap();
+            assert!(headers.starts_with(&format!("POST /team/v1/{suffix} ")));
+            let expected = match (api, thinking) {
+                (Api::Messages, High) => {
+                    json!({"thinking":{"type":"enabled"},"output_config":{"effort":"high"}})
+                }
+                (Api::Messages, Disabled) => json!({"thinking":{"type":"disabled"}}),
+                (Api::Responses, High) => json!({"reasoning":{"effort":"high"}}),
+                (Api::Responses, Disabled) => json!({"reasoning":{"effort":"none"}}),
+                _ => json!({}),
+            };
+            for key in ["thinking", "output_config", "reasoning"] {
+                assert_eq!(body.get(key), expected.get(key));
+            }
+            let changes = result.unwrap().option_adjustments;
+            let report = changes
+                .iter()
+                .find(|c| c.option == "reasoning_wire")
+                .unwrap();
+            assert_eq!(report.requested, json!(thinking));
+            assert_eq!(report.applied, expected);
+            assert_eq!(report.reason, reason);
+            for private in [KEY, "trace", "opaque"] {
+                assert!(!format!("{changes:?}").contains(private));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn declared_high_survives_streaming_tool_continuation() {
+    for (api, suffix) in APIS {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = format!("http://{}/team/v1", listener.local_addr().unwrap());
+        let adapter =
+            bind_explicit_with_reasoning(api, &root, KEY, MODEL, [ThinkingLevel::High]).unwrap();
+        let opts = RequestOptions {
+            thinking: ThinkingLevel::High,
+            compatibility_policy: CompatibilityPolicy::Strict,
+            ..Default::default()
+        };
+        let serve = async {
+            for first in [true, false] {
+                let (headers, body) = exchange(&listener, &events(api, first), "200 OK").await;
+                assert!(headers.starts_with(&format!("POST /team/v1/{suffix} ")));
+                assert_eq!(body["model"], MODEL);
+                assert_eq!(body["stream"], true);
+                assert!(body["tools"].is_array());
+                if api == Api::Messages {
+                    assert_eq!(body["thinking"], json!({"type":"enabled"}));
+                    assert_eq!(body["output_config"], json!({"effort":"high"}));
+                    if !first {
+                        assert_eq!(body["messages"][1]["content"][0]["signature"], "sig");
+                        assert_eq!(body["messages"][2]["content"][0]["tool_use_id"], "c1");
+                    }
+                } else {
+                    assert_eq!(body["reasoning"], json!({"effort":"high"}));
+                    if !first {
+                        assert_eq!(body["input"][1]["encrypted_content"], "opaque");
+                        assert_eq!(body["input"][3]["call_id"], "c1");
+                    }
+                }
+            }
+        };
+        timeout(Duration::from_secs(5), async {
+            tokio::join!(serve, roundtrip(adapter.as_ref(), &opts, None))
+        })
+        .await
+        .unwrap();
     }
 }

@@ -41,6 +41,7 @@ pub(crate) enum ThinkingPolicy {
     AdaptiveUnlessBudget,
     /// Preflight already selected an adaptive route. Off omits thinking.
     Routed,
+    EnabledWithEffort,
 }
 
 /// The shared Messages adapter.
@@ -115,7 +116,11 @@ impl MessagesAdapter {
         }))
     }
 
-    pub(crate) fn routed(cx: &ResolvedModel<'_>, target: crate::routing::Target) -> Self {
+    pub(crate) fn routed(
+        cx: &ResolvedModel<'_>,
+        target: crate::routing::Target,
+        declared: bool,
+    ) -> Self {
         Self {
             target,
             model: cx.model.into(),
@@ -124,7 +129,11 @@ impl MessagesAdapter {
             facts: cx.facts.clone(),
             entry: cx.provider,
             catalog: cx.catalog,
-            thinking_policy: ThinkingPolicy::Routed,
+            thinking_policy: if declared {
+                ThinkingPolicy::EnabledWithEffort
+            } else {
+                ThinkingPolicy::Routed
+            },
             profile: &crate::providers::anthropic::ANTHROPIC_PROFILE,
         }
     }
@@ -133,6 +142,7 @@ impl MessagesAdapter {
             ThinkingPolicy::Profile => self.profile.messages_supports_adaptive(&self.cx()),
             ThinkingPolicy::AdaptiveUnlessBudget => options.thinking_budget_tokens.is_none(),
             ThinkingPolicy::Routed => true,
+            ThinkingPolicy::EnabledWithEffort => false,
         }
     }
 
@@ -279,6 +289,13 @@ impl MessagesAdapter {
         }
 
         match options.thinking {
+            level if self.thinking_policy == ThinkingPolicy::EnabledWithEffort => {
+                crate::reasoning::apply_effort(
+                    &mut body,
+                    crate::protocol::Protocol::Messages,
+                    level,
+                );
+            }
             ThinkingLevel::Off if self.thinking_policy == ThinkingPolicy::Routed => {}
             ThinkingLevel::Off | ThinkingLevel::Disabled => {
                 body["thinking"] = json!({"type": "disabled"});
@@ -453,8 +470,10 @@ impl ModelAdapter for MessagesAdapter {
         options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
-        if self.thinking_policy != ThinkingPolicy::Routed
-            && options.thinking == ThinkingLevel::Disabled
+        if !matches!(
+            self.thinking_policy,
+            ThinkingPolicy::Routed | ThinkingPolicy::EnabledWithEffort
+        ) && options.thinking == ThinkingLevel::Disabled
         {
             return Err(ModelError::internal(
                 "Explicit none unsupported",

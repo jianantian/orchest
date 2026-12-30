@@ -56,8 +56,21 @@ impl Plan<'_> {
         if !self.direct {
             caps.source = CapabilitySource::ProviderMetadata;
         }
-        bind(&cx, target, caps, self.request.clone(), self.route.replay)
+        bind(
+            &cx,
+            target,
+            caps,
+            self.request.clone(),
+            Binding::Planned(self.route.replay),
+        )
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Binding {
+    Planned(Option<&'static str>),
+    Conservative,
+    Declared,
 }
 
 pub(super) fn bind(
@@ -65,11 +78,23 @@ pub(super) fn bind(
     target: super::Target,
     caps: ModelCapabilities,
     request: super::Requirements,
-    replay: Option<&'static str>,
+    binding: Binding,
 ) -> Result<Box<dyn ModelAdapter>, ModelError> {
     let inner: Box<dyn ModelAdapter> = match cx.protocol {
-        Protocol::Chat => Box::new(crate::chat::ChatAdapter::routed(cx, target, replay)),
-        Protocol::Messages => Box::new(crate::messages::MessagesAdapter::routed(cx, target)),
+        Protocol::Chat => {
+            let Binding::Planned(replay) = binding else {
+                return Err(ModelError::internal(
+                    "Chat requires discovery",
+                    "unsupported_api",
+                ));
+            };
+            Box::new(crate::chat::ChatAdapter::routed(cx, target, replay))
+        }
+        Protocol::Messages => Box::new(crate::messages::MessagesAdapter::routed(
+            cx,
+            target,
+            matches!(binding, Binding::Declared),
+        )),
         Protocol::Responses => {
             crate::responses::build(cx, None, target, cx.facts.clone(), caps.clone())?
         }
@@ -79,6 +104,7 @@ pub(super) fn bind(
         caps,
         request,
         protocol: cx.protocol,
+        binding,
     }))
 }
 
@@ -87,6 +113,7 @@ struct Bound {
     caps: ModelCapabilities,
     request: super::Requirements,
     protocol: Protocol,
+    binding: Binding,
 }
 
 #[async_trait]
@@ -109,14 +136,22 @@ impl ModelAdapter for Bound {
     ) -> Result<ModelResponse, ModelError> {
         let invalid =
             || ModelError::internal("Request differs from the admitted route", "route_mismatch");
-        // Explicit deployments have no evidence for the SDK default effort.
         let mut effective = opts.clone();
-        if self.caps.source == CapabilitySource::Assumed {
+        if !matches!(self.binding, Binding::Planned(_)) {
             if opts.cache_policy == crate::CachePolicy::Long {
                 return Err(invalid());
             }
             effective.cache_policy = crate::CachePolicy::None;
-            if opts.compatibility_policy == crate::CompatibilityPolicy::Coerce
+            if matches!(self.binding, Binding::Declared) {
+                if opts.thinking != ThinkingLevel::Off
+                    && !self.caps.reasoning.efforts.contains(&opts.thinking)
+                {
+                    if opts.compatibility_policy == crate::CompatibilityPolicy::Strict {
+                        return Err(invalid());
+                    }
+                    effective.thinking = ThinkingLevel::Off;
+                }
+            } else if opts.compatibility_policy == crate::CompatibilityPolicy::Coerce
                 && opts.thinking == ThinkingLevel::default()
             {
                 effective.thinking = ThinkingLevel::Off;
@@ -127,7 +162,8 @@ impl ModelAdapter for Bound {
             .max_tokens
             .is_some_and(|n| opts.max_tokens.is_some_and(|m| m > n))
             || opts.max_tokens == Some(0)
-            || effective.thinking != self.request.effort.unwrap_or_default()
+            || (!matches!(self.binding, Binding::Declared)
+                && effective.thinking != self.request.effort.unwrap_or_default())
             || opts.thinking_budget_tokens.is_some()
             || (!tools.is_empty() && !self.request.tools)
             || (self.protocol == Protocol::Messages
@@ -209,7 +245,23 @@ impl ModelAdapter for Bound {
                 }
                 err
             })?;
-        if effective.thinking != opts.thinking {
+        if matches!(self.binding, Binding::Declared) {
+            let mut fields = serde_json::json!({});
+            crate::reasoning::apply_effort(&mut fields, self.protocol, effective.thinking);
+            response.option_adjustments.push(crate::OptionAdjustment {
+                option: "reasoning_wire".into(),
+                requested: serde_json::json!(opts.thinking),
+                applied: fields,
+                reason: if effective.thinking != opts.thinking {
+                    "undeclared_effort_omitted"
+                } else if opts.thinking == ThinkingLevel::Off {
+                    "provider_default"
+                } else {
+                    "deployment_declared"
+                }
+                .into(),
+            });
+        } else if effective.thinking != opts.thinking {
             response.option_adjustments.push(crate::OptionAdjustment {
                 option: "thinking".into(),
                 requested: serde_json::json!(opts.thinking),
