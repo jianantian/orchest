@@ -213,7 +213,7 @@ if __name__ == "__main__":
     lock = tomllib.loads(Path("Cargo.lock").read_text())
     host_version, = [p["version"] for p in lock["package"] if p["name"] == "galac-server"]
     sdk, = [p for p in lock["package"] if p["name"] == "orchest"]
-    assert sdk["version"] in ("0.9.0", "0.10.0") and sdk["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+    assert sdk["version"] in ("0.9.0", "0.10.0", "0.11.0") and sdk["source"] == "registry+https://github.com/rust-lang/crates.io-index"
     sys.path.insert(0, str(Path("scripts").resolve()))
     sys.path.insert(0, str(Path("scripts/tests").resolve()))
     from mobile_pairing import rehearse

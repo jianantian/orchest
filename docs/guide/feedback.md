@@ -1,6 +1,6 @@
 # 给宿主接入本地运行反馈
 
-适用于 SDK 0.8.0、0.9.0 和 [0.10.0](../releases/0.10.0.md)。示例按 0.10.0 编写，使用其他版本时将依赖和两端的版本标记一同改为实际版本。**只安装 SDK 不会采集或上传反馈。** 采集器和读取器随仓库示例提供，独立于 crates.io、PyPI 和 npm 的安装包。由宿主决定授权、范围、保留时间和接收方。
+适用于 SDK 0.8.0、0.9.0、0.10.0 和 [0.11.0](../releases/0.11.0.md)。示例按 0.11.0 编写，使用其他版本时将依赖和两端的版本标记一同改为实际版本。**只安装 SDK 不会采集或上传反馈。** 采集器和读取器随仓库示例提供，独立于 crates.io、PyPI 和 npm 的安装包。由宿主决定授权、范围、保留时间和接收方。
 
 需要断点恢复和按窗口重算时，参见[同机自动回流手册](../../examples/sdk-maturity/feedback-relay.md)。这组工具在 0.9.0 发布后加入仓库，需从同一提交取得整套示例。它使用独立的授权目录，不能与下文演练共用目录。
 
@@ -16,7 +16,7 @@
 
 ## 五分钟内验证本机接收
 
-从 [v0.10.0 源码](https://github.com/jianantian/orchest/tree/v0.10.0/examples/sdk-maturity)取得三个脚本，部署时固定同一个提交。旧的 0.8.0 发布标签不含这些示例。0.8.0 宿主若直接复制新版 Rust 模块并编译模块内的测试，需去掉 ModelRetry 测试构造中的 diagnostic 字段。以下命令在仓库根目录运行，只需 POSIX 本机文件系统与 Python 3.10+，无需产品库、模型、密钥或第三方 Python 包。
+从 [v0.11.0 源码](https://github.com/jianantian/orchest/tree/v0.11.0/examples/sdk-maturity)取得三个脚本，部署时固定同一个提交。旧的 0.8.0 发布标签不含这些示例。0.8.0 宿主若直接复制新版 Rust 模块并编译模块内的测试，需去掉 ModelRetry 测试构造中的 diagnostic 字段。以下命令在仓库根目录运行，只需 POSIX 本机文件系统与 Python 3.10+，无需产品库、模型、密钥或第三方 Python 包。
 
 ```sh
 kit=$(mktemp -d)
@@ -39,7 +39,7 @@ reports=$(mktemp -d)
 touch "$inbox/enabled"
 expires=$(($(date +%s) + 3600))
 python3 -B "$kit/feedback_pull.py" "$inbox" "$reports" --basis receipts \
-  --sdk 0.10.0 --samples synthetic --period 300 --slots 12 \
+  --sdk 0.11.0 --samples synthetic --period 300 --slots 12 \
   --until "$expires" --poll 15 --prune &
 reader=$!
 ```
@@ -56,7 +56,7 @@ reader=$!
 
 ## 路径二 · Rust 根运行
 
-将 [feedback.rs](../../examples/sdk-maturity/feedback.rs) 作为宿主模块引入。依赖 `orchest = "=0.10.0"`、`serde_json = "1"`、`tempfile = "3"`。按 [delivery.rs](../../examples/sdk-maturity/delivery.rs) 的现有流循环接入。宿主初始化一次 `Feedback::new([0, 10, 0], true)`，每次根运行调用一次 `begin()`，在主流中借用事件调用 `observe(&event)`，排空后读根结果并调用 `finish(outcome.as_ref().ok(), verdict)`。业务校验尚未执行时传 `None`。不要给重试或补读再计一次启动。
+将 [feedback.rs](../../examples/sdk-maturity/feedback.rs) 作为宿主模块引入。依赖 `orchest = "=0.11.0"`、`serde_json = "1"`、`tempfile = "3"`。按 [delivery.rs](../../examples/sdk-maturity/delivery.rs) 的现有流循环接入。宿主初始化一次 `Feedback::new([0, 11, 0], true)`，每次根运行调用一次 `begin()`，在主流中借用事件调用 `observe(&event)`，排空后读根结果并调用 `finish(outcome.as_ref().ok(), verdict)`。业务校验尚未执行时传 `None`。不要给重试或补读再计一次启动。
 
 - 已有指标出口时，可定期读取 `snapshot()`。使用文件时由宿主选择独立私有路径，以 `publish` 启动，停机时调用 `close()`。执行 `python3 -B "$kit/feedback_report.py" "$SNAPSHOT" --max-age-seconds 180` 检查快照。每个进程分开，不能累计相邻快照。
 - 需要独立覆盖分母时，额外引入 [feedback_window.rs](../../examples/sdk-maturity/feedback_window.rs)，按[宿主登记与封窗示例](../../examples/sdk-maturity/README.md#宿主覆盖率与本地回流)在本地关联。选择 `--basis sdk`，使用专用目录。这个模式只接收已封存窗口，停止时间由宿主控制。不要给没有模型调用凭据的入口虚构覆盖率。

@@ -1,6 +1,6 @@
 # 阿里云 Qwen Audio 3.1 语音识别
 
-本页适用于包含 [#561](https://github.com/jianantian/orchest/issues/561) 和 [#562](https://github.com/jianantian/orchest/issues/562) 的版本。0.10.0 可以显式传入模型名，但没有下述新增目录项和错误详情。
+本页适用于 0.11.0 起包含 [#561](https://github.com/jianantian/orchest/issues/561) 和 [#562](https://github.com/jianantian/orchest/issues/562) 的版本。0.10.0 可以显式传入模型名，但没有下述新增目录项和错误详情。
 
 | 使用场景 | 模型名 | 调用方式 |
 |---|---|---|
