@@ -121,11 +121,10 @@ Non-negotiable invariants (the rest is in `CONVENTIONS.md`):
 - `unwrap()` / `expect()` are banned in library code outside `#[cfg(test)]` (or a documented invariant).
 - `thiserror` in library crates; `anyhow` only in application binaries; do not introduce actor frameworks.
 - Use `async-trait` for trait methods - not `-> impl Future` (PyO3/napi FFI incompatibility).
-Run applicable checks locally for development, PRs and merges. Pushing or
-merging does not authorize GitHub CI. Reserve hosted minutes for necessary
-pre-release verification or a specific gap explicitly approved by the owner.
-Run only the necessary workflow after local checks. Diagnose failures locally
-and avoid automatic retries. Documentation-only changes use no GitHub CI.
+Run applicable local checks before pushing. This public repository uses
+standard GitHub-hosted runners for automatic CI. CI runs on pushes to
+`main` and PRs targeting `main`. SDK packages run on pushes to `main`
+and on PRs targeting `main` that match the paths in `.github/workflows/sdk.yml`.
 
 - Required local checks: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
 

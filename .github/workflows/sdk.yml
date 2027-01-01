@@ -11,6 +11,29 @@ name: SDK packages
 # - sdist: the orchest-py source distribution
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "crates/orchest/**"
+      - "crates/orchest-py/**"
+      - "crates/orchest-node/**"
+      - "crates/orchest-protocol/**"
+      - "crates/orchest-provider*/**"
+      - "python/**"
+      - "js/**"
+      - "npm/**"
+      - "pyproject.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/pack-node-sdk.sh"
+      - "scripts/check-sdk-wait-types.sh"
+      - "scripts/check-static-openssl.sh"
+      - "scripts/prune-sdist-lock.sh"
+      - ".github/workflows/sdk.yml"
   workflow_call:
     inputs:
       purpose:
@@ -32,7 +55,7 @@ jobs:
   # Linux packages are built in the manylinux_2_28 image, so the wheel and the
   # addon only need glibc 2.28 (ADR-0004 D3).
   build-linux:
-    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
+    if: github.event_name != 'workflow_dispatch' || inputs.purpose == 'release' || inputs.purpose == 'approved-exception'
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
@@ -123,7 +146,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
+    if: github.event_name != 'workflow_dispatch' || inputs.purpose == 'release' || inputs.purpose == 'approved-exception'
     name: Build (darwin-arm64)
     runs-on: macos-15
     steps:
@@ -175,7 +198,7 @@ jobs:
           if-no-files-found: error
 
   sdist:
-    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
+    if: github.event_name != 'workflow_dispatch' || inputs.purpose == 'release' || inputs.purpose == 'approved-exception'
     name: Build the sdist
     runs-on: ubuntu-latest
     steps:
@@ -202,7 +225,7 @@ jobs:
   # directory outside the checkout against the installed wheel and the
   # installed npm packages.
   test:
-    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
+    if: github.event_name != 'workflow_dispatch' || inputs.purpose == 'release' || inputs.purpose == 'approved-exception'
     name: Test (${{ matrix.platform }}, Python ${{ matrix.python }}, Node ${{ matrix.node }})
     needs: [build-linux, build-macos]
     runs-on: ${{ matrix.runner }}
