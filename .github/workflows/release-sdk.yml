@@ -6,9 +6,9 @@ name: Release SDK
 # - Push an `sdk-vX.Y.Z` / `sdk-vX.Y.Z-rc.N` tag: version check, SDK build
 #   and tests on all platforms, owner approval, publish, GitHub Release,
 #   then install the published packages on all platforms and test them.
-# - Run manually with `dry_run: true` (the default) from any ref: version
+# - Run manually with `purpose: release` and `dry_run: true` (the default) from any ref: version
 #   check, SDK build and tests. Nothing is uploaded.
-# - Run manually with `dry_run: false` from a tag: re-runs a failed release.
+# - Run manually with `purpose: release` and `dry_run: false` from a tag: re-runs a failed release.
 #   Files already on PyPI and npm are skipped.
 
 on:
@@ -16,13 +16,19 @@ on:
     tags: ["sdk-v[0-9]+.[0-9]+.[0-9]+", "sdk-v[0-9]+.[0-9]+.[0-9]+-*"]
   workflow_dispatch:
     inputs:
+      purpose:
+        description: Select only a necessary release check
+        type: choice
+        required: true
+        default: skip
+        options: [skip, release]
       dry_run:
         description: Build and test only; upload nothing
         type: boolean
         default: true
 
 concurrency:
-  group: release-sdk-${{ github.ref }}
+  group: release-sdk-${{ github.ref }}-${{ inputs.purpose || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -30,6 +36,7 @@ env:
 
 jobs:
   guard:
+    if: github.event_name == 'push' || inputs.purpose == 'release'
     name: Version and changelog guards
     runs-on: ubuntu-latest
     outputs:
@@ -76,6 +83,8 @@ jobs:
     name: SDK build and tests
     needs: guard
     uses: ./.github/workflows/sdk.yml
+    with:
+      purpose: release
 
   publish-pypi:
     name: Publish to PyPI

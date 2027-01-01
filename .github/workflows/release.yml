@@ -4,9 +4,9 @@ name: Release
 #
 # - Push a `vX.Y.Z` / `vX.Y.Z-rc.N` tag: guards, full CI, publish, GitHub
 #   Release.
-# - Run manually with `dry_run: true` (the default) from any ref: guards,
+# - Run manually with `purpose: release` and `dry_run: true` (the default) from any ref: guards,
 #   full CI and `cargo publish --workspace --dry-run`. Nothing is uploaded.
-# - Run manually with `dry_run: false` from a tag: re-runs a failed release.
+# - Run manually with `purpose: release` and `dry_run: false` from a tag: re-runs a failed release.
 #   Crates already on crates.io are skipped.
 
 on:
@@ -14,13 +14,19 @@ on:
     tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
   workflow_dispatch:
     inputs:
+      purpose:
+        description: Select only a necessary release check
+        type: choice
+        required: true
+        default: skip
+        options: [skip, release]
       dry_run:
         description: Package and verify only; upload nothing
         type: boolean
         default: true
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ inputs.purpose || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -29,6 +35,7 @@ env:
 
 jobs:
   guard:
+    if: github.event_name == 'push' || inputs.purpose == 'release'
     name: Version and changelog guards
     runs-on: ubuntu-latest
     outputs:
@@ -60,6 +67,8 @@ jobs:
     name: Full CI suite
     needs: guard
     uses: ./.github/workflows/ci.yml
+    with:
+      purpose: release
 
   publish:
     name: Publish to crates.io

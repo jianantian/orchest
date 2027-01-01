@@ -136,12 +136,24 @@ See [verify-orchest](.agents/skills/verify-orchest/SKILL.md) for focused runtime
 checks and native SDK tests. CI also checks optional features, docs, examples,
 and the minimum supported Rust version.
 
+Run applicable checks locally for development, PRs and merges. Pushing or
+merging does not authorize GitHub CI. Reserve hosted minutes for necessary
+pre-release verification or a specific gap explicitly approved by the owner.
+Run only the necessary workflow after local checks. Diagnose failures locally
+and avoid automatic retries. Documentation-only changes use no GitHub CI.
+
+Manual runs default to `purpose=skip`. Use `release` for necessary release
+checks or `approved-exception` for an approved verification gap. Selecting
+a purpose does not grant approval. The reusable CI and SDK checks also run
+inside the corresponding release workflows. Only explicit crate and SDK
+release tags trigger automatic runs. Publishing still requires the existing
+release authorization. Manual release workflows require `purpose=release`
+even for dry runs and recovery.
+
 The **SDK packages** workflow (`.github/workflows/sdk.yml`) release-builds
 the Python wheel and the Node addon on Linux x86_64, Linux arm64 and macOS
 arm64, installs the built packages and runs `python/tests` and `js/tests`
-against them. It runs on pushes to `main` and on pull requests that touch
-the binding crates, `python/`, `js/`, `npm/`, `pyproject.toml`,
-`package.json`, the workspace manifests or the workflow itself.
+against them.
 Run `./scripts/verify-sdk.sh` for the local package checks alone.
 It installs build dependencies, checks TypeScript declarations, and tests
 the installed wheel and npm archives in a temporary directory. It also runs
@@ -211,7 +223,7 @@ Published crates are released in lockstep from a version tag through
    scripts/release-publish.sh X.Y.Z --dry-run
    ```
 
-4. Optionally run the **Release** workflow manually with `dry_run` checked
+4. Only if needed, run **Release** with `purpose=release` and `dry_run` checked
    (the default). It runs the guards, the full CI suite and
    `cargo publish --workspace --dry-run`, and uploads nothing.
 5. Commit, then tag and push:
@@ -228,7 +240,7 @@ as a prerelease.
 
 ### Recovering a failed release
 
-Re-run the **Release** workflow manually from the same tag with `dry_run`
+After diagnosis, retry **Release** from the same tag with `purpose=release` and `dry_run`
 unchecked. Crates already on crates.io at that version are skipped, and an
 existing GitHub Release is left alone. A version that was published with a
 defect cannot be replaced: yank it with `cargo yank` and release a patch.
@@ -273,7 +285,7 @@ runs `.github/workflows/release-sdk.yml` after the crate release
    `## [Unreleased]` above it, and name the crate version the release is
    built from.
 3. Check locally: `scripts/sdk-release-check.sh sdk-v<version>`.
-4. Optionally run the **Release SDK** workflow manually with `dry_run`
+4. Only if needed, run **Release SDK** with `purpose=release` and `dry_run`
    checked (the default). It runs the version check and the SDK build and
    tests on all platforms, and uploads nothing.
 5. Commit, then tag and push:
@@ -298,7 +310,7 @@ build. The test jobs install and test the newly built tarballs together.
 
 ### Recovering a failed SDK release
 
-Re-run the **Release SDK** workflow manually from the same tag with
+After diagnosis, retry **Release SDK** from the same tag with `purpose=release` and
 `dry_run` unchecked. Files already on PyPI and package versions already on
 npm are skipped, and an existing GitHub Release is left alone. If the
 tagged workflow or a published artifact needs a fix, cut a new version
