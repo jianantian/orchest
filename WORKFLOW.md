@@ -136,17 +136,16 @@ See [verify-orchest](.agents/skills/verify-orchest/SKILL.md) for focused runtime
 checks and native SDK tests. CI also checks optional features, docs, examples,
 and the minimum supported Rust version.
 
-Run applicable checks locally for development, PRs and merges. Pushing or
-merging does not authorize GitHub CI. Reserve hosted minutes for necessary
-pre-release verification or a specific gap explicitly approved by the owner.
-Run only the necessary workflow after local checks. Diagnose failures locally
-and avoid automatic retries. Documentation-only changes use no GitHub CI.
+Run applicable local checks before pushing. This public repository uses
+standard GitHub-hosted runners for automatic CI. CI runs on pushes to
+`main` and PRs targeting `main`. SDK packages run on pushes to `main`
+and on PRs targeting `main` that match the paths in `.github/workflows/sdk.yml`.
 
 Manual runs default to `purpose=skip`. Use `release` for necessary release
 checks or `approved-exception` for an approved verification gap. Selecting
 a purpose does not grant approval. The reusable CI and SDK checks also run
-inside the corresponding release workflows. Only explicit crate and SDK
-release tags trigger automatic runs. Publishing still requires the existing
+inside the corresponding release workflows. Only crate and SDK release
+tags trigger automatic publication workflows. Publishing still requires the existing
 release authorization. Manual release workflows require `purpose=release`
 even for dry runs and recovery.
 
