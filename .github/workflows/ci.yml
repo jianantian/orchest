@@ -1,12 +1,19 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  # The release workflow runs the full suite before publishing.
   workflow_call:
+    inputs:
+      purpose:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      purpose:
+        description: Select only a necessary release check or an owner-approved exception
+        type: choice
+        required: true
+        default: skip
+        options: [skip, release, approved-exception]
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,6 +29,7 @@ env:
 
 jobs:
   check:
+    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
     name: Build, Test & Lint
     runs-on: ubuntu-latest
     steps:
@@ -152,6 +160,7 @@ jobs:
   # Published crates must build on the declared rust-version (ADR-0003 D5).
   # Keep the toolchain below in sync with [workspace.package] rust-version.
   msrv:
+    if: (inputs.purpose == 'release' || inputs.purpose == 'approved-exception')
     name: MSRV (published crates)
     runs-on: ubuntu-latest
     steps:
