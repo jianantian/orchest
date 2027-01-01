@@ -1,0 +1,223 @@
+{"identity": {"pid": 85044, "mode": "resume", "module": "/private/tmp/orchest-verify-v2.F1IovG/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"}}
+{"event": {"child_run_id": null, "run_depth": 0, "run_id": "9766e02d-61d2-4fc6-9222-e72fe0172c77", "type": "run_started"}}
+{"event": {"child_run_id": null, "run_depth": 0, "step": 2, "type": "model_call_started"}}
+{"event": {"child_run_id": null, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "step": 2, "type": "message_started"}}
+{"event": {"child_run_id": null, "delta": "ThinkingStart", "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "The"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "The", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " user"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " user", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " asks"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " asks", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " to"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " to", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " call"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " call", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " record"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " record", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "_pro"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "_pro", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "be"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "be", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " exactly"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " exactly", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " once"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " once", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " with"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " with", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " the"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " the", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " non"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " non", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "ce"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "ce", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " from"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " from", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " previous"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " previous", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " conversation"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " conversation", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ":"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": ":", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " orche"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " orche", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "st"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "st", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "-"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "-", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "6"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "6", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "f"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "f", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "38"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "38", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "fab"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "fab", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "847"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "847", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "8"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "8", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "e"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "e", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "405"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "405", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "eb"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "eb", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "177"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "177", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "34"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "34", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "abad"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "abad", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "c"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "c", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "7"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "7", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "d"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "d", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "154"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "154", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "."}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": ".", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " Do"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " Do", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " it"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " it", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " once"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " once", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ","}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": ",", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " then"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " then", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " reply"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " reply", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " with"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " with", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": " it"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": " it", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": "."}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": ".", "type": "thinking"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ThinkingEnd": {"provider_details": null, "signature": null}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseStart": {"id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "name": "record_probe"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "{\"", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "{\"", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "non", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "non", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "ce", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "ce", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "\"", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "\"", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": ": \"", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": ": \"", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "or", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "or", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "che", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "che", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "st", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "st", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "-", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "-", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "6", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "6", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "f", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "f", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "38", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "38", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "fab", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "fab", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "847", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "847", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "8", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "8", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "e", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "e", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "405", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "405", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "eb", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "eb", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "177", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "177", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "34", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "34", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "abad", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "abad", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "c", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "c", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "7", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "7", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "d", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "d", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "154", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "154", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "\"", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "\"", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "}", "id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"delta": "}", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_use_args"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseEnd": {"id": "call_00_iFWOFoQTU0N7L2zFegqU6141"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "", "type": "text"}, "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Done": {"usage": {"cache_read_tokens": 384, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 142}, "input_tokens": 526, "output_tokens": 106, "reasoning_tokens": 47}}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "content": [{"Thinking": {"provider_details": null, "signature": null, "text": "The user asks to call record_probe exactly once with the nonce from previous conversation: orchest-6f38fab8478e405eb17734abadc7d154. Do it once, then reply with it."}}, {"ToolUse": {"id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "input": {"nonce": "orchest-6f38fab8478e405eb17734abadc7d154"}, "name": "record_probe"}}], "message_id": "msg_552d6f4b-9169-4b75-8c7f-99dfb9351147", "run_depth": 0, "stop_reason": "ToolUse", "type": "message_ended"}}
+{"event": {"child_run_id": null, "run_depth": 0, "tokens": {"cache_read_tokens": 384, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 142}, "input_tokens": 526, "output_tokens": 106, "reasoning_tokens": 47}, "type": "model_call_completed"}}
+{"event": {"child_run_id": null, "decision": {"basis": {"source": "tool_declaration"}, "type": "allow"}, "run_depth": 0, "tool": "record_probe", "tool_call_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "permission_decided"}}
+{"event": {"child_run_id": null, "run_depth": 0, "tool_name": "record_probe", "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_dispatched"}}
+{"event": {"child_run_id": null, "input": {"nonce": "orchest-6f38fab8478e405eb17734abadc7d154"}, "metadata": {"approval": "Never", "cost_hint": null, "effects": ["write_workspace"], "execution_mode": {"kind": "normal"}, "max_output_tokens": null, "parallelism": "serial", "source": "InProcess", "timeout": null}, "run_depth": 0, "tool": "record_probe", "type": "tool_call_started"}}
+{"event": {"child_run_id": null, "duration": {"nanos": 1142583, "secs": 0}, "output": {"nonce": "orchest-6f38fab8478e405eb17734abadc7d154"}, "run_depth": 0, "tool": "record_probe", "type": "tool_call_completed"}}
+{"event": {"child_run_id": null, "error_code": null, "is_error": false, "run_depth": 0, "tool_use_id": "call_00_iFWOFoQTU0N7L2zFegqU6141", "type": "tool_settled"}}
+{"event": {"child_run_id": null, "run_depth": 0, "step": 3, "type": "model_call_started"}}
+{"event": {"child_run_id": null, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "step": 3, "type": "message_started"}}
+{"event": {"child_run_id": null, "delta": "ThinkingStart", "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "", "type": "thinking"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"ThinkingEnd": {"provider_details": null, "signature": null}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "or"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "or", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "che"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "che", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "st"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "st", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "-"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "-", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "6"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "6", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "f"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "f", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "38"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "38", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "fab"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "fab", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "847"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "847", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "8"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "8", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "e"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "e", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "405"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "405", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "eb"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "eb", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "177"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "177", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "34"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "34", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "abad"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "abad", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "c"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "c", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "7"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "7", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "d"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "d", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "154"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "154", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"text": "", "type": "text"}, "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "type": "message_updated"}}
+{"event": {"child_run_id": null, "delta": {"Done": {"usage": {"cache_read_tokens": 512, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 157}, "input_tokens": 669, "output_tokens": 21, "reasoning_tokens": 0}}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "content": [{"Text": "orchest-6f38fab8478e405eb17734abadc7d154"}], "message_id": "msg_cd7f19c9-8172-49b6-a894-962fc1c750a7", "run_depth": 0, "stop_reason": "EndTurn", "type": "message_ended"}}
+{"event": {"child_run_id": null, "run_depth": 0, "tokens": {"cache_read_tokens": 512, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 157}, "input_tokens": 669, "output_tokens": 21, "reasoning_tokens": 0}, "type": "model_call_completed"}}
+{"event": {"child_run_id": null, "output": "orchest-6f38fab8478e405eb17734abadc7d154", "run_depth": 0, "stop_reason": "EndTurn", "type": "run_completed"}}
+{"waited": "run_completed"}

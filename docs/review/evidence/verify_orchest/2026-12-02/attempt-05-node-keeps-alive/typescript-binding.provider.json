@@ -1,0 +1,7 @@
+{
+  "model": "deepseek/deepseek-flash",
+  "key_source": "DEEPSEEK_API_KEY",
+  "endpoint": "provider default",
+  "live_network": true,
+  "mock_fallback": false
+}

@@ -28,23 +28,6 @@ pub struct VolcengineVideoConfig {
 }
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Volcengine video HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Volcengine video HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 fn parse_err(what: &str, e: serde_json::Error) -> ProtocolError {
     ProtocolError::new(
         ErrorCode::ProviderHttpError,
@@ -98,6 +81,7 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
     if let Some(url) = response
         .pointer("/content/video_url")
         .and_then(Value::as_str)
+        .filter(|url| !url.trim().is_empty())
     {
         assets.push(GenAsset::Url {
             url: url.to_string(),
@@ -121,12 +105,15 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
     assets
 }
 
-fn parse_task_id(response: &Value) -> String {
+fn parse_task_id(response: &Value) -> Option<&str> {
     response
         .get("id")
         .and_then(Value::as_str)
-        .unwrap_or("volcengine-video-task")
-        .to_string()
+        .filter(|id| valid_id(id))
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.trim().is_empty() && !matches!(id, "." | "..")
 }
 
 /// The Volcengine Ark video gen provider as the spine [`GenTask`].
@@ -139,21 +126,31 @@ impl VolcengineVideoGen {
         Self { config }
     }
 
-    async fn get_task(&self, id: &str) -> Result<Value, ProtocolError> {
+    async fn get_task(&self, handle: &GenHandle) -> Result<Value, ProtocolError> {
+        if !valid_id(&handle.id)
+            || handle
+                .provider
+                .as_deref()
+                .is_some_and(|p| p != "volcengine")
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidRequest,
+                "invalid Volcengine video handle",
+            ));
+        }
+        let invalid_url = || ProtocolError::new(ErrorCode::InvalidRequest, "invalid video api_url");
+        let mut url = reqwest::Url::parse(&self.config.api_base_url).map_err(|_| invalid_url())?;
+        url.path_segments_mut()
+            .map_err(|_| invalid_url())?
+            .pop_if_empty()
+            .extend(["contents", "generations", "tasks", &handle.id]);
         let response = shared_client()
-            .get(format!(
-                "{}/contents/generations/tasks/{id}",
-                self.config.api_base_url
-            ))
+            .get(url)
             .bearer_auth(&self.config.api_key)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         serde_json::from_str(&text).map_err(|e| parse_err("poll", e))
     }
 }
@@ -218,29 +215,47 @@ impl GenTask for VolcengineVideoGen {
             .bearer_auth(&self.config.api_key)
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(|e| parse_err("submit", e))?;
         Ok(GenHandle {
-            id: parse_task_id(&value),
+            id: parse_task_id(&value)
+                .ok_or_else(|| {
+                    ProtocolError::new(
+                        ErrorCode::InvalidResponse,
+                        "missing Volcengine video task id",
+                    )
+                })?
+                .to_owned(),
             provider: Some("volcengine".to_string()),
         })
     }
 
     async fn poll(&self, handle: &GenHandle) -> Result<GenStatus, ProtocolError> {
-        let response = self.get_task(&handle.id).await?;
+        let response = self.get_task(handle).await?;
         Ok(map_status(&response))
     }
 
     async fn fetch(&self, handle: &GenHandle) -> Result<GenResult, ProtocolError> {
-        let response = self.get_task(&handle.id).await?;
+        let response = self.get_task(handle).await?;
+        let assets = parse_assets(&response);
+        if !assets.iter().any(|asset| {
+            matches!(
+                asset,
+                GenAsset::Url {
+                    role: GenAssetRole::Primary,
+                    ..
+                }
+            )
+        }) {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidResponse,
+                "missing primary video asset",
+            ));
+        }
         Ok(GenResult {
-            assets: parse_assets(&response),
+            assets,
             diagnostic_metadata: json!({ "provider": "volcengine", "status": map_status(&response) }),
             timed_text: None,
             duration_secs: None,
@@ -310,7 +325,7 @@ mod tests {
             "status": "succeeded",
             "content": {"video_url": "https://v/out.mp4"}
         });
-        assert_eq!(parse_task_id(&response), "task-9");
+        assert_eq!(parse_task_id(&response), Some("task-9"));
         let assets = parse_assets(&response);
         assert_eq!(
             assets,

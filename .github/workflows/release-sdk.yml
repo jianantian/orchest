@@ -53,6 +53,13 @@ jobs:
           else
             version=$(scripts/sdk-release-check.sh --skip-changelog)
           fi
+          if [[ "$DRY_RUN" != 'true' ]]; then
+            git fetch --no-tags origin "refs/tags/v$version"
+            if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$(git rev-parse HEAD)" ]]; then
+              echo "error: SDK and Rust release tags must point to the same commit" >&2
+              exit 1
+            fi
+          fi
           # maturin's Cargo -> PEP 440 mapping: 0.2.0-rc.1 -> 0.2.0rc1.
           pypi_version=$(sed -E 's/-rc\.([0-9]+)$/rc\1/' <<<"$version")
           npm_tag=latest
@@ -253,6 +260,7 @@ jobs:
             sleep 30
           done
           cp -R python/tests "$work/tests"
+          cp crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evidence.py,sdk-tts-server.py} "$work/tests/"
           cd "$work"
           venv/bin/python -m pytest tests -v
 
@@ -279,5 +287,10 @@ jobs:
           sdk=node_modules/orchest-sdk
           mkdir -p "$sdk/js/tests"
           cp "$GITHUB_WORKSPACE"/js/tests/*.test.cjs "$sdk/js/tests/"
+          cp "$GITHUB_WORKSPACE"/crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evidence.py,sdk-tts-server.py} "$sdk/js/tests/"
           cd "$sdk"
           node --test js/tests/*.test.cjs
+
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust consumer tests against crates.io
+        run: scripts/verify-published-rust.sh "$VERSION"

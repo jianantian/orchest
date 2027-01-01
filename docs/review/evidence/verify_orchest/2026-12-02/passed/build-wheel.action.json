@@ -1,0 +1,18 @@
+{
+  "command": [
+    "maturin",
+    "build",
+    "--locked",
+    "--interpreter",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/venv/bin/python",
+    "--out",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/wheels"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796143784.387498,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

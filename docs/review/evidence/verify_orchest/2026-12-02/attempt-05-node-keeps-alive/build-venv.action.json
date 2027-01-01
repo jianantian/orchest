@@ -1,0 +1,16 @@
+{
+  "command": [
+    "uv",
+    "venv",
+    "--python",
+    "/Users/emile/Develop/multivac-suite/orchest/.venv/bin/python",
+    "/private/tmp/orchest-verification-extended.rZu5Us/scratch/venv"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796143361.473234,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

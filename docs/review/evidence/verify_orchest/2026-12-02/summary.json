@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-02",
+  "timezone": "Asia/Singapore",
+  "base_revision": "b6c3369",
+  "hotfix_branch": "codex/verify-session-terminal",
+  "hotfix_commits": [
+    "6f6e469",
+    "be2f973"
+  ],
+  "checkout_branch": "iteration/v2_0",
+  "checkout_contains_same_uncommitted_hotfix": true,
+  "pushed_or_merged": false,
+  "passed_features": [
+    "approval",
+    "discovery",
+    "live-provider",
+    "python-binding",
+    "python",
+    "restart",
+    "session",
+    "typescript-binding"
+  ],
+  "checks": {
+    "final-workspace-clippy": 0,
+    "final-typescript-typecheck": 0,
+    "final-workspace-tests": 0,
+    "final-repo-lint": 0,
+    "final-workspace-fmt": 0
+  },
+  "source_sha256": "494a3c0331ba9dbdd6bbb74ba01fedb29ab0d816e8aad1ba6a141c22ab0d9446"
+}

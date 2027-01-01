@@ -1,0 +1,17 @@
+=== Phase 1: Starting first run ===
+[run1] completed: "Task complete."
+
+=== Phase 2: Reading the session log ===
+[log] events: 7
+[log] run_id: Some(RunId(5d6ec0c8-c2c3-4b96-a0a6-4c09a59625a3))
+[log] next step: 1
+[log] messages: 3
+[log] tokens used: 15
+
+=== Phase 3: Resuming with a follow-up ===
+[resume] run_id: 5d6ec0c8-c2c3-4b96-a0a6-4c09a59625a3 (same as original: 5d6ec0c8-c2c3-4b96-a0a6-4c09a59625a3)
+[run2] completed: "Task complete."
+
+[final log] events: 13, tokens used: 30
+
+Done. Session persisted and resumed successfully.

@@ -1,0 +1,14 @@
+{
+  "command": [
+    "bash",
+    "/private/tmp/orchest-verify-v2.X7sG19/scratch/node-package/scripts/pack-node-sdk.sh",
+    "/private/tmp/orchest-verify-v2.X7sG19/scratch/packages"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.X7sG19/scratch/node-package",
+  "started_at": 1796144798.73198,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

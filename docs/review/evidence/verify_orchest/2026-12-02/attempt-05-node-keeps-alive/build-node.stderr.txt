@@ -1,0 +1,14 @@
+    Blocking waiting for file lock on build directory
+   Compiling sha1 v0.10.6
+   Compiling orchest-protocol v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-protocol)
+   Compiling ractor v0.15.13
+   Compiling napi v2.16.17
+   Compiling tungstenite v0.24.0
+   Compiling tokio-tungstenite v0.24.0
+   Compiling orchest-provider-core v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-core)
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+   Compiling orchest-provider-http v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-http)
+   Compiling orchest-provider-stream v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider-stream)
+   Compiling orchest-provider v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-provider)
+   Compiling orchest-node v0.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest-node)
+    Finished `dev` profile [unoptimized] target(s) in 46.35s

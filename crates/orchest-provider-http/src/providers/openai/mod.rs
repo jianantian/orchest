@@ -1,11 +1,13 @@
 //! OpenAI Chat profile + construction (ADR-0002 Phase 3).
 //!
-//! OpenAI is canonical Chat Completions over the shared `ChatAdapter` (crate::chat). Its only deviations, carried here as [`OpenAiProfile`]:
-//! - reasoning / thinking-budget option support (Strict errors), and
-//! - capability facts — `openai_pricing` plus name-prefix fallbacks for
-//!   reasoning support / context window when a model is absent from the catalog.
+//! Unknown models may request reasoning without advertising support.
 
 mod request;
+use crate::{
+    protocol::Protocol,
+    reasoning::{qualified, streaming_plan},
+    ModelAdapter,
+};
 
 use std::env;
 
@@ -29,27 +31,55 @@ pub struct OpenAiProfile;
 pub static OPENAI_PROFILE: OpenAiProfile = OpenAiProfile;
 
 impl OpenAiProfile {
-    /// Reasoning support: canonical from the catalog row; the name-prefix table is
-    /// a documented fallback only for models absent from the catalog.
-    fn supports_reasoning(cx: &ResolvedModel<'_>) -> bool {
-        cx.catalog
-            .map(|c| c.thinking.is_some())
-            .unwrap_or_else(|| request::supports_reasoning_model(cx.model))
-    }
-
-    /// Context window: catalog first, name-prefix fallback otherwise.
-    fn context_window(cx: &ResolvedModel<'_>) -> u64 {
-        cx.catalog
-            .map(|c| c.context_window)
-            .unwrap_or_else(|| request::openai_context_window(cx.model))
+    pub(crate) fn reasoning(cx: &ResolvedModel<'_>) -> Option<bool> {
+        if let Some(row) = cx.catalog {
+            return Some(row.thinking.is_some());
+        }
+        match (cx.direct, cx.model) {
+            (true, "o3-mini") => Some(true),
+            (true, "gpt-4o" | "gpt-4o-mini") => Some(false),
+            _ => None,
+        }
     }
 }
 
 impl ProviderProfile for OpenAiProfile {
+    fn validate_functions(
+        &self,
+        cx: &ResolvedModel<'_>,
+        level: ThinkingLevel,
+        functions: bool,
+    ) -> Result<(), ModelError> {
+        if cx.direct && crate::reasoning::qualified(cx.model) {
+            if functions {
+                crate::reasoning::streaming_plan(cx.model, false, true, Some(level))?;
+            }
+        } else if level == ThinkingLevel::Disabled {
+            return Err(ModelError::internal(
+                "Explicit none unverified",
+                "unsupported_reasoning",
+            ));
+        }
+        Ok(())
+    }
+
+    fn chat_content_after_results(&self) -> bool {
+        true
+    }
+    fn chat_input_audio(&self) -> bool {
+        true
+    }
+    fn chat_image_input(&self, _: &ResolvedModel<'_>) -> crate::protocol::ImageInputSupport {
+        crate::protocol::ImageInputSupport::Supported
+    }
+    fn chat_token_limit_field(&self) -> &'static str {
+        "max_completion_tokens"
+    }
+
     fn option_support(&self, cx: &ResolvedModel<'_>, option: RequestOption) -> OptionSupport {
         match option {
             RequestOption::Reasoning => {
-                if Self::supports_reasoning(cx) {
+                if Self::reasoning(cx) != Some(false) {
                     OptionSupport::Supported
                 } else {
                     OptionSupport::Unsupported {
@@ -82,8 +112,8 @@ impl ProviderProfile for OpenAiProfile {
         }
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        let supports_reasoning = Self::supports_reasoning(cx);
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        let supports_reasoning = Self::reasoning(cx).unwrap_or(false);
         ModelCapabilities {
             streaming: true,
             tool_use: true,
@@ -108,10 +138,10 @@ impl ProviderProfile for OpenAiProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: Some(Self::context_window(cx)),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            pricing: Some(crate::pricing::openai_pricing(cx.model)),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }
@@ -132,7 +162,7 @@ fn resolve_api_key(config: &ProviderConfig) -> Result<String, ModelError> {
 
 /// Resolve the OpenAI endpoint (config / `OPENAI_API_URL` / `OPENAI_BASE_URL` /
 /// default) and append the canonical Chat path.
-fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
+pub(crate) fn resolve_url(config_api_url: Option<&str>) -> Result<String, ModelError> {
     let api_url = config_api_url
         .map(String::from)
         .or_else(|| env::var("OPENAI_API_URL").ok())
@@ -156,8 +186,61 @@ pub fn build_chat_adapter(
     resolved: &ResolvedModel<'_>,
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
     let api_key = resolve_api_key(config).map_err(ProtocolError::from)?;
+    if resolved.protocol == crate::protocol::Protocol::Responses {
+        return build_responses(config, resolved, api_key).map_err(ProtocolError::from);
+    }
     let api_url = resolve_url(config.api_url.as_deref()).map_err(ProtocolError::from)?;
     crate::chat::ChatAdapter::build(config, resolved, api_key, api_url)
+}
+
+pub(crate) const ENDPOINT: &str = "https://api.openai.com/v1/responses";
+
+pub(crate) fn responses_url(value: Option<&str>) -> Result<String, ModelError> {
+    let base = value
+        .map(str::to_owned)
+        .or_else(|| std::env::var("OPENAI_API_URL").ok())
+        .or_else(|| std::env::var("OPENAI_BASE_URL").ok())
+        .unwrap_or_else(|| ENDPOINT.into());
+    match base.trim().trim_end_matches('/') {
+        "https://api.openai.com" | "https://api.openai.com/v1" | ENDPOINT => Ok(ENDPOINT.into()),
+        _ => Err(ModelError::internal(
+            "Responses requires the official OpenAI endpoint",
+            "invalid_api_url",
+        )),
+    }
+}
+
+fn build_responses(
+    config: &ProviderConfig,
+    cx: &ResolvedModel<'_>,
+    key: String,
+) -> Result<Box<dyn ModelAdapter>, ModelError> {
+    let endpoint = responses_url(config.api_url.as_deref())?;
+    if !qualified(cx.model) {
+        return Err(ModelError::internal(
+            "Unverified Responses model",
+            "unsupported_model",
+        ));
+    }
+    let (_, catalog) = crate::catalog::deployment_model(
+        "openai",
+        Protocol::Chat,
+        crate::defaults::openai::API_URL,
+        cx.model,
+    );
+    let facts = cx.facts.with_catalog(catalog);
+    facts.check_output(config.max_tokens)?;
+    let mut caps = OPENAI_PROFILE.capabilities(&ResolvedModel {
+        catalog,
+        direct: true,
+        facts: &facts,
+        ..*cx
+    });
+    caps.reasoning.efforts = streaming_plan(cx.model, true, false, None)?.exact_levels;
+    caps.reasoning.replay_metadata_required = true;
+    let target =
+        crate::routing::Target::new(endpoint, &[("authorization", format!("Bearer {key}"))])?;
+    crate::responses::build(cx, config.max_tokens, target, facts, caps)
 }
 
 #[cfg(test)]

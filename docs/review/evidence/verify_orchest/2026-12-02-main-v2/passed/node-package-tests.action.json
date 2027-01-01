@@ -1,0 +1,19 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/agent-lifecycle.test.cjs",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/async-run.test.cjs",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/atomic-api.test.cjs",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/decision.test.cjs",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/load-native.test.cjs",
+    "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/tests/tts.test.cjs"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript",
+  "started_at": 1796145048.616512,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

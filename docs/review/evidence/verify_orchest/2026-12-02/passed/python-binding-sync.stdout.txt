@@ -1,0 +1,76 @@
+{"identity": {"pid": 53724, "mode": "sync", "module": "/private/tmp/orchest-verification-extended.opuF4b/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"}}
+{"event": {"child_run_id": null, "run_depth": 0, "run_id": "90378f16-a33a-459c-85f0-aaed2b680d5e", "type": "run_started"}}
+{"event": {"child_run_id": null, "run_depth": 0, "step": 0, "type": "model_call_started"}}
+{"event": {"child_run_id": null, "delta": "ThinkingStart", "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ThinkingEnd": {"provider_details": null, "signature": null}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "I"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "'ll"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": " record"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": " that"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": " non"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "ce"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": " for"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": " you"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "."}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseStart": {"id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166", "name": "record_probe"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "{\"", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "non", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "ce", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "\"", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": ": \"", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "or", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "che", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "st", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "-e", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "2", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "db", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "860", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "f", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "0", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "c", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "424", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "007", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "a", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "979", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "510", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "46", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "ca", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "905", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "17", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "\"", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseArgsChunk": {"delta": "}", "id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ToolUseEnd": {"id": "call_00_ET_6vWbpr6ctzQzYcXf9j417166"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Done": {"usage": {"cache_read_tokens": 128, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 212}, "input_tokens": 340, "output_tokens": 66, "reasoning_tokens": 0}}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "run_depth": 0, "tokens": {"cache_read_tokens": 128, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 212}, "input_tokens": 340, "output_tokens": 66, "reasoning_tokens": 0}, "type": "model_call_completed"}}
+{"event": {"child_run_id": null, "input": {"nonce": "orchest-e2db860f0c424007a97951046ca90517"}, "metadata": {"approval": "Never", "cost_hint": null, "execution_mode": {"kind": "normal"}, "max_output_tokens": null, "parallelism": "serial", "side_effect": false, "source": "InProcess", "timeout": null}, "run_depth": 0, "tool": "record_probe", "type": "tool_call_started"}}
+{"event": {"child_run_id": null, "duration": {"nanos": 451666, "secs": 0}, "output": {"nonce": "orchest-e2db860f0c424007a97951046ca90517"}, "run_depth": 0, "tool": "record_probe", "type": "tool_call_completed"}}
+{"event": {"child_run_id": null, "run_depth": 0, "step": 1, "type": "model_call_started"}}
+{"event": {"child_run_id": null, "delta": "ThinkingStart", "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Thinking": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"ThinkingEnd": {"provider_details": null, "signature": null}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "or"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "che"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "st"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "-e"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "2"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "db"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "860"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "f"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "0"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "c"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "424"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "007"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "a"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "979"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "510"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "46"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "ca"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "905"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": "17"}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Text": {"delta": ""}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "delta": {"Done": {"usage": {"cache_read_tokens": 256, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 186}, "input_tokens": 442, "output_tokens": 20, "reasoning_tokens": 0}}}, "run_depth": 0, "type": "model_stream_chunk"}}
+{"event": {"child_run_id": null, "run_depth": 0, "tokens": {"cache_read_tokens": 256, "cache_write_tokens": 0, "details": {"prompt_cache_miss_tokens": 186}, "input_tokens": 442, "output_tokens": 20, "reasoning_tokens": 0}, "type": "model_call_completed"}}
+{"event": {"child_run_id": null, "output": "orchest-e2db860f0c424007a97951046ca90517", "run_depth": 0, "stop_reason": "EndTurn", "type": "run_completed"}}

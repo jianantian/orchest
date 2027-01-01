@@ -130,6 +130,8 @@ fn cx() -> ResolvedModel<'static> {
         protocol: Protocol::Chat,
         model: "doubao-seed-2-1-turbo-260628",
         catalog: crate::catalog::find_model("doubao-seed-2-1-turbo-260628"),
+        direct: true,
+        facts: &crate::ChatModelFacts::UNKNOWN,
     }
 }
 

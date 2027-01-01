@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use ractor::{Actor, ActorProcessingErr, ActorRef, SupervisionEvent};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::events::{FanoutWaveBus, RuntimeEvent};
 use crate::model::ModelAdapter;
@@ -23,6 +23,9 @@ pub(crate) fn format_run_failed_stop_reason(kind: crate::events::RunFailureKind)
     match kind {
         crate::events::RunFailureKind::BudgetExceeded => "run_failed:BudgetExceeded".into(),
         crate::events::RunFailureKind::MaxStepsReached => "run_failed:MaxStepsReached".into(),
+        crate::events::RunFailureKind::ContextWindowExceeded => {
+            "run_failed:ContextWindowExceeded".into()
+        }
         crate::events::RunFailureKind::Other => "run_failed:Other".into(),
     }
 }
@@ -31,6 +34,9 @@ fn parse_run_failed_stop_reason(reason: &str) -> Option<crate::events::RunFailur
     match reason {
         "run_failed:BudgetExceeded" => Some(crate::events::RunFailureKind::BudgetExceeded),
         "run_failed:MaxStepsReached" => Some(crate::events::RunFailureKind::MaxStepsReached),
+        "run_failed:ContextWindowExceeded" => {
+            Some(crate::events::RunFailureKind::ContextWindowExceeded)
+        }
         "run_failed:Other" => Some(crate::events::RunFailureKind::Other),
         _ => None,
     }
@@ -106,12 +112,11 @@ impl Actor for SupervisorActor {
         let original_resume = args.worker_args.resume.clone();
         let cancel = args.worker_args.cancel.clone();
 
-        let (worker_ref, worker_handle) =
-            Actor::spawn_linked(None, WorkerActor, args.worker_args, myself.get_cell()).await?;
-
-        if let Ok(mut guard) = args.actor_ref_shared.lock() {
-            *guard = Some(worker_ref);
-        }
+        let worker = WorkerActor {
+            endpoint: args.actor_ref_shared.clone(),
+        };
+        let (_, worker_handle) =
+            Actor::spawn_linked(None, worker, args.worker_args, myself.get_cell()).await?;
         args.ready.notify_waiters();
 
         Ok(SupervisorState {
@@ -243,6 +248,9 @@ async fn maybe_restart_worker(
                 return Ok(());
             }
 
+            if let Ok(mut slot) = state.actor_ref_shared.lock() {
+                *slot = None;
+            }
             let _ = state
                 .event_tx
                 .send(RuntimeEvent::RunRestarted {
@@ -250,14 +258,18 @@ async fn maybe_restart_worker(
                 })
                 .await;
 
+            state
+                .config
+                .input_gate
+                .restarts
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let new_args = build_restart_args(state).await;
 
+            let worker = WorkerActor {
+                endpoint: state.actor_ref_shared.clone(),
+            };
             let (worker_ref, worker_handle) =
-                Actor::spawn_linked(None, WorkerActor, new_args, myself.get_cell()).await?;
-
-            if let Ok(mut guard) = state.actor_ref_shared.lock() {
-                *guard = Some(worker_ref.clone());
-            }
+                Actor::spawn_linked(None, worker, new_args, myself.get_cell()).await?;
             state.ready.notify_waiters();
             state.worker_handle = Some(worker_handle);
 
@@ -361,13 +373,28 @@ pub(crate) fn spawn_supervised(
     args.initial_event_subs = initial_event_subs;
     let args_cancel = args.cancel.clone();
     let capabilities = args.config.capabilities();
+    let (final_tx, result) = watch::channel(None);
     let (event_rx, delivery_stats) = super::delivery::spawn_relay(
+        final_tx,
         event_rx,
         args.config.runtime.event_channel_capacity,
         args.config.runtime.event_sink.clone(),
     );
     args.watcher_wave_bus = Some(Arc::clone(&arbitrator) as Arc<dyn FanoutWaveBus>);
 
+    // Fresh starts may share a cloned host configuration. Give each run
+    // its own lease slot before the worker and supervisor clone it. A
+    // pre-acquired SDK or resume lease already belongs to this run.
+    if args.config.session_writer.get().is_none() {
+        args.config.session_writer = Default::default();
+    }
+    args.config.input_gate = Default::default();
+    let endpoint = super::actor::SessionBinding::from_config(&args.config).map(|binding| {
+        super::input::Endpoint {
+            binding,
+            writer: Arc::downgrade(&args.config.session_writer),
+        }
+    });
     let sup_args = SupervisorArgs {
         run_id,
         config: args.config.clone(),
@@ -383,10 +410,14 @@ pub(crate) fn spawn_supervised(
         arbitrator,
     };
 
+    let (task_done, task_completion) = watch::channel(());
     let actor_join = tokio::spawn(async move {
-        let (sup_ref, sup_handle) = Actor::spawn(None, SupervisorActor, sup_args)
-            .await
-            .expect("SupervisorActor spawn failed");
+        let _done = task_done;
+        let Ok((sup_ref, sup_handle)) = Actor::spawn(None, SupervisorActor, sup_args).await else {
+            // Dropping task_done wakes control waiters. The relay reports
+            // Missing unless a root event established an outcome.
+            return;
+        };
         if let Ok(mut guard) = supervisor_ref_shared.lock() {
             *guard = Some(sup_ref);
         }
@@ -396,6 +427,7 @@ pub(crate) fn spawn_supervised(
 
     let cancel = args_cancel;
     let handle = super::handle::RunHandle {
+        endpoint,
         run_id,
         cancel,
         capabilities,
@@ -403,6 +435,8 @@ pub(crate) fn spawn_supervised(
         actor_ref: actor_ref_shared,
         ready,
         actor_join,
+        task_done: task_completion,
+        result,
         request_bus,
         child_registry,
         supervisor_ref: supervisor_ref_for_handle,
@@ -417,6 +451,7 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: state.config.checkpoint_policy,
+                gate: state.config.input_gate.clone(),
             };
             super::load_session_log(&binding).await.ok()
         }
@@ -425,8 +460,17 @@ async fn build_restart_args(state: &SupervisorState) -> AgentRunArgs {
     // A stored log already holds the original input (and any resume input),
     // so the restarted worker continues it without adding a turn.
     let resume = match stored {
-        Some(log) => Some(ResumeState { log, input: None }),
-        None => state.original_resume.clone(),
+        Some(log) => Some(ResumeState {
+            log,
+            input: None,
+            explicit: false,
+        }),
+        // A restart may never reuse a pre-dispatch observation after losing
+        // access to the authoritative log.
+        None => state.original_resume.clone().map(|mut r| {
+            r.explicit = false;
+            r
+        }),
     };
 
     AgentRunArgs {

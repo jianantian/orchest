@@ -58,7 +58,13 @@ pub fn build_messages_adapter(
 ) -> Result<Box<dyn ChatModel>, ProtocolError> {
     let api_key = resolve_api_key(config).map_err(ProtocolError::from)?;
     let api_url = resolve_url(config.api_url.as_deref()).map_err(ProtocolError::from)?;
-    crate::messages::MessagesAdapter::build(config, resolved, api_key, api_url)
+    crate::messages::MessagesAdapter::build(
+        config,
+        resolved,
+        api_key,
+        api_url,
+        crate::messages::ThinkingPolicy::Profile,
+    )
 }
 
 #[cfg(test)]

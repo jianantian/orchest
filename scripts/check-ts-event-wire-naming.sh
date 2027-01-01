@@ -50,6 +50,13 @@ found=0
 for pattern in "${patterns[@]}"; do
   if rg --fixed-strings --line-number --color never "$pattern" "${targets[@]}"; then
     found=1
+  else
+    status=$?
+    # Only exit code 1 means the scan completed without a match.
+    if [[ "$status" -ne 1 ]]; then
+      echo "error: rg failed while checking '$pattern' (exit $status)" >&2
+      exit "$status"
+    fi
   fi
 done
 

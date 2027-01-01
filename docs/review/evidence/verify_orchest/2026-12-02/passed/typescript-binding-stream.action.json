@@ -1,0 +1,14 @@
+{
+  "command": [
+    "node",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/typescript/dist/binding.js",
+    "stream"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch/typescript-binding/stream",
+  "started_at": 1796143811.67604,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

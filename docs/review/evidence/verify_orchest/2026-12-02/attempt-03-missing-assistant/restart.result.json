@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "feature": "restart",
+  "reason": "Command failed: see /private/tmp/orchest-verification-extended.vIEOAH/restart-resume.stderr.txt (finished, exit 1)"
+}

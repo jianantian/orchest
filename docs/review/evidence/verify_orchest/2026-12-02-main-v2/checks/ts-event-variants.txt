@@ -1,0 +1,1 @@
+RuntimeEvent variant check passed for both SDKs (46 variants).

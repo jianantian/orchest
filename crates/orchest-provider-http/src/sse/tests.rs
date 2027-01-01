@@ -1,6 +1,7 @@
 use super::*;
 use bytes::Bytes;
 use futures_util::stream;
+use serde_json::json;
 
 fn make_stream(chunks: Vec<&str>) -> impl Stream<Item = Result<Bytes, reqwest::Error>> + Unpin {
     stream::iter(
@@ -187,4 +188,129 @@ async fn parse_missing_usage() {
     let usage = r.usage;
     assert_eq!(usage.input_tokens, 0);
     assert_eq!(usage.output_tokens, 0);
+}
+
+#[tokio::test]
+async fn refusal_survives_normal_stop_and_empty_usage_choice() {
+    let stream=make_stream(vec!["data: {\"choices\":[{\"delta\":{\"refusal\":\"no\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":2}}\r\n\r\ndata: [DONE]\r\n\r\n"]);
+    let r = parse_openai_sse_stream(stream, None, None, None, Instant::now())
+        .await
+        .unwrap();
+    assert_eq!(r.stop_reason, StopReason::Refusal);
+    assert_eq!(r.content, vec![ContentBlock::Text("no".into())]);
+    assert_eq!(r.usage.output_tokens, 2);
+}
+
+#[tokio::test]
+async fn incomplete_or_duplicate_calls_are_never_returned() {
+    for (reason, id, args, duplicate) in [
+        ("length", "a", "{}", false),
+        ("tool_calls", "", "{}", false),
+        ("tool_calls", "a", "[]", false),
+        ("tool_calls", "a", "{}", true),
+    ] {
+        let mut calls =
+            vec![json!({"index":0,"id":id,"function":{"name":"lookup","arguments":args}})];
+        if duplicate {
+            let mut second = calls[0].clone();
+            second["index"] = json!(1);
+            calls.push(second);
+        }
+        let data = json!({"choices":[{"delta":{"tool_calls":calls},"finish_reason":reason}]});
+        let stream = make_stream_owned(vec![format!("data: {data}\n\ndata: [DONE]\n\n")]);
+        let err = parse_openai_sse_stream(stream, None, None, None, Instant::now())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("invalid_tool_arguments"));
+    }
+}
+
+async fn parse_turn(frames: &[Value], done: &str) -> Result<SseParseResult, ModelError> {
+    let mut chunks: Vec<_> = frames.iter().map(|v| format!("data: {v}\n\n")).collect();
+    chunks.push(format!("{done}data: [DONE]\n\n"));
+    parse_openai_sse_stream(make_stream_owned(chunks), None, None, None, Instant::now()).await
+}
+
+#[tokio::test]
+async fn finish_belongs_to_one_completion_and_one_choice() {
+    let start = json!({"id":"a","model":"one","choices":[{"index":0,"delta":{
+        "tool_calls":[{"index":0,"type":"function","id":"t","function":{"name":"echo","arguments":"{}"}}]
+    }}]});
+    let finish = json!({"id":"a","model":"one","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
+    let frames = [
+        start.clone(),
+        finish.clone(),
+        json!({"choices":[],"usage":{"completion_tokens":2}}),
+    ];
+    assert_eq!(
+        parse_turn(&frames, "event: message\n")
+            .await
+            .unwrap()
+            .usage
+            .output_tokens,
+        2
+    );
+    assert_eq!(
+        parse_turn(&frames, "event: error\n")
+            .await
+            .unwrap_err()
+            .code
+            .as_deref(),
+        Some("upstream_stream_error")
+    );
+    let choice = &finish["choices"][0];
+    for bad in [
+        json!({"id":"b","choices":[choice]}),
+        json!({"model":"two","choices":[choice]}),
+        json!({"choices":[choice,choice]}),
+        json!({"choices":[{"index":1,"finish_reason":"tool_calls"}]}),
+        json!({"choices":[{"index":"0","finish_reason":"tool_calls"}]}),
+        json!({"choices":[{"finish_reason":"function_call"}]}),
+    ] {
+        assert!(
+            parse_turn(&[start.clone(), bad.clone()], "").await.is_err(),
+            "{bad}"
+        );
+    }
+    for delta in [
+        json!({"content":"late"}),
+        json!({"refusal":"late"}),
+        json!({"tool_calls":[]}),
+    ] {
+        let late = json!({"choices":[{"delta":delta}]});
+        assert!(parse_turn(&[start.clone(), finish.clone(), late], "")
+            .await
+            .is_err());
+    }
+}
+
+#[tokio::test]
+async fn invalid_fragments_cannot_be_erased_by_a_valid_tail() {
+    let start = json!({"choices":[{"delta":{"tool_calls":[
+        {"index":0,"id":"t","type":"function","function":{"name":"echo","arguments":"{"}}
+    ]}}]});
+    let finish = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]});
+    parse_turn(&[start.clone(), finish.clone()], "")
+        .await
+        .unwrap();
+    for call in [
+        json!({"function":{"arguments":""}}),
+        json!({"index":-1}),
+        json!({"index":"0"}),
+        json!({"index":0,"type":"custom"}),
+        json!({"index":0,"id":false}),
+        json!({"index":0,"id":"different"}),
+        json!({"index":0,"function":{"name":"different"}}),
+        json!({"index":0,"function":{"name":[]}}),
+        json!({"index":0,"function":{"arguments":{}}}),
+        json!({"index":0,"function":{"arguments":"\"a\":1,\"a\":2"}}),
+    ] {
+        let bad = json!({"choices":[{"delta":{"tool_calls":[call]}}]});
+        assert!(
+            parse_turn(&[start.clone(), bad, finish.clone()], "")
+                .await
+                .is_err(),
+            "{call}"
+        );
+    }
 }

@@ -80,6 +80,10 @@ pub struct ThinkingSpec {
     /// Maximum tokens the model can spend on thinking content.
     /// `None` = vendor did not publish a specific cap.
     pub max_thinking_tokens: Option<u32>,
+    /// Output-token ceiling while thinking is enabled. `None` = same as the
+    /// row's `max_output_tokens`. Qwen4 publishes 128K non-thinking / 256K
+    /// thinking (`docs/external/aliyun/qwen4-chat.md`).
+    pub max_output_tokens: Option<u32>,
 }
 
 /// How a provider exposes its model list.
@@ -130,6 +134,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -154,6 +159,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -173,6 +179,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -193,6 +200,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -217,6 +225,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -241,6 +250,7 @@ fn anthropic_models() -> LlmProviderInfo {
             max_output_tokens: Some(64_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -264,6 +274,36 @@ fn openai_models() -> LlmProviderInfo {
     // Pricing: USD. max_input_tokens: None — OpenAI does not publish a separate
     // max-input limit distinct from context_window for these models.
     let models = vec![
+        // https://developers.openai.com/api/docs/models/gpt-6-luna
+        LlmModelEntry {
+            model_id: "openai/gpt-6-luna",
+            provider: "openai",
+            display_name: "GPT-6 Luna",
+            description: "面向高频任务的推理模型，函数调用与推理组合使用 Responses",
+            context_window: 1_050_000,
+            max_input_tokens: None,
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: None,
+                max_output_tokens: None,
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[ModelScene::General, ModelScene::Agent],
+            pricing: Some(ModelPricing {
+                currency: "USD".into(),
+                tiers: vec![
+                    PricingTier {
+                        max_input_tokens: Some(272_000),
+                        rates: PricingRates::text(0.10, 0.50).with_cache(Some(0.01), Some(0.125)),
+                    },
+                    PricingTier {
+                        max_input_tokens: None,
+                        rates: PricingRates::text(0.20, 0.75).with_cache(Some(0.02), Some(0.25)),
+                    },
+                ],
+            }),
+        },
         LlmModelEntry {
             model_id: "openai/gpt-5.5",
             provider: "openai",
@@ -276,6 +316,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -294,6 +335,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -312,6 +354,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -330,6 +373,7 @@ fn openai_models() -> LlmProviderInfo {
             // adapter's reasoning support; replaces the o1/o3/o4/gpt-5 prefix).
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text, Modality::Image],
             output_modalities: &[Modality::Text],
@@ -368,6 +412,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             // Vision guide: https://api-docs.deepseek.com/guides/vision
             input_modalities: &[Modality::Text, Modality::Image],
@@ -392,6 +437,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text],
             output_modalities: &[Modality::Text],
@@ -421,6 +467,7 @@ fn deepseek_models() -> LlmProviderInfo {
             max_output_tokens: Some(384_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: None,
+                max_output_tokens: None,
             }),
             input_modalities: &[Modality::Text],
             output_modalities: &[Modality::Text],
@@ -439,6 +486,72 @@ fn deepseek_models() -> LlmProviderInfo {
     LlmProviderInfo {
         provider_id: "deepseek",
         display_name: "DeepSeek",
+        models: LlmModelList::Known(models),
+    }
+}
+fn aliyun_models() -> LlmProviderInfo {
+    // Source: https://www.qianwenai.com/models/qwen4-max and /models/qwen4-35b-a3b
+    // (2026-12-25, region=cn-beijing, service-site=asia-pacific-china). Anchor:
+    // docs/external/aliyun/qwen4-chat.md. Pricing: CNY realtime list price
+    // (Batch is half and not expressible in ModelPricing). max_input_tokens:
+    // vendor publishes 991K (983K in thinking mode); max_output_tokens is the
+    // non-thinking cap and ThinkingSpec.max_output_tokens the thinking-mode
+    // cap (256K, equal to the thinking chain cap).
+    // Video input exists upstream but the shared Chat envelope cannot encode
+    // it, so rows declare Text + Image only.
+    let models = vec![
+        LlmModelEntry {
+            model_id: "aliyun/qwen4-max",
+            provider: "aliyun",
+            display_name: "Qwen4-Max",
+            description:
+                "旗舰多模态模型，文本/图像理解，思考/非思考双模式，工具调用与结构化输出，1M 上下文",
+            context_window: 1_000_000,
+            max_input_tokens: Some(991_000),
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: Some(256_000),
+                max_output_tokens: Some(256_000),
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[
+                ModelScene::General,
+                ModelScene::Coding,
+                ModelScene::Agent,
+                ModelScene::Reasoning,
+            ],
+            pricing: Some(ModelPricing::single_tier(
+                "CNY",
+                PricingRates::text(10.0, 30.0).with_cache(Some(0.5), None),
+            )),
+        },
+        LlmModelEntry {
+            model_id: "aliyun/qwen4-35b-a3b",
+            provider: "aliyun",
+            display_name: "Qwen4-35B-A3B",
+            description:
+                "开源稀疏 MoE（35B 总参 / 约 3B 激活），文本/图像理解，思考/非思考双模式，1M 上下文",
+            context_window: 1_000_000,
+            max_input_tokens: Some(991_000),
+            max_output_tokens: Some(128_000),
+            thinking: Some(ThinkingSpec {
+                max_thinking_tokens: Some(256_000),
+                max_output_tokens: Some(256_000),
+            }),
+            input_modalities: &[Modality::Text, Modality::Image],
+            output_modalities: &[Modality::Text],
+            scenes: &[ModelScene::General, ModelScene::Coding, ModelScene::Agent],
+            pricing: Some(ModelPricing::single_tier(
+                "CNY",
+                PricingRates::text(0.4, 2.4).with_cache(Some(0.02), None),
+            )),
+        },
+    ];
+
+    LlmProviderInfo {
+        provider_id: "aliyun",
+        display_name: "Aliyun Qwen (通义千问)",
         models: LlmModelList::Known(models),
     }
 }
@@ -475,6 +588,7 @@ fn doubao_seed_2_1_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(256_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -494,6 +608,7 @@ fn doubao_seed_2_1_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(256_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(256_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -560,6 +675,7 @@ fn doubao_seed_2_0_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(128_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -593,6 +709,7 @@ fn doubao_seed_2_0_models() -> Vec<LlmModelEntry> {
             max_output_tokens: Some(128_000),
             thinking: Some(ThinkingSpec {
                 max_thinking_tokens: Some(128_000),
+                max_output_tokens: None,
             }),
             input_modalities: multimodal_input,
             output_modalities: &[Modality::Text],
@@ -636,12 +753,11 @@ fn volcengine_models() -> LlmProviderInfo {
 
 fn minimax_models() -> LlmProviderInfo {
     // Source: docs/external/minimax/llm/desc.md:21-29 (model table)
-    // Pricing: pricing.md 缺失(研究文档 §八),pricing 字段为 0.0 占位待补。
+    // No published price in the bundled data.
     // Context: M3 1M, M2.x series 204_800.
     // M3 supports native multimodal (text + image + video) per
     // docs/external/minimax/llm/api.md:843. M2.x supports text + tools only.
     // Her (M2-her) excluded — uses non-Anthropic chat protocol (research §九, PRD non-goal).
-    let pricing_placeholder = || ModelPricing::flat_text("USD", 0.0, 0.0);
     let m2_input_modalities: &[Modality] = &[Modality::Text];
     let m3_input_modalities: &[Modality] = &[Modality::Text, Modality::Image];
     let text_only_output: &[Modality] = &[Modality::Text];
@@ -655,6 +771,7 @@ fn minimax_models() -> LlmProviderInfo {
     ];
     let thinking_open = Some(ThinkingSpec {
         max_thinking_tokens: None,
+        max_output_tokens: None,
     });
 
     let models = vec![
@@ -671,7 +788,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m3_input_modalities,
             output_modalities: text_only_output,
             scenes: m3_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.7",
@@ -685,7 +802,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.7-highspeed",
@@ -699,7 +816,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.5",
@@ -713,7 +830,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.5-highspeed",
@@ -727,7 +844,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.1",
@@ -741,7 +858,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2.1-highspeed",
@@ -755,7 +872,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
         LlmModelEntry {
             model_id: "minimax/MiniMax-M2",
@@ -769,7 +886,7 @@ fn minimax_models() -> LlmProviderInfo {
             input_modalities: m2_input_modalities,
             output_modalities: text_only_output,
             scenes: coding_agent_scenes,
-            pricing: Some(pricing_placeholder()),
+            pricing: None,
         },
     ];
 
@@ -843,11 +960,50 @@ fn elss_provider() -> LlmProviderInfo {
     }
 }
 
+/// Only the selected direct service can supply compatibility facts.
+/// Compare the final URL so environment overrides follow the same rules as config.
+pub(crate) fn deployment_model(
+    provider: &str,
+    protocol: crate::protocol::Protocol,
+    endpoint: &str,
+    model: &str,
+) -> (bool, Option<&'static LlmModelEntry>) {
+    use crate::defaults;
+    use crate::protocol::Protocol::{Chat, Messages};
+    static ANTHROPIC: LazyLock<LlmProviderInfo> = LazyLock::new(anthropic_models);
+    static OPENAI: LazyLock<LlmProviderInfo> = LazyLock::new(openai_models);
+    static DEEPSEEK: LazyLock<LlmProviderInfo> = LazyLock::new(deepseek_models);
+    static VOLCENGINE: LazyLock<LlmProviderInfo> = LazyLock::new(volcengine_models);
+    static MINIMAX: LazyLock<LlmProviderInfo> = LazyLock::new(minimax_models);
+    static ALIYUN: LazyLock<LlmProviderInfo> = LazyLock::new(aliyun_models);
+    let service = match (provider, protocol, endpoint) {
+        ("anthropic", Messages, defaults::anthropic::API_URL) => &ANTHROPIC,
+        ("openai", Chat, defaults::openai::API_URL) => &OPENAI,
+        ("deepseek", Chat, "https://api.deepseek.com/v1/chat/completions") => &DEEPSEEK,
+        ("volcengine", Chat, defaults::volcengine::API_URL) => &VOLCENGINE,
+        ("minimax", Messages, defaults::minimax::API_URL) => &MINIMAX,
+        (
+            "aliyun",
+            Chat,
+            "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",
+        ) => &ALIYUN,
+        _ => return (false, None),
+    };
+    let LlmModelList::Known(rows) = &service.models else {
+        return (true, None);
+    };
+    let row = rows
+        .iter()
+        .find(|row| row.model_id.split_once('/') == Some((provider, model)));
+    (true, row)
+}
+
 fn build_catalog() -> Vec<LlmProviderInfo> {
     vec![
         anthropic_models(),
         openai_models(),
         deepseek_models(),
+        aliyun_models(),
         volcengine_models(),
         minimax_models(),
         openrouter_provider(),
@@ -942,7 +1098,11 @@ impl CatalogEntry for LlmModelEntry {
             .with_output_modalities(map_modalities(self.output_modalities))
             .with_source(CapabilitySource::Static)
             .with_ext(CapabilityExt::Chat(ChatCapabilityExt {
-                max_output_tokens: self.max_output_tokens,
+                // Absolute ceiling across thinking modes; per-request checks
+                // enforce the effective mode's cap.
+                max_output_tokens: self
+                    .max_output_tokens
+                    .max(self.thinking.and_then(|t| t.max_output_tokens)),
                 context_window_size: Some(self.context_window),
                 pricing: self.pricing.clone(),
                 ..Default::default()

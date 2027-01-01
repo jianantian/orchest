@@ -165,6 +165,17 @@ pub enum StreamEvent {
         data: Bytes,
         format: AudioFormat,
         sequence: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tts: Option<crate::TtsAudioContext>,
+    },
+
+    Tts(crate::TtsEvent),
+    /// Final native word spans relative to the start of the indicated AudioDelta.
+    TtsWords {
+        context_id: u64,
+        flush_id: Option<u64>,
+        audio_start_sequence: u64,
+        words: Vec<crate::TtsWord>,
     },
 
     // --- transcript (asr / omni) ---
@@ -213,17 +224,75 @@ pub enum StreamEvent {
 #[derive(Debug)]
 pub struct EventStream {
     inner: mpsc::Receiver<StreamEvent>,
+    cancellation: Option<StreamCancellation>,
+    voice_usage: Option<tokio::sync::oneshot::Receiver<crate::VoiceUsage>>,
+}
+
+/// Independent of the audio queue. Clones signal the same session.
+#[derive(Debug, Default, Clone)]
+pub struct StreamCancellation(std::sync::Arc<tokio::sync::Notify>);
+
+impl StreamCancellation {
+    /// Stop the producer without waiting for it to drain audio.
+    pub fn cancel(&self) {
+        self.0.notify_one();
+    }
+
+    /// For the single producer supervising this stream.
+    #[doc(hidden)]
+    pub async fn cancelled(&self) {
+        self.0.notified().await;
+    }
 }
 
 impl EventStream {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_cancellation(mut self, cancellation: StreamCancellation) -> Self {
+        self.cancellation = Some(cancellation);
+        self
+    }
+
+    /// Built-in ASR streams offer cancellation even while waiting for the last result.
+    pub fn cancellation_handle(&self) -> Option<StreamCancellation> {
+        self.cancellation.clone()
+    }
+
     pub fn new(inner: mpsc::Receiver<StreamEvent>) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            voice_usage: None,
+            cancellation: None,
+        }
     }
 
     /// Build a connected sink/stream pair for an in-process producer.
     pub fn channel(capacity: usize) -> (mpsc::Sender<StreamEvent>, Self) {
         let (tx, rx) = mpsc::channel(capacity);
         (tx, Self::new(rx))
+    }
+
+    /// Attach a producer's one-time speech settlement to the stream.
+    #[must_use]
+    pub fn with_voice_usage(
+        mut self,
+        receiver: tokio::sync::oneshot::Receiver<crate::VoiceUsage>,
+    ) -> Self {
+        self.voice_usage = Some(receiver);
+        self
+    }
+
+    /// Read speech usage once after the terminal event or EOF.
+    /// Drain the events first so the producer can finish under backpressure.
+    pub async fn take_voice_usage(&mut self) -> Option<crate::VoiceUsage> {
+        let result = self.voice_usage.as_mut()?.await.ok();
+        self.voice_usage = None;
+        result
+    }
+
+    /// Number of events currently queued for this consumer.
+    pub fn queued_events(&self) -> usize {
+        self.inner.len()
     }
 
     /// Pull the next event, or `None` when the producer is done.

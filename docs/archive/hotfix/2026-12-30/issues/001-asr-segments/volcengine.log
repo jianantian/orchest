@@ -1,0 +1,51 @@
+Lifecycle(RouteSelected { provider: "volcengine", model: "bigmodel", trace_id: None })
+Transcript { text: "今天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林医生", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林医生复查", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿。明天", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿，明天早上", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Transcript { text: "今天下午3点，记得去图书馆还书。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("utt0"), update_kind: Snapshot }) })
+Transcript { text: "周末约了林医生复查牙齿，明天早上一起", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿。明天早上一起去", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿，明天早上一起去公园", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿，明天早上一起去公园散步", stability: Provisional, segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) }
+Transcript { text: "周末约了林医生复查牙齿，明天早上一起去公园散步。", stability: Committed, segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) }
+Lifecycle(EndOfSpeech { segment: Some(SegmentRef { segment_id: Some("utt1"), update_kind: Snapshot }) })
+Lifecycle(SessionClosed)
+wire null 500 false "今天"
+wire 40 740 false "今天下午"
+wire 40 1300 false "今天下午3点"
+wire 40 1700 false "今天下午3点，记得"
+wire 40 2100 false "今天下午3点，记得去"
+wire 40 2580 false "今天下午3点，记得去图书馆"
+wire 40 3220 false "今天下午3点，记得去图书馆还书"
+wire 40 3220 false "今天下午3点，记得去图书馆还书"
+wire 40 5312 false "今天下午3点，记得去图书馆还书。周末"
+wire 40 5792 false "今天下午3点，记得去图书馆还书。周末约了"
+wire 40 6192 false "今天下午3点，记得去图书馆还书。周末约了林"
+wire 40 6352 false "今天下午3点，记得去图书馆还书。周末约了林医生"
+wire 40 6832 false "今天下午3点，记得去图书馆还书。周末约了林医生复查"
+wire 40 7152 false "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿"
+wire 40 7152 false "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿"
+wire 40 7152 false "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿"
+wire 40 9492 false "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿。明天"
+wire 40 10052 false "今天下午3点，记得去图书馆还书。周末约了林医生复查牙齿，明天早上"
+wire 40 3220 true "今天下午3点，记得去图书馆还书。"
+wire 5092 10532 false "周末约了林医生复查牙齿，明天早上一起"
+wire 5092 10772 false "周末约了林医生复查牙齿。明天早上一起去"
+wire 5092 11092 false "周末约了林医生复查牙齿，明天早上一起去公园"
+wire 5092 11492 false "周末约了林医生复查牙齿，明天早上一起去公园散步"
+wire 5092 11492 false "周末约了林医生复查牙齿，明天早上一起去公园散步"
+wire 5092 11492 false "周末约了林医生复查牙齿，明天早上一起去公园散步"
+wire 5092 11492 true "周末约了林医生复查牙齿，明天早上一起去公园散步。"

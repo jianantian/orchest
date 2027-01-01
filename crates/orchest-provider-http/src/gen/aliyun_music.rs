@@ -30,23 +30,6 @@ pub struct AliyunMusicConfig {
     pub api_base_url: String,
 }
 
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Aliyun music HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Aliyun music HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
 /// [`GenRequest::params`] keys the DashScope fun-music API understands
 /// (docs/external/aliyun/music-generation.md). `model`/`prompt` are set
 /// explicitly and skipped in the passthrough; anything outside this set warns
@@ -226,13 +209,9 @@ impl GenTask for AliyunMusicGen {
             .bearer_auth(&self.config.api_key)
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(|e| {
             ProtocolError::new(
                 ErrorCode::ProviderHttpError,

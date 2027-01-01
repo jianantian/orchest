@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "readback"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "readback"
+path = "readback.rs"
+
+[dependencies]
+async-trait = "0.1"
+orchest = { version = "=0.8.0", features = ["sqlite-session"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }

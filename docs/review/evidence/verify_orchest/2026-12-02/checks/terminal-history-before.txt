@@ -1,0 +1,32 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/terminal_history.rs (target/debug/deps/terminal_history-be8e02f594694854)
+
+running 2 tests
+test tool_turn_and_terminal_turn_are_each_persisted_once ... FAILED
+test terminal_snapshot_keeps_accepted_assistant_content_once ... FAILED
+
+failures:
+
+---- tool_turn_and_terminal_turn_are_each_persisted_once stdout ----
+
+thread 'tool_turn_and_terminal_turn_are_each_persisted_once' (18401241) panicked at crates/orchest/tests/terminal_history.rs:104:5:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- terminal_snapshot_keeps_accepted_assistant_content_once stdout ----
+
+thread 'terminal_snapshot_keeps_accepted_assistant_content_once' (18401240) panicked at crates/orchest/tests/terminal_history.rs:72:13:
+assertion `left == right` failed: stop=EndTurn, rewrite=false
+  left: 0
+ right: 1
+
+
+failures:
+    terminal_snapshot_keeps_accepted_assistant_content_once
+    tool_turn_and_terminal_turn_are_each_persisted_once
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p orchest --test terminal_history`

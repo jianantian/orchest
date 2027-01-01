@@ -26,22 +26,6 @@ pub struct DeepSeekProfile;
 /// The singleton attached to the DeepSeek `ProviderEntry`.
 pub static DEEPSEEK_PROFILE: DeepSeekProfile = DeepSeekProfile;
 
-impl DeepSeekProfile {
-    /// The Flash family: `deepseek-flash` (DeepSeek-V4.1-Flash) plus the legacy
-    /// `deepseek-v4-flash` / `deepseek-v4-flash-vision-exp` names, which DeepSeek
-    /// still accepts and routes to V4.1 Flash (pricing page footnote 1).
-    fn is_flash_family(model: &str) -> bool {
-        model.starts_with("deepseek-flash") || model.starts_with("deepseek-v4-flash")
-    }
-
-    /// The online models (Flash family and `deepseek-v4-pro`): thinking-capable,
-    /// 1M context. Discontinued names (`deepseek-chat`, `deepseek-reasoner`) and
-    /// unknown ids fall through to the conservative defaults.
-    fn is_online_model(model: &str) -> bool {
-        Self::is_flash_family(model) || model.starts_with("deepseek-v4-pro")
-    }
-}
-
 impl ProviderProfile for DeepSeekProfile {
     fn lower_options(
         &self,
@@ -140,13 +124,10 @@ impl ProviderProfile for DeepSeekProfile {
     }
 
     fn chat_image_input(&self, cx: &ResolvedModel<'_>) -> ImageInputSupport {
-        // Catalog `input_modalities` is the source of truth; unlisted ids fall
-        // back to the Flash family (the legacy deepseek-v4-flash* names route to
-        // the multimodal V4.1 Flash).
+        // Only an explicit text-only row can rule out image input.
         let supported = cx
             .catalog
-            .map(|c| c.input_modalities.contains(&Modality::Image))
-            .unwrap_or_else(|| Self::is_flash_family(cx.model));
+            .is_none_or(|c| c.input_modalities.contains(&Modality::Image));
         if supported {
             ImageInputSupport::Supported
         } else {
@@ -186,15 +167,8 @@ impl ProviderProfile for DeepSeekProfile {
         }
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        // Catalog rows are the capability source of truth; the name fallback
-        // covers the routed legacy Flash names and unlisted ids.
-        let online = Self::is_online_model(cx.model);
-        let context_window =
-            cx.catalog
-                .map(|c| c.context_window)
-                .unwrap_or(if online { 1_000_000 } else { 64_000 });
-        let thinks = cx.catalog.map(|c| c.thinking.is_some()).unwrap_or(online);
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        let thinks = cx.catalog.is_some_and(|c| c.thinking.is_some());
         ModelCapabilities {
             streaming: true,
             tool_use: true,
@@ -215,13 +189,10 @@ impl ProviderProfile for DeepSeekProfile {
                 explicit_breakpoints: false,
                 long_ttl: false,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: Some(context_window),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            pricing: cx
-                .catalog
-                .and_then(|c| c.pricing.clone())
-                .or_else(|| Some(crate::pricing::deepseek_pricing(cx.model))),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

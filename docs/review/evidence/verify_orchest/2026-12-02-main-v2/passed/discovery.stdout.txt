@@ -1,0 +1,6 @@
+[run] started search_tools
+[run] completed tool search_tools: [{"description":"Send an email delivery notification","input_schema":{"type":"object"},"name":"send_email_17"}]
+[tool] send_email_17 called with {"subject":"Discovery worked","to":"ops@example.com"}
+[run] started send_email_17
+[run] completed tool send_email_17: {"ok":true,"tool":"send_email_17"}
+[run] completed: "Discovered and called send_email_17."

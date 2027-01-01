@@ -2,7 +2,7 @@
 
 > 状态：已确认（owner，2026-10-27）。GitHub issue 已建（#342–#348），编号已回填各 spec。
 > 决策依据：[ADR-0006](../../adr/0006-voice-session-model.md)（语音会话模型）、[语音迭代线计划](../voice/plan.md) 的 V1。
-> 版本：发 Rust `1.2.0`；流式 ASR 事件行为的变化按 ADR-0003 D4 的 1.2.0 例外处理。
+> 历史发行对应 Git 标签 `v1.2.0`。流式 ASR 事件行为按 ADR-0003 D4 的 1.2.0 例外处理。当前安装版本见 [路线图](../roadmap.md)。
 
 ## Background
 
@@ -70,7 +70,7 @@
 6. [Fireworks](issues/006-fireworks/spec.md)
 7. [发布 1.2.0](issues/007-release-1-2-0/spec.md)
 
-主要风险在 003：录 fixture 需要五个方言的真实 key，缺 key 的方言会卡住验收。当前五个方言都是手写 fixture（`meta.source = "hand-written"`），拿到 key 后用 `scripts/record-asr-fixture.sh` 逐个替换为录制版。
+主要风险在 003：录 fixture 需要五个方言的真实 key，缺 key 的方言会卡住验收。五个方言保留手写边界用例。#353 已增加阿里云和火山引擎的真实回放，Deepgram、ElevenLabs 和 Soniox 待录制。
 
 ## Acceptance Criteria
 

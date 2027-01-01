@@ -1,0 +1,14 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/venv/bin/python",
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/binding.py",
+    "stream"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch/python-binding/stream",
+  "started_at": 1796143808.750905,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

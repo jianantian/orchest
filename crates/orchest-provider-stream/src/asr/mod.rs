@@ -6,10 +6,13 @@
 //! live transport; the per-vendor streaming dialects (deepgram/soniox/…) follow.
 
 pub mod aliyun;
+mod control;
 pub mod deepgram;
+mod diagnostics;
 pub mod elevenlabs;
 pub mod soniox;
 pub mod volcengine;
+pub(crate) mod volcengine_realtime;
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -22,15 +25,70 @@ use orchest_protocol::{
 use serde_json::json;
 use tokio::time::Instant;
 
+/// Offsets refer to the audio, not to the local clock. Emit immediately before
+/// the matching snapshot so a Stable and its Turn stay adjacent.
+fn timing_event(
+    segment: &Option<orchest_protocol::SegmentRef>,
+    begin: Option<i64>,
+    end: Option<i64>,
+) -> Option<StreamEvent> {
+    if begin.is_none() && end.is_none() {
+        return None;
+    }
+    let id = segment.as_ref()?.segment_id.as_deref()?;
+    Some(StreamEvent::Extension(
+        orchest_protocol::CapabilityEventExt::Asr(json!({
+            "type": "segment_timing", "segment_id": id, "begin_ms": begin, "end_ms": end
+        })),
+    ))
+}
+
+/// Encode an opaque ID once, preserving any existing signed query parameters.
+fn model_url(base: &str, field: &str, model: &str) -> Result<String, ProtocolError> {
+    if let Some((_, query)) = base.split_once('?') {
+        let mut present = false;
+        for (name, value) in form_urlencoded::parse(query.as_bytes()) {
+            if name == field {
+                if present || value != model {
+                    return Err(ProtocolError::new(
+                        ErrorCode::InvalidRequest,
+                        format!("conflicting {field} in ASR URL"),
+                    ));
+                }
+                present = true;
+            }
+        }
+        if present {
+            return Ok(base.to_owned());
+        }
+    }
+    let separator = if base.contains('?') { '&' } else { '?' };
+    let pair = form_urlencoded::Serializer::new(String::new())
+        .append_pair(field, model)
+        .finish();
+    Ok(format!("{base}{separator}{pair}"))
+}
+
+#[test]
+fn opaque_model_is_a_single_query_value() {
+    let base = "wss://host/path?tenant=one";
+    for field in ["model", "model_id"] {
+        let id = "Private/A+&?#雪";
+        let url = model_url(base, field, id).unwrap();
+        assert_eq!(
+            url,
+            format!("{base}&{field}=Private%2FA%2B%26%3F%23%E9%9B%AA")
+        );
+        assert_eq!(model_url(&url, field, id).unwrap(), url);
+        assert!(model_url(&url, field, "other").is_err());
+        assert!(model_url(&format!("{url}&{field}=other"), field, id).is_err());
+    }
+}
+
 /// Key of the `CapabilityExt::Asr` object that says whether the dialect honours
 /// `SessionInput::Finalize` (ADR-0006 D8 `client_finalize`); read it back with
 /// `CapabilityDescriptor::client_finalize`.
 pub const CLIENT_FINALIZE_KEY: &str = CapabilityExt::ASR_CLIENT_FINALIZE;
-
-/// The ASR descriptor extension every streaming dialect declares.
-pub(crate) fn asr_ext(client_finalize: bool) -> CapabilityExt {
-    CapabilityExt::Asr(json!({ CLIENT_FINALIZE_KEY: client_finalize }))
-}
 
 /// `diagnostic_metadata.operation` on the error that answers a
 /// `SessionInput::Finalize`, so a caller can tell it from other stream errors.
@@ -76,6 +134,13 @@ impl UpstreamError {
     /// The fatal event for this error: the upstreams close the socket after
     /// sending one. The upstream code is kept in `ProtocolError.upstream`.
     pub(crate) fn into_event(self, dialect: &str) -> StreamEvent {
+        StreamEvent::Error {
+            error: self.into_error(dialect),
+            fatal: true,
+        }
+    }
+
+    fn into_error(self, dialect: &str) -> ProtocolError {
         let mut error = ProtocolError::new(ErrorCode::ProviderTaskFailed, self.message.clone())
             .with_provider(dialect);
         error.upstream = Some(Arc::new(UpstreamErrorDetail {
@@ -83,7 +148,7 @@ impl UpstreamError {
             message: Some(self.message),
             body: None,
         }));
-        StreamEvent::Error { error, fatal: true }
+        error
     }
 }
 

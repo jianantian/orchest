@@ -7,7 +7,7 @@
 use std::sync::LazyLock;
 
 use orchest_protocol::{Capability, Modality};
-use orchest_provider_core::catalog::{AsrCatalogExt, CatalogExt, ModelRecord, ModelStatus};
+use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
 
 /// Stream-tier ASR models exposed for discovery and model-pinned registry entries.
 pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
@@ -38,11 +38,58 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Deprecated,
             default_for_provider: false,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
         },
         // Source: https://help.aliyun.com/zh/model-studio/fun-asr-client-events
         // Same inference-WS dialect as Fun-ASR (run-task/finish-task). Not
         // Qwen-ASR Realtime (`qwen3-asr-flash-realtime` on /api-ws/v1/realtime).
+        ModelRecord {
+            id: "aliyun/qwen-audio-3.1-asr-flash-streaming",
+            provider: "aliyun",
+            model: crate::asr::aliyun::DEFAULT_MODEL,
+            capability: Capability::Asr,
+            display_name: "Qwen-Audio 3.1 ASR Flash Streaming",
+            description:
+                "阿里云 DashScope Qwen-Audio 3.1 流式语音识别，inference WebSocket（run-task）方言",
+            input_modalities: vec![Modality::Audio],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            duplex: true,
+            interruptible: false,
+            tools: false,
+            thinking: false,
+            status: ModelStatus::Stable,
+            default_for_provider: true,
+            pricing: None,
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::STREAMING,
+            )),
+        },
+        ModelRecord {
+            id: "aliyun/qwen-audio-3.1-asr-flash-message",
+            provider: "aliyun",
+            model: orchest_provider_core::aliyun_asr::MESSAGE,
+            capability: Capability::Asr,
+            display_name: "Qwen-Audio 3.1 ASR Flash Message",
+            description:
+                "阿里云 DashScope Qwen-Audio 3.1 语音输入与语音消息，支持中间结果和文本润色",
+            input_modalities: vec![Modality::Audio],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            duplex: true,
+            interruptible: false,
+            tools: false,
+            thinking: false,
+            status: ModelStatus::Stable,
+            default_for_provider: false,
+            pricing: None,
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::aliyun::catalog_ext(
+                orchest_provider_core::aliyun_asr::MESSAGE,
+            )),
+        },
         ModelRecord {
             id: "aliyun/qwen-audio-3.0-asr-flash-streaming",
             provider: "aliyun",
@@ -59,9 +106,10 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             tools: false,
             thinking: false,
             status: ModelStatus::Stable,
-            default_for_provider: true,
+            default_for_provider: false,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: Some(crate::asr::aliyun::QWEN_STREAM_PRICE),
+            ext: CatalogExt::Asr(crate::asr::aliyun::CATALOG_EXT),
         },
         // Source: docs/external/volceengine/asr.md
         ModelRecord {
@@ -81,7 +129,28 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::volcengine::CATALOG_EXT),
+        },
+        ModelRecord {
+            id: "volcengine/seed-asr-realtime-2.0",
+            provider: "volcengine",
+            model: "seed-asr-realtime-2.0",
+            capability: Capability::Asr,
+            display_name: "Volcengine Seed Realtime 2.0 ASR",
+            description: "火山引擎 实时语音识别，JSON WebSocket，手动提交或服务端 VAD",
+            input_modalities: vec![Modality::Audio],
+            output_modalities: vec![Modality::Text],
+            streaming: true,
+            duplex: true,
+            interruptible: false,
+            tools: false,
+            thinking: false,
+            status: ModelStatus::Stable,
+            default_for_provider: false,
+            pricing: None,
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::volcengine_realtime::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -101,7 +170,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: Some(crate::asr::deepgram::NOVA_3_PRICE),
+            ext: CatalogExt::Asr(crate::asr::deepgram::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -121,7 +191,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::soniox::CATALOG_EXT),
         },
         // Source: docs/archive/iteration/v0_9_6/asr-provider-guide.md
         ModelRecord {
@@ -141,7 +212,8 @@ pub static STREAM_ASR_MODELS: LazyLock<Vec<ModelRecord>> = LazyLock::new(|| {
             status: ModelStatus::Stable,
             default_for_provider: true,
             pricing: None,
-            ext: CatalogExt::Asr(AsrCatalogExt {}),
+            voice_pricing: None,
+            ext: CatalogExt::Asr(crate::asr::elevenlabs::CATALOG_EXT),
         },
     ]
 });

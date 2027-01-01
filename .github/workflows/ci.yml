@@ -48,6 +48,9 @@ jobs:
       - name: Install ripgrep
         run: sudo apt-get install -y ripgrep
 
+      - name: Local feedback contract and relay recovery
+        run: python3 -B -S -m unittest discover -s examples/sdk-maturity -p 'test_feedback*.py'
+
       - name: cargo fmt --check
         run: cargo fmt --check
 
@@ -56,6 +59,16 @@ jobs:
 
       - name: cargo test
         run: cargo test --workspace
+
+      - name: Verify offline ATIF projections against synthetic Session facts
+        run: |
+          python -m venv "$RUNNER_TEMP/atif"
+          export ATIF_PYTHON="$RUNNER_TEMP/atif/bin/python"
+          "$ATIF_PYTHON" -m pip install --only-binary=:all: 'atif[pydantic]==2.0.0'
+          bash scripts/check-atif.sh
+
+      - name: Replay tool turns through local and MCP dispatch
+        run: bash scripts/protocol-audit/run.sh
 
       - name: Check optional Session evidence
         run: |
@@ -67,9 +80,13 @@ jobs:
 
       # `cargo test --workspace` already runs these; the named step makes a
       # contract break visible on its own, and keeps the recorder compiling.
+      - name: Replay duplex TTS sessions and check word timing
+        run: cargo test -p orchest-provider-stream --lib tts::duplex
+
       - name: ASR contract tests (fixture replay) and fixture recorder
         run: |
           cargo test -p orchest-provider-stream --test asr_contract
+          cargo test -p orchest-provider-stream --features record-fixtures --example record_asr_fixture
           cargo clippy -p orchest-provider-stream --features record-fixtures --examples -- -D warnings
 
       - name: Python binding package tests
@@ -86,12 +103,13 @@ jobs:
           node-version: "22"
           cache: npm
 
+      - name: Replay message previews in Rust, Python and Node
+        run: bash scripts/check-message-preview.sh
+
       - name: TypeScript typecheck
         run: |
-          # Node 22 bundles npm 10, whose `npm ci` accepts a lockfile without the
-          # unpublished platform packages; npm 11 does not (WORKFLOW.md
-          # "Releasing the SDKs").
-          npm ci
+          # Platform packages become resolvable after publication. Match sdk.yml.
+          npm install --no-audit --no-fund
           npm run typecheck
 
       # js/index.d.ts and js/load-native.d.ts are generated from the JSDoc in
@@ -109,6 +127,12 @@ jobs:
         run: |
           npm run build:native
           npm test
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.24.0"
+      - name: Exercise shared evidence handles during young-generation GC
+        run: node --expose-gc --test js/tests/evidence-gc.test.cjs
 
       - name: cargo doc (deny warnings)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

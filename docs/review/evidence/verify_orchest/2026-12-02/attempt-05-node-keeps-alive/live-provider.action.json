@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.rZu5Us/scratch/bin/verify-orchest-consumer",
+    "live"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.rZu5Us/scratch/live-provider/live",
+  "started_at": 1796143465.501385,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

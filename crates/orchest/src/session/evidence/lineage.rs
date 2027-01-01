@@ -1,11 +1,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{
-    AttemptObservation, AttemptOutcome, AttemptPurpose, EvidenceEventRef, EvidenceKind, RunEvidence,
-};
+use super::{AttemptObservation, AttemptOutcome, EvidenceEventRef, EvidenceKind, RunEvidence};
 use crate::model::{Message, ModelAdapter, RequestOptions, Role};
-use crate::run::RunId;
+use crate::run::{ModelAttempt, RunId};
 use crate::session::{SessionEvent, SessionEventKind};
 
 const MAX_LINEAGE_POSITIONS: usize = 256;
@@ -68,6 +66,9 @@ pub fn projection_origin(
         let seq = event.seq;
         match &event.kind {
             SessionEventKind::UserMessage { .. }
+            | SessionEventKind::InputV1 {
+                fact: crate::session::input::Fact::Included { .. },
+            }
             | SessionEventKind::SystemMessage { .. }
             | SessionEventKind::AssistantMessage { .. } => {
                 if len == position {
@@ -150,18 +151,16 @@ impl CompactionObservation {
 
     pub(crate) fn start_summary(
         &mut self,
+        identity: ModelAttempt,
         model: &dyn ModelAdapter,
-        input: &[Message],
+        (source, input): (&[Message], &[Message]),
         options: &RequestOptions,
-        source: &[Message],
     ) -> &AttemptObservation {
-        let attempt = self.summary.insert(AttemptObservation::start(
-            &self.evidence,
-            (self.run_id, self.step),
-            0,
-            AttemptPurpose::CompactionSummary,
-            model,
-        ));
+        // Selection succeeded. Cancellation now needs to close this pending attempt.
+        self.outcome = None;
+        let attempt =
+            self.summary
+                .insert(AttemptObservation::start(&self.evidence, identity, model));
         self.evidence.input(
             self.run_id,
             self.step,
@@ -196,22 +195,20 @@ impl CompactionObservation {
             }
         };
         let mut mapping = Vec::new();
-        if let Some(position) = messages
-            .iter()
-            .position(|message| message.role == Role::System)
-        {
-            mapping.push(origin(position));
+        let mut summarized = Vec::new();
+        for (position, message) in messages.iter().enumerate() {
+            if message.role == Role::System || summarized.len() == split_at {
+                mapping.push(origin(position));
+            } else {
+                if summarized.is_empty() {
+                    mapping.push(MessageOrigin::SummaryAttempt(summary.id));
+                }
+                summarized.push(position);
+            }
         }
-        mapping.push(MessageOrigin::SummaryAttempt(summary.id));
-        let non_system = messages
-            .iter()
-            .enumerate()
-            .filter(|(_, message)| message.role != Role::System)
-            .map(|(position, _)| position);
         if !hook_may_rewrite {
-            self.summarized = Some(non_system.clone().take(split_at).collect());
+            self.summarized = Some(summarized);
         }
-        mapping.extend(non_system.skip(split_at).map(origin));
         self.mapping = Some(mapping);
     }
 

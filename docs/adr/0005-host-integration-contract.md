@@ -8,9 +8,9 @@
 
 ## 背景
 
-Orchest 要同时满足两个身份：可脱离任何宿主独立使用的 runtime SDK，以及 Multivac 的默认 agent runtime。两个身份之间必须有一条**事实归属边界**：否则会出现两份真相（两套恢复语义）、两个权限分类器、两套子 agent 生命周期。
+Orchest 是可独立使用的 agent runtime SDK。galac 是工作台，multivac 是它基于 Orchest 组装的轻量 Agent Harness。Avatar 未绑定特定 Runtime 时，默认由 multivac 提供执行核心。Task 仍沿用自己的 Runtime 选择流程，已有 Thread 保持绑定。
 
-宿主侧（Multivac）的既有约束是硬的：产品状态只留一份在控制面；接触 Workspace 字节的能力属于 Execution Node；权限由 Runtime 执行，宿主不另加命令分类器；多端目标采用平台控制面 + 用户执行。
+宿主侧（galac）的既有约束是硬的：产品状态只留一份在控制面；接触 Workspace 字节的能力属于 Execution Node；权限由 Runtime 执行，宿主不另加命令分类器；多端目标采用平台控制面 + 用户执行。
 
 业界证据（51 个本地仓库的代码级调研）给出三条稳定结论，本 ADR 的多数取舍以此为准：会话是 append-only 事件日志、消息历史是派生投影；崩溃后的进行中副作用必须显式标记为 unknown 且绝不自动重跑；read-only 的硬保证来自 OS 沙箱而非工具分类。
 
@@ -35,7 +35,7 @@ Orchest 要同时满足两个身份：可脱离任何宿主独立使用的 runti
 
 - 目标形态：远端 Host 上常驻一个执行节点进程（内嵌 Orchest），控制面通过 Runtime Port 指挥它。
 - **否决**"Orchest 跑在控制面、工具调用经 SSH 转发"：违反 Execution Node 边界，远端快照/回滚拿不到，权限判断发生在错误的机器。
-- M4 之前远端继续使用厂商 CLI；"默认 runtime"在此期间只对本地成立。
+- M4 之前远端继续使用厂商 CLI。本地和远端 Task 是否改用内置 Runtime，由宿主另行决定。
 - **常驻执行节点二进制由宿主提供**，Orchest 只承诺可嵌入：无全局单例、允许同进程多实例、不假设工作目录。
 
 ### D4 — 子 agent：宿主的半一等对象（D4）
@@ -54,7 +54,7 @@ Orchest 要同时满足两个身份：可脱离任何宿主独立使用的 runti
 ### D6 — SDK 1.0 冻结：M3 控制面补齐后，且至少 1 个独立宿主跨两个 minor（D6）
 
 - 冻结范围：**API 形状 + 事件 payload 结构 + 错误分类 + 工具/技能发现方式**（事件 payload 是 Rust 与 SDK 共享的耦合点，必须一起冻）。
-- 每次 SDK 发布给出 **SDK ↔ crate 版本矩阵与兼容性声明**（两条版本线独立，必须显式绑定）。
+- 自 `0.3.0` 起，Rust、Python 和 Node 共用版本号并从同一提交发布。发布说明列出各包、内置 Rust 版本与兼容性变化。[ADR-0004 D6](./0004-sdk-packaging.md#d6-versioning)
 - 0.x 期间直接演进，不保留兼容层与弃用期；1.0 时一次性冻结。
 - 现状的绑定面很薄（`run` / `run_sync` / `run_stream` / `respond_approval`，Node 另有 `register_tool`），此刻冻结会在 M3 补控制面能力时必然破坏。
 

@@ -12,6 +12,43 @@ use crate::run::{CancelReason, PendingRequest, RequestId, RequestKind, RequestRe
 use crate::tool::async_job::JobStatus;
 use crate::tool::{PermissionDecision, ToolCall, ToolError, ToolMetadata};
 
+/// Optional evidence for the caller. Never appended to the agent's messages.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum RunDiagnostic {
+    Model(crate::model::ModelFailure),
+    ToolBatch(ToolBatchFailure),
+}
+
+/// Pre-dispatch rejection. The execution flag applies only to this batch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolBatchFailure {
+    pub category: ToolBatchRejection,
+    /// Zero-based. A turn-wide rejection may have no offending call.
+    pub call_index: Option<usize>,
+    /// Only a name from the exposed registry, never an unknown model-supplied name.
+    pub tool: Option<String>,
+    /// A pointer into the registered schema, never the argument object.
+    pub schema_path: Option<String>,
+    pub executed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ToolBatchRejection {
+    StopReasonMismatch,
+    ToolChoiceMismatch,
+    ParallelNotAllowed,
+    MissingId,
+    DuplicateId,
+    MissingName,
+    InvalidArguments,
+    InvalidSchema,
+    UnavailableTool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[non_exhaustive]
 pub enum ApprovalContext {
@@ -38,6 +75,8 @@ pub enum RunFailureKind {
     BudgetExceeded,
     /// The run hit `runtime.max_steps`; `error` is `"max_steps_reached"`.
     MaxStepsReached,
+    /// Local preflight or the adapter rejected the request's context size.
+    ContextWindowExceeded,
     /// Any other failure. Also the serde default for events serialized
     /// before `kind` existed — those carried only the opaque error string.
     #[default]
@@ -90,9 +129,8 @@ pub enum RuntimeEvent {
     ModelCallStarted {
         step: u32,
     },
-    /// The model started producing assistant message `message_id` (one per
-    /// model call; a `ModelRetry` restarts the same message, so drop its
-    /// buffered deltas).
+    /// A new attempt starts with a fresh `message_id`, even on a retry of
+    /// the same step. Replace any previous preview.
     MessageStarted {
         message_id: String,
         step: u32,
@@ -122,6 +160,8 @@ pub enum RuntimeEvent {
     /// from the interrupted attempt must drop that buffer: the retry restarts
     /// the stream from the beginning.
     ModelRetry {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diagnostic: Option<Box<RunDiagnostic>>,
         attempt: u32,
         error: String,
         next_delay: Duration,
@@ -325,7 +365,8 @@ pub enum RuntimeEvent {
         attempt: u32,
     },
 
-    /// The run finished normally; `output` is the final assistant text.
+    /// The run finished normally. Output is text by default or a validated
+    /// object when the caller configured a result schema.
     ///
     /// `stop_reason` carries the model's stop reason for the completing turn:
     /// [`StopReason::EndTurn`] means the output is complete, while
@@ -344,6 +385,8 @@ pub enum RuntimeEvent {
         stop_reason: StopReason,
     },
     RunFailed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diagnostic: Option<Box<RunDiagnostic>>,
         error: String,
         /// Structured failure category for machine dispatch. Defaults to
         /// [`RunFailureKind::Other`] when deserializing events emitted before
@@ -619,16 +662,23 @@ impl std::fmt::Debug for EventSink {
 /// [`crate::tool::ToolContext::emit_event`], which uses this helper so
 /// attached watchers observe the same stream as the primary receiver.
 pub async fn deliver_to_subscribers(subscribers: &[EventSink], event: RuntimeEvent) {
+    deliver_with(subscribers, || event.clone()).await;
+}
+
+// Construct each copy at the point of enqueue. The primary and loss reports
+// can suspend delivery; a previously valid payload can expire while waiting.
+pub(crate) async fn deliver_with(subscribers: &[EventSink], event: impl Fn() -> RuntimeEvent) {
     let seq = subscribers.first().map(EventSink::alloc_seq).unwrap_or(0);
 
     if let Some(primary) = subscribers.first() {
-        // Lossless: waits for capacity. A closed receiver is not an error.
-        let _ = primary.tx.send(event.clone()).await;
+        if let Ok(permit) = primary.tx.reserve().await {
+            permit.send(event());
+        }
     }
 
     let mut wave_bus_to_seal: Option<std::sync::Arc<dyn FanoutWaveBus>> = None;
     for sink in subscribers.iter().skip(1) {
-        let lost = sink.offer_secondary(event.clone(), seq);
+        let lost = sink.offer_secondary(event(), seq);
         if !lost {
             if let Some(bus) = sink.wave_bus.as_ref() {
                 wave_bus_to_seal = Some(std::sync::Arc::clone(bus));
@@ -758,6 +808,7 @@ mod tests {
         let event = RuntimeEvent::RunFailed {
             error: "budget_exceeded: TokenLimit".to_string(),
             kind: RunFailureKind::BudgetExceeded,
+            diagnostic: None,
         };
 
         let value = serde_json::to_value(&event).expect("serialize event");
@@ -783,7 +834,12 @@ mod tests {
         let event: RuntimeEvent = serde_json::from_value(legacy).expect("deserialize legacy event");
 
         match event {
-            RuntimeEvent::RunFailed { error, kind } => {
+            RuntimeEvent::RunFailed {
+                error,
+                kind,
+                diagnostic,
+            } => {
+                assert!(diagnostic.is_none());
                 assert_eq!(error, "provider exploded");
                 assert_eq!(kind, RunFailureKind::Other);
             }

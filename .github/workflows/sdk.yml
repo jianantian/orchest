@@ -16,8 +16,11 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "crates/orchest/**"
       - "crates/orchest-py/**"
       - "crates/orchest-node/**"
+      - "crates/orchest-protocol/**"
+      - "crates/orchest-provider*/**"
       - "python/**"
       - "js/**"
       - "npm/**"
@@ -27,6 +30,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "scripts/pack-node-sdk.sh"
+      - "scripts/check-sdk-wait-types.sh"
       - "scripts/check-static-openssl.sh"
       - "scripts/prune-sdist-lock.sh"
       - ".github/workflows/sdk.yml"
@@ -245,6 +249,7 @@ jobs:
           python -m venv "$work/venv"
           "$work/venv/bin/python" -m pip install packages/*.whl pytest
           cp -R python/tests "$work/tests"
+          cp crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evidence.py,sdk-tts-server.py} "$work/tests/"
           cd "$work"
           venv/bin/python -m pytest tests -v
 
@@ -264,5 +269,24 @@ jobs:
           test -d "node_modules/orchest-sdk-${{ matrix.platform }}"
           mkdir -p "$sdk/js/tests"
           cp "$GITHUB_WORKSPACE"/js/tests/*.test.cjs "$sdk/js/tests/"
+          cp "$GITHUB_WORKSPACE"/crates/orchest/tests/fixtures/{sdk-runtime-events.json,sdk-session-evidence.py,sdk-tts-server.py} "$sdk/js/tests/"
           cd "$sdk"
           node --test js/tests/*.test.cjs
+
+      - name: Type-check consumers of the installed wheel and npm package
+        if: matrix.platform == 'linux-x64-gnu' && matrix.node == '22'
+        run: |
+          "$RUNNER_TEMP/python-sdk/venv/bin/python" -m pip install 'mypy>=1.15,<3'
+          npm install --no-save --ignore-scripts --no-audit --no-fund
+          bash scripts/check-sdk-wait-types.sh "$RUNNER_TEMP/python-sdk" "$RUNNER_TEMP/node-sdk"
+
+      # One job exercises both installed packages on the same Rust-created DB.
+      - name: Four-stage session recovery across Rust, Python and Node
+        env:
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        if: matrix.platform == 'linux-x64-gnu' && matrix.node == '22'
+        run: |
+          export ORCHEST_TEST_PYTHON="$RUNNER_TEMP/python-sdk/venv/bin/python"
+          export ORCHEST_TEST_NODE="$RUNNER_TEMP/node-sdk/node_modules/orchest-sdk"
+          cargo test --locked -p orchest --features sqlite-session \
+            --test approval_recovery --test committed_results -- --ignored --exact cross_language cross_language_denied cross_language_results

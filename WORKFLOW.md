@@ -8,6 +8,8 @@ Plan iteration/hotfix → Create all GitHub issues → One branch+worktree → O
 
 One iteration (or hotfix) = one branch = one worktree. All issues in the iteration are developed sequentially on that branch, each as a single focused commit. The GitHub Project board updates automatically via commit messages.
 
+Track internal work by iteration in `docs/iteration/`. An iteration can use a topic name and closes when its own acceptance criteria are met. Track public package releases in `docs/releases/`. Each release selects the verified capabilities from its candidate commit and records the version, tags, and installation checks.
+
 ---
 
 ## Step-by-Step
@@ -121,22 +123,31 @@ need an entry in both changelogs.
 ### 5. Run Checks Before Merging
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --check
-bash scripts/lint-check.sh
+./scripts/verify.sh
 ```
 
-All four must pass. Fix any failures before merging.
+Use stable Rust with rustfmt and Clippy, ripgrep, uv, Node 22, and npm 10.
+The wheel tests use Python 3.12 by default. Set `PYO3_PYTHON` to select
+another supported Python executable (3.11 or later).
+The script runs formatting, supplementary lint, event naming and variant checks,
+workspace Clippy, workspace tests, and `./scripts/verify-sdk.sh`.
+It stops at the first failure.
+See [verify-orchest](.agents/skills/verify-orchest/SKILL.md) for focused runtime
+checks and native SDK tests. CI also checks optional features, docs, examples,
+and the minimum supported Rust version.
 
 The **SDK packages** workflow (`.github/workflows/sdk.yml`) release-builds
 the Python wheel and the Node addon on Linux x86_64, Linux arm64 and macOS
 arm64, installs the built packages and runs `python/tests` and `js/tests`
 against them. It runs on pushes to `main` and on pull requests that touch
 the binding crates, `python/`, `js/`, `npm/`, `pyproject.toml`,
-`package.json`, the workspace manifests or the workflow itself. To check
-the same thing locally on one platform, run `npm run pack:local` and
-`maturin build --release`, then install the results outside the checkout.
+`package.json`, the workspace manifests or the workflow itself.
+Run `./scripts/verify-sdk.sh` for the local package checks alone.
+It installs build dependencies, checks TypeScript declarations, and tests
+the installed wheel and npm archives in a temporary directory. It also runs
+the Node GC tests and cross-language SQLite approval recovery.
+Set `ORCHEST_TTS_BENCHMARK=1` to include the local Python and Node TTS
+load tests. They use a fixture server without provider credentials.
 
 ### 6. Create a Pull Request
 
@@ -187,14 +198,16 @@ Published crates are released in lockstep from a version tag through
 ### Cutting a release
 
 1. On `main`, set `[workspace.package] version` and every internal
-   requirement in `[workspace.dependencies]` to the new version: a caret for
-   Supported crates, `=` for Internal crates.
+   requirement in `[workspace.dependencies]` to the new version. Use a caret
+   for Supported crates and `=` for Internal crates. Apply the same version
+   to the SDK manifests and refresh both lockfiles as described below.
 2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z]`, add a fresh
    empty `## [Unreleased]` above it, and update the compare links.
 3. Check locally:
 
    ```bash
    scripts/release-check.sh vX.Y.Z
+   scripts/sdk-release-check.sh sdk-vX.Y.Z
    scripts/release-publish.sh X.Y.Z --dry-run
    ```
 
@@ -223,8 +236,9 @@ defect cannot be replaced: yank it with `cargo yank` and release a patch.
 ## Releasing the SDKs
 
 `orchest-py` (PyPI) and `orchest-sdk` with its platform packages (npm)
-share one SDK version, independent of the crate version, and are released
-from an `sdk-vX.Y.Z` tag through `.github/workflows/release-sdk.yml`
+share the Rust workspace version starting with `0.3.0`. Their
+`sdk-vX.Y.Z` tag points to the same commit as the Rust `vX.Y.Z` tag and
+runs `.github/workflows/release-sdk.yml` after the crate release
 ([ADR-0004](docs/adr/0004-sdk-packaging.md) D6/D7).
 
 ### One-time setup
@@ -254,8 +268,8 @@ from an `sdk-vX.Y.Z` tag through `.github/workflows/release-sdk.yml`
    release candidate is `X.Y.Z-rc.N`; PyPI receives it as `X.Y.ZrcN`. The
    check script refuses versions below `0.2.0`.
 2. Rename `## [Unreleased]` in `CHANGELOG-SDK.md` to a heading with the
-   version exactly as `package.json` spells it (`## [0.2.0-rc.1]` for a
-   release candidate, `## [0.2.0]` for a release), add a fresh empty
+   version exactly as `package.json` spells it (`## [X.Y.Z-rc.N]` for a
+   release candidate, `## [X.Y.Z]` for a release), add a fresh empty
    `## [Unreleased]` above it, and name the crate version the release is
    built from.
 3. Check locally: `scripts/sdk-release-check.sh sdk-v<version>`.
@@ -278,7 +292,7 @@ section (a prerelease for `-rc.N`), then installs the published version
 from PyPI and npm on each platform and runs the SDK tests.
 
 The platform packages in `optionalDependencies` may be missing for a version
-that has not yet been published. The SDK build jobs use `npm install` with
+that has not yet been published. Use `npm install --no-audit --no-fund` in source checkouts and CI. After publication, `npm ci` can reject the lockfile generated before the platform packages existed. The SDK build jobs use `npm install` with
 the committed lockfile so that missing optional packages do not block the
 build. The test jobs install and test the newly built tarballs together.
 
@@ -327,7 +341,7 @@ Do not use parallel worktrees for iterations that share modified files — confl
 
 Before writing any code:
 
-1. Verify the previous iteration's milestone is 100% closed
+1. Verify that any prerequisite milestone is complete
 2. Re-read the new iteration's `prd.md` to refresh scope and dependency order
 3. Create all GitHub issues (Step 2 above)
 4. Start with issue `001` — it sets up scaffolding everything else depends on
@@ -375,7 +389,7 @@ git worktree add .worktrees/v0_10 -b iteration/v0_10
 git commit -m "feat: <description> (closes #N)"
 
 # Pre-PR checks
-cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check && bash scripts/lint-check.sh
+./scripts/verify.sh
 
 # Push and open PR
 git push -u origin iteration/v0_10

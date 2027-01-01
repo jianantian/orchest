@@ -28,19 +28,27 @@
 //! `orchest_protocol`. It pulls no impl crate and no network deps, and is
 //! never enabled by default or by any other feature.
 
+pub mod asr;
 pub mod catalog;
 pub mod decision;
 mod facade;
 #[cfg(feature = "testing")]
 pub mod fakes;
+pub mod gen;
+pub mod realtime;
 pub mod registry;
+pub mod tts;
 
 pub use decision::{create_decision, decide, DecisionConfig};
 pub use registry::{Query, Registry};
 
 // Credential-free multi-capability catalog discovery (Batch 0).
 pub use catalog::{find_model, find_model_for, list_models, ModelFilter};
+
 pub use orchest_provider_core::catalog::{CatalogExt, ModelRecord, ModelStatus};
+/// Explicit, account-scoped online model discovery.
+#[cfg(feature = "http")]
+pub use orchest_provider_http::{discovery, reasoning, routing};
 
 // Re-export the registry building blocks so impl crates and consumers share one
 // set of entry/config types.
@@ -56,7 +64,8 @@ pub use orchest_provider_core::registry::{Entry, Factory, ProviderConfig};
 /// `orchest-provider`, never on an impl crate directly.
 #[cfg(feature = "http")]
 pub use orchest_provider_http::{
-    create_adapter, create_adapter_from_config, normalize_provider_model, NormalizedProviderModel,
+    create_adapter, create_adapter_from_config, create_adapter_with_facts,
+    create_opencode_go_adapter, normalize_provider_model, ChatModelFacts, NormalizedProviderModel,
     ProviderRuntimeConfig,
 };
 

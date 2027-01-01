@@ -40,23 +40,54 @@ pub struct SessionEvent {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SessionEventKind {
+    ApprovalV1 {
+        fact: super::approval::Fact,
+    },
+    InputV1 {
+        fact: super::input::Fact,
+    },
     /// A run began writing to this session.
-    RunStarted { run_id: RunId, agent_name: String },
+    RunStarted {
+        run_id: RunId,
+        agent_name: String,
+    },
+    /// Effective execution identity at a start or handoff boundary.
+    ExecutionDescribed {
+        fingerprint: super::inspection::ExecutionFingerprint,
+    },
     /// A step began; the model request for `step` follows.
-    StepStarted { step: u32 },
+    StepStarted {
+        step: u32,
+    },
     /// A step finished. `budget_used` is the run's budget usage at the step
     /// boundary.
-    StepEnded { step: u32, budget_used: BudgetUsage },
+    StepEnded {
+        step: u32,
+        budget_used: BudgetUsage,
+    },
     /// A step that started but never ended was closed on resume. The step is
     /// not counted as completed: the projection's step and budget stay at the
     /// last `StepEnded`, and the step runs again under the same number.
-    StepInterrupted { step: u32 },
+    StepInterrupted {
+        step: u32,
+    },
     /// A system message (the system prompt or a steer instruction).
-    SystemMessage { content: Vec<ContentBlock> },
+    SystemMessage {
+        content: Vec<ContentBlock>,
+    },
+    /// Set or revoke an agent-local instruction. None removes the key.
+    InstructionChanged {
+        key: String,
+        text: Option<String>,
+    },
     /// A user turn.
-    UserMessage { content: Vec<ContentBlock> },
+    UserMessage {
+        content: Vec<ContentBlock>,
+    },
     /// A model response, including any `ToolUse` blocks it requested.
-    AssistantMessage { content: Vec<ContentBlock> },
+    AssistantMessage {
+        content: Vec<ContentBlock>,
+    },
     /// Ledger: a tool call is about to be dispatched to its tool. Recorded
     /// before the tool runs; `args_summary` keeps the shape of the input, not
     /// its values, so credentials never reach the log.
@@ -73,7 +104,9 @@ pub enum SessionEventKind {
         content: serde_json::Value,
     },
     /// Context compaction replaced the conversation with `messages`.
-    Compacted { messages: Vec<Message> },
+    Compacted {
+        messages: Vec<Message>,
+    },
     /// A handoff moved the run to `to_agent`, whose conversation is
     /// `messages`.
     Handoff {
@@ -83,7 +116,9 @@ pub enum SessionEventKind {
         budget_used: BudgetUsage,
     },
     /// The run opened a blocking request and waits for the host.
-    RequestOpened { request: PendingRequest },
+    RequestOpened {
+        request: PendingRequest,
+    },
     /// A blocking request ended.
     RequestResolved {
         request_id: RequestId,
@@ -92,14 +127,20 @@ pub enum SessionEventKind {
     /// The host approved a call for the rest of the session; later calls
     /// with the same [`grant_key`](crate::tool::grant_key) are allowed
     /// without asking.
-    PermissionGranted { tool_name: String, key: String },
+    PermissionGranted {
+        tool_name: String,
+        key: String,
+    },
     /// The run produced its final answer.
     RunEnded {
         output: serde_json::Value,
         stop_reason: StopReason,
     },
     /// The run failed.
-    RunFailed { error: String, kind: RunFailureKind },
+    RunFailed {
+        error: String,
+        kind: RunFailureKind,
+    },
     /// The run was aborted.
     RunAborted {
         reason: Option<String>,
@@ -150,7 +191,11 @@ enum StepClosure {
 /// State derived from a session log.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProjection {
-    /// The conversation as the model sees it.
+    pub approvals: super::approval::Approvals,
+    pub inputs: super::input::Inputs,
+    // Kept outside the history replaced by Compacted. Order is last update order.
+    instructions: Vec<(String, String)>,
+    /// Conversation history before agent-local instructions and attempt hooks.
     pub messages: Vec<Message>,
     /// The next step to run.
     pub step: u32,
@@ -170,6 +215,10 @@ pub struct SessionProjection {
     pub requests_opened: u64,
     /// Session-scoped permission grants, by grant key.
     pub session_grants: BTreeSet<String>,
+    pub(crate) eligible_grants: BTreeSet<String>,
+    grant_tools: std::collections::BTreeMap<String, String>,
+    execution: Option<super::inspection::ExecutionFingerprint>,
+    previous_execution: Option<super::inspection::ExecutionFingerprint>,
     /// The agent that owns the conversation (changes on handoff).
     pub agent_name: Option<String>,
     /// The run that last wrote to the session.
@@ -180,6 +229,59 @@ pub struct SessionProjection {
 }
 
 impl SessionProjection {
+    // Result facts may arrive in a different order after a crash.
+    // Reorder the projected group only, never rewrite earlier events.
+    fn order_approval_results(&mut self) {
+        let Some((results, history)) = self.messages.split_last_mut() else {
+            return;
+        };
+        let Some(assistant) = history.last() else {
+            return;
+        };
+        let order: std::collections::HashMap<_, _> = assistant
+            .content
+            .iter()
+            .enumerate()
+            .filter_map(|(n, b)| match b {
+                ContentBlock::ToolUse { id, .. } => Some((id, n)),
+                _ => None,
+            })
+            .collect();
+        results.content.sort_by_key(|b| match b {
+            ContentBlock::ToolResult { tool_use_id, .. } => {
+                order.get(tool_use_id).copied().unwrap_or(usize::MAX)
+            }
+            _ => usize::MAX,
+        });
+    }
+    /// Assemble the model input before per-attempt hooks. Keyed instructions
+    /// never enter summary input or the history passed to another agent.
+    pub fn model_messages(&self) -> Vec<Message> {
+        self.assemble(self.messages.clone())
+    }
+
+    pub(crate) fn assemble(&self, mut messages: Vec<Message>) -> Vec<Message> {
+        if !self.instructions.is_empty() {
+            let at = messages
+                .iter()
+                .take_while(|m| m.role == Role::System)
+                .count();
+            messages.splice(
+                at..at,
+                self.instructions.iter().map(|(_, text)| Message {
+                    role: Role::System,
+                    content: vec![ContentBlock::Text(text.clone())],
+                }),
+            );
+        }
+        messages
+    }
+
+    #[cfg(feature = "session-evidence")]
+    pub(crate) fn has_instructions(&self) -> bool {
+        !self.instructions.is_empty()
+    }
+
     /// Projects a whole log.
     pub fn from_events(events: &[SessionEvent]) -> Self {
         let mut projection = Self::default();
@@ -191,7 +293,23 @@ impl SessionProjection {
 
     /// Folds one event into the projection.
     pub fn apply(&mut self, event: &SessionEvent) {
+        if self.apply_approval(event).is_err() {
+            self.approvals.invalid = true;
+        }
+        match self.inputs.apply(event) {
+            Ok(Some(content)) => self.push_message(Role::User, content),
+            Ok(None) => (),
+            Err(_) => self.inputs.invalid = true,
+        }
+        if matches!(
+            event.kind,
+            SessionEventKind::RunStarted { .. } | SessionEventKind::Handoff { .. }
+        ) {
+            self.previous_execution = self.execution.take();
+            self.eligible_grants.clear();
+        }
         match &event.kind {
+            SessionEventKind::ApprovalV1 { .. } | SessionEventKind::InputV1 { .. } => (),
             SessionEventKind::RunStarted { run_id, agent_name } => {
                 self.run_id = Some(*run_id);
                 self.agent_name = Some(agent_name.clone());
@@ -210,6 +328,12 @@ impl SessionProjection {
             }
             SessionEventKind::SystemMessage { content } => {
                 self.push_message(Role::System, content.clone());
+            }
+            SessionEventKind::InstructionChanged { key, text } => {
+                self.instructions.retain(|(id, _)| id != key);
+                if let Some(text) = text {
+                    self.instructions.push((key.clone(), text.clone()));
+                }
             }
             SessionEventKind::UserMessage { content } => {
                 self.push_message(Role::User, content.clone());
@@ -257,6 +381,9 @@ impl SessionProjection {
                     }),
                 }
                 self.tool_results_open = true;
+                if self.approvals.current().is_some() {
+                    self.order_approval_results()
+                }
             }
             SessionEventKind::Compacted { messages } => {
                 self.messages = messages.clone();
@@ -270,6 +397,7 @@ impl SessionProjection {
                 ..
             } => {
                 self.messages = messages.clone();
+                self.instructions.clear();
                 self.agent_name = Some(to_agent.clone());
                 self.budget_used = budget_used.clone();
                 self.tool_results_open = false;
@@ -282,8 +410,22 @@ impl SessionProjection {
             SessionEventKind::RequestResolved { request_id, .. } => {
                 self.pending.retain(|r| &r.id != request_id);
             }
-            SessionEventKind::PermissionGranted { key, .. } => {
+            SessionEventKind::PermissionGranted { key, tool_name } => {
+                self.grant_tools.insert(key.clone(), tool_name.clone());
+                self.eligible_grants.insert(key.clone());
                 self.session_grants.insert(key.clone());
+            }
+            SessionEventKind::ExecutionDescribed { fingerprint } => {
+                // Retire invalid grants permanently. A later return to an old
+                // domain cannot reactivate an earlier approval.
+                let previous = self.previous_execution.take();
+                self.grant_tools.retain(|_, tool| {
+                    previous
+                        .as_ref()
+                        .is_some_and(|old| fingerprint.permits_reuse(old, tool))
+                });
+                self.eligible_grants = self.grant_tools.keys().cloned().collect();
+                self.execution = Some(fingerprint.clone());
             }
             SessionEventKind::RunEnded { .. }
             | SessionEventKind::RunFailed { .. }
@@ -332,6 +474,12 @@ impl SessionLog {
     pub fn from_events(events: Vec<SessionEvent>) -> Result<Self, SessionError> {
         check_sequence(1, &events)?;
         let projection = SessionProjection::from_events(&events);
+        if projection.approvals.invalid {
+            return Err(SessionError::Storage("invalid approval history".into()));
+        }
+        if projection.inputs.invalid {
+            return Err(SessionError::Storage("invalid input history".into()));
+        }
         let persisted = events.len();
         Ok(Self {
             events,
@@ -364,6 +512,41 @@ impl SessionLog {
         self.append(kind);
     }
 
+    /// Merge only message-free host facts ahead of a worker's local suffix.
+    /// Keep the ledger cursor relative to that suffix so delivery is not repeated.
+    pub(crate) fn merge_inputs(&mut self, events: Vec<SessionEvent>) -> Result<(), SessionError> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        check_sequence(self.persisted as u64 + 1, &events)?;
+        use super::input::Fact;
+        if events.iter().any(|e| {
+            !matches!(
+                e.kind,
+                SessionEventKind::InputV1 {
+                    fact: Fact::Accepted { .. } | Fact::Withdrawn { .. }
+                }
+            )
+        }) {
+            return Err(SessionError::StaleObservation);
+        }
+        let tail = self.events.split_off(self.persisted);
+        let observed = self.observed;
+        let n = events.len();
+        self.events.extend(events);
+        self.persisted += n;
+        if observed >= self.persisted - n {
+            self.observed += n;
+        }
+        self.projection = SessionProjection::from_events(&self.events);
+        for mut e in tail {
+            e.seq += n as u64;
+            self.projection.apply(&e);
+            self.events.push(e)
+        }
+        Ok(())
+    }
+
     pub fn events(&self) -> &[SessionEvent] {
         &self.events
     }
@@ -372,6 +555,8 @@ impl SessionLog {
         &self.projection
     }
 
+    /// The compactable history. Use [`SessionProjection::model_messages`]
+    /// to include active keyed instructions when inspecting a request.
     pub fn messages(&self) -> &[Message] {
         &self.projection.messages
     }
@@ -403,7 +588,39 @@ impl SessionLog {
         self.close_open_step(StepClosure::Aborted)
     }
 
+    /// Only one serial Ask can be parked. All other outstanding calls
+    /// retain the ordinary crash semantics, including prior dispatches.
+    pub(crate) fn close_approval_peers(&mut self) {
+        let Some(r) = self.projection.approvals.current() else {
+            return;
+        };
+        let waiting = r.wait.call.clone();
+        for call in self.projection.unanswered.clone() {
+            if call.id == waiting {
+                continue;
+            }
+            let dispatched = self
+                .projection
+                .unsettled
+                .iter()
+                .any(|d| d.tool_use_id == call.id);
+            self.append(SessionEventKind::ToolResult {
+                tool_use_id: call.id.clone(),
+                content: closure_result(&call, dispatched, StepClosure::Crashed),
+            });
+        }
+        for request in self.projection.pending.clone() {
+            self.append(SessionEventKind::RequestResolved {
+                request_id: request.id,
+                resolution: RequestResolution::Cancelled,
+            });
+        }
+    }
     fn close_open_step(&mut self, closure: StepClosure) -> bool {
+        if matches!(closure, StepClosure::Crashed) && self.projection.approvals.current().is_some()
+        {
+            return false;
+        }
         let Some(step) = self.projection.open_step else {
             return false;
         };

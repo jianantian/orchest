@@ -1,0 +1,588 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f988878..9f7edfa 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -14,6 +14,13 @@ except for the items `orchest-provider` re-exports.
+ 
+ ## [Unreleased]
+ 
++### Fixed
++
++- Session snapshots now retain the accepted final assistant response before
++  terminal hooks run, including hook-rewritten and truncated responses, so
++  resuming a persisted conversation preserves the completed assistant turn
++  ([#376](https://github.com/jianantian/orchest/issues/376)).
++
+ ## [1.1.0]
+ 
+ ### Added
+diff --git a/crates/orchest-node/src/lib.rs b/crates/orchest-node/src/lib.rs
+index ee08903..c0c3d71 100644
+--- a/crates/orchest-node/src/lib.rs
++++ b/crates/orchest-node/src/lib.rs
+@@ -23,6 +23,7 @@ use async_trait::async_trait;
+ use napi::threadsafe_function::{
+     ErrorStrategy, ThreadSafeCallContext, ThreadsafeFunction, ThreadsafeFunctionCallMode,
+ };
++use napi::Env;
+ use napi_derive::napi;
+ use serde_json::Value;
+ use tokio::sync::Mutex as TokioMutex;
+@@ -510,6 +511,7 @@ impl Agent {
+     #[allow(clippy::too_many_arguments)] // justified: NAPI binding mirrors JS API surface
+     pub fn register_tool_with_handler(
+         &mut self,
++        env: Env,
+         name: String,
+         description: String,
+         input_schema: serde_json::Value,
+@@ -529,12 +531,16 @@ impl Agent {
+         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
+         let execution_mode = execution_mode_from_options(options.as_ref())?;
+ 
+-        let tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
++        let mut tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
+             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
+                 let js_value = ctx.env.to_js_value(&ctx.value)?;
+                 Ok(vec![js_value])
+             })?;
+ 
++        // Registration may outlive any active run; an idle handler must not
++        // keep a short-lived Node consumer's event loop alive.
++        tsfn.unref(&env)?;
++
+         let tool = JsTool {
+             name: name.clone(),
+             description,
+@@ -564,6 +570,7 @@ impl Agent {
+     #[allow(clippy::too_many_arguments)] // justified: napi-rs exposes the JavaScript registration API as positional arguments.
+     pub fn register_async_tool_with_handler(
+         &mut self,
++        env: Env,
+         name: String,
+         description: String,
+         input_schema: serde_json::Value,
+@@ -584,18 +591,21 @@ impl Agent {
+         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
+         let execution_mode = execution_mode_from_options(options.as_ref())?;
+ 
+-        let handler_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
++        let mut handler_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
+             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
+                 let js_value = ctx.env.to_js_value(&ctx.value)?;
+                 Ok(vec![js_value])
+             })?;
+ 
+-        let poll_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = poll_handler
++        let mut poll_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = poll_handler
+             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
+                 let js_value = ctx.env.to_js_value(&ctx.value)?;
+                 Ok(vec![js_value])
+             })?;
+ 
++        handler_tsfn.unref(&env)?;
++        poll_tsfn.unref(&env)?;
++
+         let tool = JsAsyncTool {
+             name,
+             description,
+@@ -711,7 +721,9 @@ impl Agent {
+ 
+         let rt = shared_runtime();
+ 
+-        rt.block_on(async {
++        // Return to JavaScript so queued event and tool callbacks can execute.
++        // The active event TSFN remains referenced until forwarding completes.
++        rt.spawn(async move {
+             let (handle, mut event_rx) = AgentRun::start_with_messages(
+                 config,
+                 initial_messages,
+@@ -727,8 +739,13 @@ impl Agent {
+ 
+             while let Some(event) = event_rx.recv().await {
+                 // Target-language glue remains here: core produces JSON, napi converts it to JS values.
+-                let value = runtime_event_to_wire_value(&event)
+-                    .map_err(|e| napi::Error::from_reason(format!("serialize error: {e}")))?;
++                let value = match runtime_event_to_wire_value(&event) {
++                    Ok(value) => value,
++                    Err(error) => {
++                        tracing::error!("node event serialization failed: {error}");
++                        continue;
++                    }
++                };
+                 let status = tsfn.call(value, ThreadsafeFunctionCallMode::NonBlocking);
+                 if status != napi::Status::Ok {
+                     tracing::warn!("node event callback dropped: {:?}", status);
+@@ -741,9 +758,7 @@ impl Agent {
+                     h.wait().await;
+                 }
+             }
+-
+-            Ok::<(), napi::Error>(())
+-        })?;
++        });
+ 
+         Ok(())
+     }
+diff --git a/crates/orchest/src/run/actor.rs b/crates/orchest/src/run/actor.rs
+index 94da13f..35fee57 100644
+--- a/crates/orchest/src/run/actor.rs
++++ b/crates/orchest/src/run/actor.rs
+@@ -1091,6 +1091,20 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
+         }
+     }
+ 
++    // Terminal hooks persist final_messages too: retain the accepted response
++    // before either completing or dispatching tools, exactly once in both paths.
++    if !tool_uses.is_empty()
++        || matches!(
++            response.stop_reason,
++            StopReason::EndTurn | StopReason::MaxTokens
++        )
++    {
++        state.messages.push(Message {
++            role: Role::Assistant,
++            content: response.content.clone(),
++        });
++    }
++
+     match &response.stop_reason {
+         StopReason::EndTurn if tool_uses.is_empty() => {
+             let output = json!(text_parts.join(""));
+@@ -1151,7 +1165,7 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
+         _ => {}
+     }
+ 
+-    run_tool_and_handoff_phase(state, &subs, run_id, &response, &tool_uses).await
++    run_tool_and_handoff_phase(state, &subs, run_id, &tool_uses).await
+ }
+ 
+ #[allow(clippy::too_many_lines)] // justified: mechanical extraction of existing tool dispatch flow; narrower helpers follow in later refactors
+@@ -1159,14 +1173,8 @@ async fn run_tool_and_handoff_phase(
+     state: &mut AgentRunState,
+     subs: &[EventSink],
+     run_id: RunId,
+-    response: &ModelResponse,
+     tool_uses: &[ToolCall],
+ ) -> bool {
+-    state.messages.push(Message {
+-        role: Role::Assistant,
+-        content: response.content.clone(),
+-    });
+-
+     let mut tool_results = Vec::new();
+     let mut handoff_triggered = false;
+     let mut pending_handoff: Option<PendingHandoff> = None;
+diff --git a/crates/orchest/tests/terminal_history.rs b/crates/orchest/tests/terminal_history.rs
+new file mode 100644
+index 0000000..3b29946
+--- /dev/null
++++ b/crates/orchest/tests/terminal_history.rs
+@@ -0,0 +1,192 @@
++//! Public session contract: successful terminal responses survive persistence.
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::Arc;
++
++use async_trait::async_trait;
++use orchest::hook::{Hook, HookAction, ModelHookContext};
++use orchest::model::{
++    ContentBlock, Message, ModelAdapter, ModelCapabilities, ModelError, ModelResponse,
++    RequestOptions, Role, StopReason, StreamEvent, TokenUsage,
++};
++use orchest::run::{AgentConfig, AgentRun};
++use orchest::session::{InMemorySessionStore, SessionStore};
++use orchest::tool::{
++    registry::ToolRegistry, Approval, JsonSchema, Tool, ToolContext, ToolDef, ToolError,
++    ToolMetadata, ToolOutput,
++};
++use serde_json::{json, Value};
++use tokio::sync::mpsc;
++
++struct FakeModelAdapter {
++    stop: StopReason,
++    tool_turn: bool,
++    calls: AtomicUsize,
++}
++
++#[async_trait]
++impl ModelAdapter for FakeModelAdapter {
++    fn provider_name(&self) -> &str {
++        "fake"
++    }
++    fn model_name(&self) -> &str {
++        "terminal-history"
++    }
++    fn capabilities(&self) -> ModelCapabilities {
++        ModelCapabilities::default()
++    }
++    async fn complete(
++        &self,
++        _: &[Message],
++        _: &[ToolDef],
++        _: &RequestOptions,
++        _: Option<mpsc::Sender<StreamEvent>>,
++    ) -> Result<ModelResponse, ModelError> {
++        let first = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
++        let (content, stop_reason) = if first && self.tool_turn {
++            (
++                vec![ContentBlock::ToolUse {
++                    id: "call-1".into(),
++                    name: "echo".into(),
++                    input: json!({}),
++                }],
++                StopReason::ToolUse,
++            )
++        } else {
++            (
++                vec![ContentBlock::Text("original".into())],
++                self.stop.clone(),
++            )
++        };
++        Ok(ModelResponse {
++            content,
++            stop_reason,
++            usage: TokenUsage {
++                input_tokens: 2,
++                output_tokens: 1,
++                ..Default::default()
++            },
++            option_adjustments: vec![],
++        })
++    }
++}
++
++struct Rewrite;
++#[async_trait]
++impl Hook for Rewrite {
++    async fn after_model(&self, ctx: &mut ModelHookContext) -> HookAction {
++        ctx.response = Some(vec![ContentBlock::Text("rewritten".into())]);
++        HookAction::Continue
++    }
++}
++
++#[tokio::test]
++async fn terminal_snapshot_keeps_accepted_assistant_content_once() {
++    for stop in [StopReason::EndTurn, StopReason::MaxTokens] {
++        for rewrite in [false, true] {
++            let store = Arc::new(InMemorySessionStore::new());
++            let mut config = AgentConfig::builder("terminal-history", "fake/terminal-history")
++                .session_store(store.clone(), "history")
++                .build()
++                .unwrap();
++            if rewrite {
++                config = config.with_hook(Arc::new(Rewrite));
++            }
++            let adapter = Arc::new(FakeModelAdapter {
++                stop: stop.clone(),
++                tool_turn: false,
++                calls: AtomicUsize::new(0),
++            });
++            let (handle, mut events) =
++                AgentRun::start(config, "question".into(), adapter, ToolRegistry::new());
++            let mut terminal = None;
++            while let Some(event) = events.recv().await {
++                if let orchest::events::RuntimeEvent::RunCompleted {
++                    output,
++                    stop_reason,
++                } = event
++                {
++                    terminal = Some((output, stop_reason));
++                }
++            }
++            handle.wait().await;
++            let expected = if rewrite { "rewritten" } else { "original" };
++            assert_eq!(terminal, Some((json!(expected), stop.clone())));
++            let snapshot = store.load("history").await.unwrap().unwrap();
++            let assistants: Vec<_> = snapshot
++                .messages
++                .iter()
++                .filter(|m| m.role == Role::Assistant)
++                .collect();
++            assert_eq!(assistants.len(), 1, "stop={stop:?}, rewrite={rewrite}");
++            assert_eq!(
++                assistants[0].content,
++                vec![ContentBlock::Text(expected.into())]
++            );
++        }
++    }
++}
++
++struct Echo {
++    metadata: ToolMetadata,
++}
++#[async_trait]
++impl Tool for Echo {
++    fn name(&self) -> &str {
++        "echo"
++    }
++    fn description(&self) -> &str {
++        "Echo"
++    }
++    fn input_schema(&self) -> &JsonSchema {
++        &Value::Null
++    }
++    fn output_schema(&self) -> Option<&JsonSchema> {
++        None
++    }
++    fn metadata(&self) -> &ToolMetadata {
++        &self.metadata
++    }
++    async fn execute(&self, _: Value, _: &ToolContext) -> Result<ToolOutput, ToolError> {
++        Ok(ToolOutput::Immediate(json!({"ok":true})))
++    }
++}
++
++#[tokio::test]
++async fn tool_turn_and_terminal_turn_are_each_persisted_once() {
++    let store = Arc::new(InMemorySessionStore::new());
++    let config = AgentConfig::builder("tool-history", "fake/terminal-history")
++        .session_store(store.clone(), "history")
++        .build()
++        .unwrap();
++    let mut tools = ToolRegistry::new();
++    tools
++        .register(Arc::new(Echo {
++            metadata: ToolMetadata {
++                approval: Approval::Never,
++                ..Default::default()
++            },
++        }))
++        .unwrap();
++    let adapter = Arc::new(FakeModelAdapter {
++        stop: StopReason::EndTurn,
++        tool_turn: true,
++        calls: AtomicUsize::new(0),
++    });
++    let (handle, mut events) = AgentRun::start(config, "question".into(), adapter, tools);
++    while events.recv().await.is_some() {}
++    handle.wait().await;
++    let snapshot = store.load("history").await.unwrap().unwrap();
++    let assistants: Vec<_> = snapshot
++        .messages
++        .iter()
++        .filter(|m| m.role == Role::Assistant)
++        .collect();
++    assert_eq!(assistants.len(), 2);
++    assert!(
++        matches!(&assistants[0].content[..], [ContentBlock::ToolUse { id, .. }] if id == "call-1")
++    );
++    assert_eq!(
++        assistants[1].content,
++        vec![ContentBlock::Text("original".into())]
++    );
++}
+diff --git a/docs/hotfix/2026_12_02/issues/001-terminal-history/spec.md b/docs/hotfix/2026_12_02/issues/001-terminal-history/spec.md
+new file mode 100644
+index 0000000..cdc0e6d
+--- /dev/null
++++ b/docs/hotfix/2026_12_02/issues/001-terminal-history/spec.md
+@@ -0,0 +1,33 @@
++# 001 — Preserve terminal assistant history
++
++GitHub: [#376](https://github.com/jianantian/orchest/issues/376).
++
++## Background
++
++The public `RunHookContext.final_messages` contract describes final conversation
++history. A SQLite consumer started from an empty store completed with `stored`,
++but a new process observed only system/user messages in the saved snapshot.
++Failure evidence: `/tmp/orchest-verification-extended.vIEOAH/restart-resume.stdout.txt`.
++The cause is assistant append living only in `run_tool_and_handoff_phase`, after
++`run_one_step` has already returned on EndTurn/MaxTokens.
++
++## Goal / scope
++
++Append the accepted model response exactly once before terminal hook invocation
++for EndTurn and MaxTokens. Preserve hook-rewritten blocks and existing successful
++tool-turn behavior. Do not retain rejected/aborted model content or alter public APIs.
++
++## Acceptance Criteria
++
++- [x] When a no-tool EndTurn completes, the persisted snapshot contains its assistant content exactly once.
++- [x] When a no-tool MaxTokens response completes, the truncated assistant content is persisted exactly once and stop reason remains MaxTokens.
++- [x] When after_model rewrites accepted terminal content, only the rewritten content appears in the snapshot.
++- [x] When a response dispatches tools, each assistant ToolUse turn still occurs exactly once.
++- [x] When a separate process reopens SQLite, the resumed adapter receives original user and terminal assistant history; saved budget/history increase with the same run ID.
++
++## Plan
++
++1. Read `run/actor.rs`, `session/persistence_hook.rs`, `session/sqlite.rs`, public hook contexts, and existing run tests.
++2. Move accepted assistant-history append into the common post-model path before successful terminal hooks; remove the tool-phase-only append.
++3. Add public-API integration regression coverage for EndTurn/MaxTokens, hook rewrite, and exactly-once tool turns; prove it fails before the fix.
++4. Run the SQLite separate-process journey and the workspace test, clippy, fmt, and lint checks; add an Unreleased changelog entry.
+diff --git a/docs/hotfix/2026_12_02/issues/002-node-callback-lifecycle/spec.md b/docs/hotfix/2026_12_02/issues/002-node-callback-lifecycle/spec.md
+new file mode 100644
+index 0000000..c0eaee6
+--- /dev/null
++++ b/docs/hotfix/2026_12_02/issues/002-node-callback-lifecycle/spec.md
+@@ -0,0 +1,34 @@
++# 002 — Node callback lifecycle and streaming dispatch
++
++GitHub: [#377](https://github.com/jianantian/orchest/issues/377).
++
++## Background
++
++The installed TypeScript consumer completed a real DeepSeek request, invoked its
++JavaScript tool, emitted RunCompleted, then failed to exit within 120 seconds.
++Evidence: `/tmp/orchest-verification-extended.rZu5Us/typescript-binding-sync.stdout.txt`
++and `.exit.json`. Registered tool ThreadsafeFunctions retain the event loop.
++Code inspection also found `runStream` uses `Runtime::block_on` on the JavaScript
++thread, preventing queued JavaScript tool/event callbacks from running.
++
++## Goal / scope
++
++Fix only Node FFI lifecycle/delivery: idle registered handlers must not pin the
++Node event loop, and runStream must return promptly while keeping its event
++callback alive until the runtime finishes. No public JS/TS signature changes,
++no process.exit workaround in the verification consumer, and no runtime policy changes.
++
++## Acceptance Criteria
++
++- [x] A Node consumer registering a synchronous tool exits normally without explicit process.exit.
++- [x] Registering async tool/poll handlers also does not pin an idle process.
++- [x] runStream returns before the first callback, executes a real JavaScript tool callback, delivers exactly one RunCompleted, and exits normally.
++- [x] Installed TypeScript package runSync and runStream both pass the real-provider nonce/journal journey without force-exit.
++- [x] Workspace tests, clippy, fmt, and repo lint pass; Node child-process regressions fail before and pass after repair.
++
++## Plan
++
++1. Reproduce with bounded Node child processes and a local HTTP fixture only at the production provider boundary; keep these tests separate from live-provider proof.
++2. Unref registered tool handler TSFNs on the JS thread; leave the active streaming event TSFN referenced.
++3. Move runStream's event-forwarding work onto the shared async runtime so the JS event loop is free to execute callbacks.
++4. Rebuild the isolated npm package, run regressions and the live sync/stream journeys, then retain evidence after cleanup.
+diff --git a/docs/hotfix/2026_12_02/prd.md b/docs/hotfix/2026_12_02/prd.md
+new file mode 100644
+index 0000000..8c6a5ef
+--- /dev/null
++++ b/docs/hotfix/2026_12_02/prd.md
+@@ -0,0 +1,29 @@
++# Verification-blocking session and Node lifecycle repair
++
++## Background
++
++The verify-orchest real SQLite process-restart journey found that a normally
++completed run persists the original user history and consumed budget, but omits
++the final assistant response. `run_one_step` terminates before the tool phase,
++which is currently the only place appending assistant content.
++
++## Scope
++
++Preserve accepted, after-model-hook-rewritten assistant content in the durable
++conversation for normal EndTurn and truncated MaxTokens completions, before
++terminal hooks and snapshot persistence. Keep tool-turn history exactly once.
++Also repair Node FFI lifecycle: idle registered callbacks must not pin Node,
++and runStream must deliver callbacks without blocking the JS thread.
++No public JS/TS API or session schema changes, crash recovery, or v2 event-log redesign.
++
++## Success
++
++A separately started SQLite consumer recovers the original user and assistant
++messages, retains the run ID, continues with new input, and persists increased
++budget/history. Regression checks cover EndTurn, MaxTokens, and tool-turn duplication.
++
++## Issue
++
++- [001 — Terminal history](issues/001-terminal-history/spec.md)
++
++- [002 — Node callback lifecycle](issues/002-node-callback-lifecycle/spec.md), [#377](https://github.com/jianantian/orchest/issues/377).
+diff --git a/js/tests/agent-lifecycle.test.cjs b/js/tests/agent-lifecycle.test.cjs
+new file mode 100644
+index 0000000..b71114f
+--- /dev/null
++++ b/js/tests/agent-lifecycle.test.cjs
+@@ -0,0 +1,95 @@
++"use strict";
++
++const assert = require("node:assert/strict");
++const { spawn } = require("node:child_process");
++const http = require("node:http");
++const path = require("node:path");
++const test = require("node:test");
++
++const sdk = process.env.ORCHEST_NODE_TEST_PACKAGE || path.resolve(__dirname, "../..");
++
++function child(source) {
++  return new Promise((resolve, reject) => {
++    const proc = spawn(process.execPath, ["-e", source], { stdio: ["ignore", "pipe", "pipe"] });
++    let output = "";
++    let timedOut = false;
++    proc.stdout.on("data", (data) => { output += data; });
++    proc.stderr.on("data", (data) => { output += data; });
++    const timer = setTimeout(() => { timedOut = true; proc.kill("SIGKILL"); }, 5000);
++    proc.once("error", (error) => { clearTimeout(timer); reject(error); });
++    proc.once("exit", (code) => { clearTimeout(timer); resolve({ code, timedOut, output }); });
++  });
++}
++
++function setup() {
++  return `const { Agent } = require(${JSON.stringify(sdk)});
++    globalThis.agent = new Agent({ name: "lifecycle", model: "anthropic/claude-sonnet-4-6",
++      systemPrompt: "Use the tool", apiKey: "local-fixture", maxTokens: 256 });`;
++}
++
++test("registered JavaScript tool does not pin an idle process", async () => {
++  const result = await child(setup() + `
++    agent.registerToolWithHandler("echo", "Echo", {type:"object"}, () => ({ok:true}));
++    console.log("registered");`);
++  assert.equal(result.timedOut, false, result.output);
++  assert.equal(result.code, 0, result.output);
++  assert.match(result.output, /registered/);
++});
++
++test("registered async and poll handlers do not pin an idle process", async () => {
++  const result = await child(setup() + `
++    agent.registerAsyncToolWithHandler("echo", "Echo", {type:"object"},
++      () => ({job_id:"job"}), () => ({status:"completed", result:{ok:true}}));
++    console.log("registered");`);
++  assert.equal(result.timedOut, false, result.output);
++  assert.equal(result.code, 0, result.output);
++});
++
++test("runStream returns and delivers JavaScript tool and terminal callbacks", async () => {
++  let requests = 0;
++  const server = http.createServer(async (req, res) => {
++    for await (const _ of req) { /* drain the real adapter's request */ }
++    requests++;
++    res.writeHead(200, { "content-type": "text/event-stream" });
++    const emit = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
++    emit("message_start", { message: { usage: { input_tokens: 10 } } });
++    if (requests === 1) {
++      emit("content_block_start", { content_block: { type: "tool_use", id: "call-1", name: "echo" } });
++      emit("content_block_delta", { delta: { type: "input_json_delta", partial_json: "{}" } });
++      emit("content_block_stop", {});
++      emit("message_delta", { delta: { stop_reason: "tool_use" }, usage: { output_tokens: 3 } });
++    } else {
++      emit("content_block_start", { content_block: { type: "text" } });
++      emit("content_block_delta", { delta: { type: "text_delta", text: "ok" } });
++      emit("content_block_stop", {});
++      emit("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 2 } });
++    }
++    emit("message_stop", {});
++    res.end();
++  });
++  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
++  try {
++    const port = server.address().port;
++    const result = await child(`
++      const { Agent } = require(${JSON.stringify(sdk)});
++      globalThis.agent = new Agent({name:"stream", model:"anthropic/claude-sonnet-4-6",
++        systemPrompt:"Use echo", apiKey:"local-fixture", maxTokens:256,
++        apiUrl:"http://127.0.0.1:${port}/v1/messages"});
++      agent.registerToolWithHandler("echo", "Echo", {type:"object"}, () => {
++        console.log("tool-called"); return {ok:true};
++      });
++      agent.runStream("Use echo then finish", (event) => {
++        if (event.type === "run_completed") console.log("terminal:" + event.output);
++        if (event.type === "run_failed") console.error("failed:" + event.error);
++      });
++      console.log("returned");`);
++    assert.equal(result.timedOut, false, result.output);
++    assert.equal(result.code, 0, result.output);
++    assert.equal(requests, 2, result.output);
++    assert.match(result.output, /tool-called/);
++    assert.equal((result.output.match(/terminal:ok/g) || []).length, 1, result.output);
++    assert.ok(result.output.indexOf("returned") < result.output.indexOf("tool-called"), result.output);
++  } finally {
++    await new Promise((resolve) => server.close(resolve));
++  }
++});

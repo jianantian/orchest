@@ -45,12 +45,15 @@ pub fn build_adapter(
                 protocol: Protocol::Messages,
                 model: resolved.model,
                 catalog: resolved.catalog,
+                direct: false,
+                facts: resolved.facts,
             };
             let mut messages_config = config.clone();
             messages_config.api_url = Some(base);
-            crate::providers::anthropic::build_messages_adapter(
+            crate::providers::anthropic::build_with_policy(
                 &messages_config,
                 &messages_resolved,
+                crate::messages::ThinkingPolicy::AdaptiveUnlessBudget,
             )
         }
         Protocol::Chat => {
@@ -62,6 +65,8 @@ pub fn build_adapter(
                 protocol: Protocol::Chat,
                 model: resolved.model,
                 catalog: resolved.catalog,
+                direct: false,
+                facts: resolved.facts,
             };
             let mut chat_config = config.clone();
             chat_config.api_url = Some(base);

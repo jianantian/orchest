@@ -36,9 +36,7 @@ pub enum Protocol {
     Messages,
     /// OpenAI Chat Completions API (`/v1/chat/completions`).
     Chat,
-    /// OpenAI Responses API (`/v1/responses`). Parseable/routable identifier —
-    /// stateful, out of scope for Phases 1–2, no factory behind it (ADR "Caution
-    /// on Responses").
+    /// OpenAI Responses API (`/v1/responses`). Explicit only.
     Responses,
 }
 
@@ -139,6 +137,9 @@ pub struct ResolvedModel<'a> {
     /// `None` for dynamic-gateway models that cannot be enumerated statically.
     /// Catalog rows are `'static`, so an adapter can retain this.
     pub catalog: Option<&'static LlmModelEntry>,
+    /// Only direct public endpoints can use provider-specific legacy aliases.
+    pub direct: bool,
+    pub facts: &'a crate::ChatModelFacts,
 }
 
 /// Narrow, named extension surface for provider-specific behavior *within* a
@@ -154,6 +155,25 @@ pub struct ResolvedModel<'a> {
 /// **no** generic `modify_request(&mut body)` escape hatch: each hook's scope is
 /// its name.
 pub trait ProviderProfile: Send + Sync {
+    fn validate_functions(
+        &self,
+        _cx: &ResolvedModel<'_>,
+        level: ThinkingLevel,
+        _functions: bool,
+    ) -> Result<(), ModelError> {
+        if level == ThinkingLevel::Disabled {
+            return Err(ModelError::internal(
+                "Explicit none unsupported",
+                "unsupported_reasoning",
+            ));
+        }
+        Ok(())
+    }
+
+    fn chat_token_limit_field(&self) -> &'static str {
+        "max_tokens"
+    }
+
     /// Lower canonical request options (thinking level, sampling) onto the wire
     /// body, reporting any degradation as `OptionAdjustment`s. Default:
     /// Chat-canonical `reasoning_effort` lowering, with reasoning support read
@@ -174,6 +194,7 @@ pub trait ProviderProfile: Send + Sync {
         if options.thinking != ThinkingLevel::Off {
             let effort = match options.thinking {
                 ThinkingLevel::Off => unreachable!(),
+                ThinkingLevel::Disabled => "none",
                 ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
                 ThinkingLevel::Medium => "medium",
                 ThinkingLevel::High | ThinkingLevel::XHigh | ThinkingLevel::Max => "high",
@@ -302,6 +323,14 @@ pub trait ProviderProfile: Send + Sync {
         (None, None)
     }
 
+    /// Preserve mixed user content in a separate user message after tool results.
+    fn chat_content_after_results(&self) -> bool {
+        false
+    }
+    fn chat_input_audio(&self) -> bool {
+        false
+    }
+
     /// Whether the model accepts image input as canonical Chat `image_url`
     /// content parts. Encoding stays in the shared Chat core (it is the
     /// protocol-canonical OpenAI shape, not a dialect fork); the profile only
@@ -314,12 +343,10 @@ pub trait ProviderProfile: Send + Sync {
         ImageInputSupport::Unsupported { strict_error: None }
     }
 
-    /// Report the model's capabilities. Default: the catalog-driven canonical Chat
-    /// capabilities. Providers whose reasoning-capability detail (effort list,
-    /// budget/exclusion flags, replay-metadata, source, pricing, name-prefix
-    /// fallback) is not fully captured by the catalog override this.
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        canonical_chat_capabilities(cx, max_output_tokens)
+    /// Profiles supply provider-specific reasoning and cache capabilities.
+    /// Limits and prices come from the deployment snapshot.
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        canonical_chat_capabilities(cx)
     }
 
     // -- Messages-protocol hooks (used by the shared MessagesAdapter) -------
@@ -357,15 +384,8 @@ pub trait ProviderProfile: Send + Sync {
     }
 }
 
-/// Canonical Chat capabilities read from the catalog (the
-/// [`ProviderProfile::capabilities`] default). Reasoning support / context window
-/// come from `cx.catalog`; when absent (dynamic/unlisted models) reasoning is
-/// assumed unsupported and the context window unknown — providers with a
-/// name-prefix fallback override.
-pub fn canonical_chat_capabilities(
-    cx: &ResolvedModel<'_>,
-    max_output_tokens: u32,
-) -> ModelCapabilities {
+/// Canonical Chat capability report for the selected deployment.
+pub fn canonical_chat_capabilities(cx: &ResolvedModel<'_>) -> ModelCapabilities {
     let supports_reasoning = cx.catalog.map(|c| c.thinking.is_some()).unwrap_or(false);
     ModelCapabilities {
         streaming: true,
@@ -391,10 +411,10 @@ pub fn canonical_chat_capabilities(
             explicit_breakpoints: false,
             long_ttl: false,
         },
-        max_output_tokens: Some(max_output_tokens),
-        context_window_size: cx.catalog.map(|c| c.context_window),
+        max_output_tokens: cx.facts.max_output_tokens,
+        context_window_size: cx.facts.context_window_size,
         source: CapabilitySource::Static,
-        pricing: cx.catalog.and_then(|c| c.pricing.clone()),
+        pricing: cx.facts.pricing.clone(),
     }
 }
 
@@ -517,6 +537,7 @@ pub fn resolve_chat_preflight(
     cx: &ResolvedModel<'_>,
     options: &RequestOptions,
 ) -> Result<(RequestOptions, Vec<OptionAdjustment>), ModelError> {
+    profile.validate_functions(cx, options.thinking, false)?;
     let mut effective = options.clone();
     let mut adjustments = Vec::new();
 
@@ -729,7 +750,7 @@ static OPENAI_ENTRY: ProviderEntry = ProviderEntry {
     // normalize_chat_url appends `/v1/chat/completions`.
     default_base_url: "https://api.openai.com",
     default_api_key_env: "OPENAI_API_KEY",
-    protocols: &[Protocol::Chat],
+    protocols: &[Protocol::Chat, Protocol::Responses],
     protocol_aliases: &[],
     path_overrides: &[],
     extra_headers: &[],
@@ -769,6 +790,19 @@ static VOLCENGINE_ENTRY: ProviderEntry = ProviderEntry {
     )],
     build_adapter: crate::providers::volcengine::build_chat_adapter,
 };
+static ALIYUN_ENTRY: ProviderEntry = ProviderEntry {
+    name: "aliyun",
+    default_base_url: crate::defaults::aliyun_chat::API_URL,
+    default_api_key_env: crate::defaults::aliyun_chat::API_KEY_ENV,
+    protocols: &[Protocol::Chat],
+    protocol_aliases: &[],
+    path_overrides: &[],
+    extra_headers: &[],
+    // Qwen: OpenAI-compatible Chat with a binary enable_thinking dialect
+    // (+ thinking_budget) and reasoning_content SSE deltas.
+    profiles: &[(Protocol::Chat, &crate::providers::aliyun::ALIYUN_PROFILE)],
+    build_adapter: crate::providers::aliyun::build_chat_adapter,
+};
 
 static OPENROUTER_ENTRY: ProviderEntry = ProviderEntry {
     name: "openrouter",
@@ -790,6 +824,22 @@ static OPENROUTER_ENTRY: ProviderEntry = ProviderEntry {
         &crate::providers::openrouter::OPENROUTER_PROFILE,
     )],
     build_adapter: crate::providers::openrouter::build_chat_adapter,
+};
+
+static GO_ENTRY: ProviderEntry = ProviderEntry {
+    name: "opencode-go",
+    default_base_url: "https://opencode.ai/inference/go",
+    default_api_key_env: "OPENCODE_API_KEY",
+    protocols: &[Protocol::Chat, Protocol::Responses, Protocol::Messages],
+    protocol_aliases: &[],
+    path_overrides: &[
+        (Protocol::Chat, "/openai/v1/chat/completions"),
+        (Protocol::Responses, "/openai/v1/responses"),
+        (Protocol::Messages, "/anthropic/v1/messages"),
+    ],
+    extra_headers: &[],
+    profiles: &[],
+    build_adapter: crate::providers::opencode_go::build_chat_adapter,
 };
 
 static VERCEL_ENTRY: ProviderEntry = ProviderEntry {
@@ -883,7 +933,9 @@ static ALL_ENTRIES: &[&ProviderEntry] = &[
     &OPENAI_ENTRY,
     &DEEPSEEK_ENTRY,
     &VOLCENGINE_ENTRY,
+    &ALIYUN_ENTRY,
     &OPENROUTER_ENTRY,
+    &GO_ENTRY,
     &VERCEL_ENTRY,
     &FIREWORKS_ENTRY,
     &ANTHROPIC_ENTRY,
@@ -927,6 +979,13 @@ pub fn recognize_protocol(provider: &str, segment: &str) -> Option<Protocol> {
 /// protocols, falling back to the provider's first (preferred) protocol when the
 /// table's pick is unsupported. `Responses` is never auto-detected.
 pub fn auto_detect_protocol(entry: &ProviderEntry, model: &str) -> Option<Protocol> {
+    // Legacy Chat-first deployments with Responses retain Chat for bare IDs.
+    if entry
+        .protocols
+        .starts_with(&[Protocol::Chat, Protocol::Responses])
+    {
+        return Some(Protocol::Chat);
+    }
     let table_pick = if model.starts_with("claude-") {
         Protocol::Messages
     } else {
@@ -939,13 +998,24 @@ pub fn auto_detect_protocol(entry: &ProviderEntry, model: &str) -> Option<Protoc
     }
 }
 
-/// The protocol factory for `protocol`, or `None` when no factory exists yet
-/// (Messages is born in slice 005; Responses has no factory by design).
-pub fn protocol_factory(protocol: Protocol) -> Option<Box<dyn ProtocolFactory>> {
+pub struct ResponsesProtocolFactory;
+impl ProtocolFactory for ResponsesProtocolFactory {
+    fn protocol(&self) -> Protocol {
+        Protocol::Responses
+    }
+    fn create_adapter(
+        &self,
+        config: &ProviderConfig,
+        resolved: &ResolvedModel<'_>,
+    ) -> Result<Box<dyn ChatModel>, ProtocolError> {
+        (resolved.provider.build_adapter)(config, resolved)
+    }
+}
+pub fn protocol_factory(protocol: Protocol) -> Box<dyn ProtocolFactory> {
     match protocol {
-        Protocol::Chat => Some(Box::new(ChatProtocolFactory)),
-        Protocol::Messages => Some(Box::new(MessagesProtocolFactory)),
-        Protocol::Responses => None,
+        Protocol::Chat => Box::new(ChatProtocolFactory),
+        Protocol::Messages => Box::new(MessagesProtocolFactory),
+        Protocol::Responses => Box::new(ResponsesProtocolFactory),
     }
 }
 
@@ -964,6 +1034,8 @@ mod tests {
             protocol: Protocol::Chat,
             model,
             catalog: crate::catalog::find_model(model_id),
+            direct: true,
+            facts: &crate::ChatModelFacts::UNKNOWN,
         }
     }
 
@@ -995,6 +1067,8 @@ mod tests {
             protocol: Protocol::Chat,
             model: "made-up-model",
             catalog: None,
+            direct: true,
+            facts: &crate::ChatModelFacts::UNKNOWN,
         };
         let opts = RequestOptions {
             thinking: ThinkingLevel::High,

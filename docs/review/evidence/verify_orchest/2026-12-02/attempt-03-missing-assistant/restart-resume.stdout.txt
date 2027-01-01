@@ -1,0 +1,5 @@
+{"precondition":"missing_store_rejected"}
+{"identity":{"mode":"resume","pid":18504,"run_id":"5f571e82-8a75-4755-9363-8cd34bdde049"}}
+{"event":{"RunStarted":{"run_id":"5f571e82-8a75-4755-9363-8cd34bdde049"}}}
+{"event":{"ModelCallStarted":{"step":0}}}
+{"event":{"RunFailed":{"error":"persisted assistant history missing","kind":"Other"}}}

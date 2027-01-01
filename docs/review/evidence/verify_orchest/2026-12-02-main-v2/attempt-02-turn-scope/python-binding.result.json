@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "feature": "python-binding",
+  "reason": "list.index(x): x not in list"
+}

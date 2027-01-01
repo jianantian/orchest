@@ -4,12 +4,14 @@
 //! Anthropic, a shared `test_util.rs` mock-server helper reused by the other
 //! providers' tests).
 
+pub mod aliyun;
 pub mod anthropic;
 pub mod deepseek;
 pub mod elss;
 pub mod fireworks;
 pub mod minimax;
 pub mod openai;
+pub mod opencode_go;
 pub mod openrouter;
 pub mod vercel;
 pub mod volcengine;

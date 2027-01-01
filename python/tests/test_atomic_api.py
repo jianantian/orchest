@@ -7,6 +7,7 @@ import pytest
 
 class FakeNativeStream:
     def __init__(self, finalize_error: BaseException | None = None) -> None:
+        self.cancelled = False
         self.finished = False
         self.finalized = 0
         self.finalize_error = finalize_error
@@ -23,6 +24,9 @@ class FakeNativeStream:
         if self.finished:
             raise RuntimeError("ASR session is finishing or closed")
         self.chunks.append(audio)
+
+    def cancel(self) -> None:
+        self.cancelled = True
 
     def finish(self) -> None:
         self.finished = True
@@ -93,7 +97,7 @@ def test_realtime_callback_error_is_rethrown_by_wait(monkeypatch) -> None:
             sample_rate=16_000,
             on_event=on_event,
         )
-        assert native.finished
+        assert native.cancelled
         try:
             await stream.wait()
         except RuntimeError as error:
@@ -306,3 +310,91 @@ def test_events_are_delivered_with_kind(monkeypatch) -> None:
         "turn",
         "session_closed",
     ]
+
+
+def test_aliyun_asr_forwards_options_and_returns_upstream_error() -> None:
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    body = {"code": "BadWeight", "message": "热词权重无效", "request_id": "req-1"}
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.timeout = 5
+        thread = threading.Thread(target=server.handle_request, daemon=True)
+        thread.start()
+        with pytest.raises(orchest.ModelError) as caught:
+            orchest.transcribe(
+                b"audio", format="wav", provider="aliyun", model="qwen-audio-3.1-asr-flash",
+                api_key="test-key", api_url=f"http://127.0.0.1:{server.server_port}",
+                language="zh", options={"language_hints": ["zh", "en"], "vocabulary": {"x": 99}},
+            )
+        thread.join(timeout=5)
+    assert requests[0]["parameters"]["language_hints"] == ["zh", "en"]
+    assert requests[0]["parameters"]["vocabulary"] == {"x": 99}
+    error = caught.value
+    assert error.status == 400
+    assert error.upstream == {"code": body["code"], "message": body["message"], "body": body}
+
+
+def test_stream_cancel_signals_native_session(monkeypatch):
+    session = FakeNativeStream()
+
+    async def fake_start(*args, **kwargs):
+        return session
+
+    monkeypatch.setattr(orchest, "_start_asr_stream", fake_start)
+
+    async def run():
+        stream = await orchest.start_asr_stream(
+            format="pcm", sample_rate=16000, on_event=lambda event: None
+        )
+        stream.cancel()
+        assert session.cancelled and not session.finished
+
+    asyncio.run(run())
+
+
+def test_completion_retry_is_opt_in_and_bounded() -> None:
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    class Limited(BaseHTTPRequestHandler):
+        attempts = 0
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            type(self).attempts += 1
+            self.send_response(429)
+            self.send_header("Retry-After", "0")
+            self.end_headers()
+            self.wfile.write(b'{"error":{"type":"rate_limit_error"}}')
+
+    with HTTPServer(("127.0.0.1", 0), Limited) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for options, expected in [({}, 1), ({"retry": True}, 4)]:
+                Limited.attempts = 0
+                with pytest.raises(orchest.ModelError) as caught:
+                    orchest.complete(
+                        model="anthropic/claude-sonnet-4-6",
+                        user="hello",
+                        api_key="fixture",
+                        api_url=f"http://127.0.0.1:{server.server_port}",
+                        **options,
+                    )
+                assert caught.value.status == 429
+                assert Limited.attempts == expected
+        finally:
+            server.shutdown()
+            thread.join()

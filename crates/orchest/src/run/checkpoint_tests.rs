@@ -36,6 +36,7 @@ pub(super) enum Turn {
 /// A model that plays `turns` in order and records the messages of every
 /// call.
 pub(super) struct ScriptedModel {
+    attempts: Mutex<Vec<ModelAttempt>>,
     turns: Vec<Turn>,
     calls: AtomicUsize,
     seen: Mutex<Vec<Vec<Message>>>,
@@ -44,6 +45,7 @@ pub(super) struct ScriptedModel {
 impl ScriptedModel {
     pub(super) fn new(turns: Vec<Turn>) -> Arc<Self> {
         Arc::new(Self {
+            attempts: Mutex::default(),
             turns,
             calls: AtomicUsize::new(0),
             seen: Mutex::new(Vec::new()),
@@ -73,6 +75,10 @@ impl ModelAdapter for ScriptedModel {
         _options: &RequestOptions,
         _tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        self.attempts
+            .lock()
+            .unwrap()
+            .push(ModelAttempt::current().unwrap());
         self.seen.lock().unwrap().push(messages.to_vec());
         let index = self.calls.fetch_add(1, Ordering::SeqCst);
         let usage = TokenUsage {
@@ -303,8 +309,13 @@ async fn crash_mid_step_resumes_at_the_last_step_boundary() {
         kinds[0],
         SessionEventKind::StepInterrupted { step: 1 }
     ));
+    assert!(matches!(kinds[1], SessionEventKind::RunStarted { .. }));
     assert!(matches!(
         kinds[2],
+        SessionEventKind::ExecutionDescribed { .. }
+    ));
+    assert!(matches!(
+        kinds[3],
         SessionEventKind::StepStarted { step: 1 }
     ));
     assert!(after.projection().budget_used.tokens_used > boundary_budget.tokens_used);
@@ -495,20 +506,18 @@ async fn local_evidence_survives_resume_without_reusing_attempt_identity() {
         .unwrap();
     let capture = database.bind(storage.clone(), "observed");
     let cfg = config(&storage, "observed").with_session_evidence(capture.clone());
+    let initial = ScriptedModel::new(vec![Turn::Crash]);
+    let resumed = ScriptedModel::new(vec![Turn::Answer]);
     let (handle, rx) = AgentRun::start(
         cfg.clone(),
         "private prompt".into(),
-        ScriptedModel::new(vec![Turn::Crash]),
+        initial.clone(),
         ToolRegistry::new(),
     );
     drain(handle, rx).await;
-    let (handle, rx) = AgentRun::resume(
-        cfg,
-        ScriptedModel::new(vec![Turn::Answer]),
-        ToolRegistry::new(),
-    )
-    .await
-    .unwrap();
+    let (handle, rx) = AgentRun::resume(cfg, resumed.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
     drain(handle, rx).await;
 
     capture.read(None, 64).await.unwrap();
@@ -534,6 +543,8 @@ async fn local_evidence_survives_resume_without_reusing_attempt_identity() {
     assert_ne!(starts[0].0, starts[1].0);
     assert_eq!(starts[0].1, starts[1].1);
     assert_ne!(starts[0].2, starts[1].2);
+    assert_eq!(starts[0].2, initial.attempts.lock().unwrap()[0].attempt_id);
+    assert_eq!(starts[1].2, resumed.attempts.lock().unwrap()[0].attempt_id);
     assert!(!serde_json::to_string(&page.records)
         .unwrap()
         .contains("private prompt"));
@@ -571,7 +582,7 @@ async fn evidence_attempt_identity_survives_supervisor_restart() {
     let mut cfg = config(&storage, "restart").with_session_evidence(capture.clone());
     cfg.supervision_strategy = SupervisionStrategy::Restart { max_retries: 1 };
     let model = ScriptedModel::new(vec![Turn::Crash, Turn::Answer]);
-    let (run, events) = AgentRun::start(cfg, "prompt".into(), model, ToolRegistry::new());
+    let (run, events) = AgentRun::start(cfg, "prompt".into(), model.clone(), ToolRegistry::new());
     let live = drain(run, events).await;
     assert!(live
         .iter()
@@ -603,6 +614,14 @@ async fn evidence_attempt_identity_survives_supervisor_restart() {
     );
     assert_ne!(starts[0].3, starts[1].3);
     assert_ne!(starts[0].4, starts[1].4);
+    let observed: Vec<_> = model
+        .attempts
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|a| a.attempt_id)
+        .collect();
+    assert_eq!(observed, [starts[0].4, starts[1].4]);
 }
 
 #[cfg(feature = "session-evidence")]
@@ -638,5 +657,183 @@ async fn evidence_writer_contention_does_not_block_session_checkpoint_or_tool() 
         .unwrap();
     assert_eq!(*tool.marker_durable.lock().unwrap(), vec![true]);
     lock.execute_batch("ROLLBACK").unwrap();
-    assert!(capture.read(None, 64).await.unwrap().observed_drops > 0);
+    let reader = capture.authorize_attempts().await.unwrap();
+    assert!(reader.read(None, 64).await.unwrap().observed_drops > 0);
+}
+
+#[tokio::test]
+async fn steering_survives_compaction_and_resume() {
+    let store = Arc::new(InMemorySessionStore::new());
+    let id = "steering";
+    let mut cfg = config(&store, id);
+    cfg.model.spec.context_window_size = Some(4096);
+    cfg.runtime.compaction = Some(CompactionConfig {
+        threshold: 0.001,
+        recent_messages: 1,
+    });
+    let msg = |role, text: &str| Message {
+        role,
+        content: vec![ContentBlock::Text(text.into())],
+    };
+    let steer = msg(Role::System, "legacy steer");
+    let model = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::start_with_messages(
+        cfg,
+        vec![
+            msg(Role::User, "old"),
+            msg(Role::Assistant, "previous"),
+            steer.clone(),
+        ],
+        "new".into(),
+        model.clone(),
+        ToolRegistry::new(),
+    );
+    drain(run, rx).await;
+    assert!(model.seen()[0].contains(&steer));
+    assert_eq!(model.seen().len(), 2);
+    let log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    assert!(log.messages().contains(&steer));
+    let next = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(config(&store, id), next.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    assert_eq!(next.seen()[0], log.messages());
+}
+
+#[tokio::test]
+async fn keyed_instructions_replay_without_entering_summary_or_handoff() {
+    let store = Arc::new(InMemorySessionStore::new());
+    let id = "instructions";
+    store
+        .put_meta(&SessionMeta::new(id, "checkpoint-agent"))
+        .await
+        .unwrap();
+    let mut log = SessionLog::new();
+    let msg = |role, text: &str| Message {
+        role,
+        content: vec![ContentBlock::Text(text.into())],
+    };
+    let change = |key: &str, text: Option<&str>| SessionEventKind::InstructionChanged {
+        key: key.to_owned(),
+        text: text.map(str::to_owned),
+    };
+    let system = msg(Role::System, "system");
+    log.append_message(system.clone());
+    log.append(change("scope", Some("scope A")));
+    log.append(change("other", Some("independent")));
+    log.append(change("scope", Some("scope B")));
+    log.append_message(msg(Role::User, "old"));
+    log.append_message(msg(Role::Assistant, "done"));
+    let corrections = [msg(Role::User, "first"), msg(Role::User, "second")];
+    for message in &corrections {
+        log.append_message(message.clone());
+    }
+    store.append(id, log.events()).await.unwrap();
+    let mut cfg = config(&store, id);
+    cfg.model.spec.context_window_size = Some(4096);
+    cfg.runtime.compaction = Some(CompactionConfig {
+        threshold: 0.001,
+        recent_messages: 1,
+    });
+    let model = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    let calls = model.seen();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        &calls[0][..3],
+        &[
+            system.clone(),
+            msg(Role::System, "independent"),
+            msg(Role::System, "scope B")
+        ]
+    );
+    assert_eq!(calls[0], log.projection().model_messages());
+    let summary = json!(calls[1]).to_string();
+    for protected in ["scope A", "scope B", "independent", "first", "second"] {
+        assert!(!summary.contains(protected), "{summary}");
+    }
+    let mut log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    assert!(log.messages().windows(2).any(|w| w == corrections));
+    assert!(log
+        .projection()
+        .model_messages()
+        .contains(&msg(Role::System, "scope B")));
+    for _ in 0..2 {
+        log.append(change("scope", None));
+    }
+    store.append(id, log.unpersisted()).await.unwrap();
+    let next = ScriptedModel::new(vec![]);
+    let (run, rx) = AgentRun::resume(cfg, next.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(run, rx).await;
+    assert_eq!(next.seen()[0], log.projection().model_messages());
+    let mut log = SessionLog::from_events(stored(&store, id).await).unwrap();
+    let active = log.projection().model_messages();
+    assert!(active.contains(&msg(Role::System, "independent")));
+    assert!(!json!(active).to_string().contains("scope"));
+    let target = msg(Role::System, "target");
+    log.append(SessionEventKind::Handoff {
+        from_agent: "source".into(),
+        to_agent: "target".into(),
+        messages: vec![target.clone()],
+        budget_used: Default::default(),
+    });
+    let serialized = serde_json::to_vec(log.events()).unwrap();
+    let replay = SessionLog::from_events(serde_json::from_slice(&serialized).unwrap()).unwrap();
+    assert_eq!(log.projection(), replay.projection());
+    assert_eq!(replay.projection().model_messages(), [target]);
+}
+
+#[tokio::test]
+async fn check_condition_before_accepting_new_input() {
+    use crate::session::inspection::inspect_session;
+    let db = Arc::new(InMemorySessionStore::new());
+    let mut cfg = config(&db, "s");
+    let model = ScriptedModel::new(vec![]);
+    let (h, rx) = AgentRun::start(
+        cfg.clone(),
+        "first".into(),
+        model.clone(),
+        ToolRegistry::new(),
+    );
+    drain(h, rx).await;
+    cfg.resume_condition = inspect_session(db.as_ref(), "s").await.unwrap().observation;
+    assert!(cfg.resume_condition.is_some());
+    let lock = db.acquire_writer("s").await.unwrap();
+    assert!(matches!(
+        AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new()).await,
+        Err(SessionError::WriterConflict(_))
+    ));
+    drop(lock);
+    let (h, rx) = AgentRun::resume(cfg.clone(), model.clone(), ToolRegistry::new())
+        .await
+        .unwrap();
+    drain(h, rx).await;
+    let saved = stored(&db, "s").await;
+    assert!(matches!(
+        AgentRun::resume_with_input(
+            cfg.clone(),
+            "stale".into(),
+            model.clone(),
+            ToolRegistry::new()
+        )
+        .await,
+        Err(SessionError::StaleObservation)
+    ));
+    assert_eq!(stored(&db, "s").await, saved);
+    cfg.resume_condition = inspect_session(db.as_ref(), "s").await.unwrap().observation;
+    db.delete("s").await.unwrap();
+    db.put_meta(&SessionMeta::new("s", "agent")).await.unwrap();
+    db.append("s", &saved).await.unwrap();
+    assert!(matches!(
+        AgentRun::resume(cfg, model.clone(), ToolRegistry::new()).await,
+        Err(SessionError::StaleObservation)
+    ));
+    assert_eq!(stored(&db, "s").await, saved);
+    assert_eq!(model.seen().len(), 2);
 }

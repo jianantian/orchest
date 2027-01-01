@@ -2,12 +2,21 @@
 
 pub(crate) mod action_arbitration;
 pub(crate) mod actor;
+mod approval;
+mod attempt;
 pub mod cancel;
 pub(crate) mod compaction;
 pub(crate) mod config;
+pub mod context;
+mod context_budget;
+mod control;
+mod outcome;
+pub use control::{InputTicket, LiveInput, RunControlError};
+pub use outcome::{RunOutcome, RunOutcomeError};
 pub mod delivery;
 pub(crate) mod handle;
 pub(crate) mod helpers;
+pub(crate) mod input;
 pub mod llm_watcher;
 pub mod process;
 pub mod request;
@@ -19,11 +28,13 @@ pub mod watcher;
 pub(crate) mod webhook;
 
 pub use action_arbitration::{arbitrate_watcher_actions, ArbitratedActions};
+pub use attempt::{AttemptPurpose, ModelAttempt};
 pub use cancel::{CancelReason, CancelToken, Cancellation};
 pub use config::{
     AgentConfig, AgentConfigBuilder, AgentRun, ApprovalMode, CompactionConfig, ConfigError,
     ModelConfig, RepeatedFailureConfig, RunId, RunInput, RunInputError, RunState, RunStatus,
-    RuntimeConfig, SkillDisclosure, SkillsConfig, SubAgentRuntime, SupervisionStrategy,
+    RuntimeConfig, SkillDisclosure, SkillToolPolicy, SkillsConfig, SubAgentRuntime,
+    SupervisionStrategy,
 };
 pub use delivery::{DurableEventSink, EventDeliveryStats, DEFAULT_EVENT_CHANNEL_CAPACITY};
 pub use handle::{
@@ -241,7 +252,7 @@ impl AgentRun {
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
-        Self::resume_inner(config, None, model, registry).await
+        Self::resume_inner(config, None, model, registry, None).await
     }
 
     /// Resumes the run recorded in `config`'s session log and records `input`
@@ -258,17 +269,59 @@ impl AgentRun {
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
-        Self::resume_inner(config, Some(input.into_blocks()), model, registry).await
+        Self::resume_inner(config, Some(input.into_blocks()), model, registry, None).await
     }
 
-    async fn resume_inner(
-        config: AgentConfig,
-        input: Option<Vec<crate::model::ContentBlock>>,
+    /// Resume exactly one durable approval after re-inspecting the decision.
+    pub async fn continue_approval(
+        mut config: AgentConfig,
+        key: crate::session::approval::Key,
+        condition: crate::session::inspection::Observation,
         model: Arc<dyn ModelAdapter>,
         registry: ToolRegistry,
     ) -> Result<(RunHandle, EventReceiver), SessionError> {
+        config.resume_condition = Some(condition);
+        Self::resume_inner(config, None, model, registry, Some(key)).await
+    }
+    async fn resume_inner(
+        mut config: AgentConfig,
+        input: Option<Vec<crate::model::ContentBlock>>,
+        model: Arc<dyn ModelAdapter>,
+        registry: ToolRegistry,
+        approval_key: Option<crate::session::approval::Key>,
+    ) -> Result<(RunHandle, EventReceiver), SessionError> {
         let binding = SessionBinding::from_config(&config).ok_or(SessionError::NotConfigured)?;
-        let log = load_session_log(&binding).await?;
+        if config.session_writer.get().is_none() {
+            if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                config.session_writer = Arc::new(std::sync::OnceLock::from(writer));
+            }
+        }
+        let continuing = approval_key.is_some();
+        let log = if let Some(key) = approval_key {
+            let condition = config
+                .resume_condition
+                .take()
+                .ok_or(SessionError::StaleObservation)?;
+            approval::takeover(&binding, &config, key, condition).await?
+        } else if let Some(condition) = config.resume_condition.take() {
+            if config.session_writer.get().is_none() {
+                return Err(SessionError::UnsupportedCondition);
+            }
+            let reader = binding
+                .store
+                .guarded_reader()
+                .ok_or(SessionError::UnsupportedCondition)?;
+            let snapshot = reader
+                .snapshot(&binding.session_id)
+                .await
+                .map_err(|_| SessionError::StaleObservation)?;
+            snapshot.into_checked_log(&binding.session_id, &condition)?
+        } else {
+            load_session_log(&binding).await?
+        };
+        if !continuing && log.projection().approvals.current().is_some() {
+            return Err(SessionError::ApprovalRequired);
+        }
         let run_id = log.projection().run_id.unwrap_or_default();
         let (event_tx, event_rx) = mpsc::channel(delivery::RELAY_CHANNEL_CAPACITY);
         let request_bus = RequestBus::default();
@@ -282,7 +335,11 @@ impl AgentRun {
             event_tx,
             request_bus: request_bus.clone(),
             child_registry: child_registry.clone(),
-            resume: Some(ResumeState { log, input }),
+            resume: Some(ResumeState {
+                log,
+                input,
+                explicit: true,
+            }),
             initial_messages: vec![],
             initial_event_subs: vec![],
             watcher_wave_bus: None,
@@ -301,7 +358,9 @@ impl AgentRun {
 
 /// Reads a session's whole log from its store.
 pub(crate) async fn load_session_log(binding: &SessionBinding) -> Result<SessionLog, SessionError> {
-    binding.store.get_meta(&binding.session_id).await?;
+    if let Some(meta) = binding.store.get_meta(&binding.session_id).await? {
+        meta.check_schema()?;
+    }
     let events = binding.store.read(&binding.session_id, 1).await?;
     if events.is_empty() {
         return Err(SessionError::NotFound(binding.session_id.clone()));
@@ -325,3 +384,6 @@ mod events_tests;
 mod permission_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod preflight_tests;

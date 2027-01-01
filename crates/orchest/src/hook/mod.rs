@@ -94,6 +94,18 @@ pub trait Hook: Send + Sync {
     async fn before_model(&self, _ctx: &mut ModelHookContext) -> ModelHookAction {
         ModelHookAction::Continue
     }
+    /// Called once per step on local overflow with compaction enabled.
+    /// Remove optional material added by before_model. Keep the underlying
+    /// projection contiguous so it can be replaced without replaying hooks.
+    /// available is the estimated message capacity after tools and output.
+    async fn on_context_overflow(
+        &self,
+        _ctx: &mut ModelHookContext,
+        _available: u64,
+    ) -> ModelHookAction {
+        ModelHookAction::Continue
+    }
+
     async fn after_model(&self, _ctx: &mut ModelHookContext) -> HookAction {
         HookAction::Continue
     }

@@ -69,6 +69,7 @@ pub(crate) type SharedDeliveryStats = Arc<Mutex<EventDeliveryStats>>;
 /// Spawns the relay from `rx` to a new host channel of `capacity` and
 /// returns the host's receiver.
 pub(crate) fn spawn_relay(
+    final_tx: tokio::sync::watch::Sender<Option<super::RunOutcome>>,
     rx: mpsc::Receiver<RuntimeEvent>,
     capacity: usize,
     sink: Option<Arc<dyn DurableEventSink>>,
@@ -79,11 +80,12 @@ pub(crate) fn spawn_relay(
         capacity,
         ..EventDeliveryStats::default()
     }));
-    tokio::spawn(relay(rx, tx, sink, Arc::clone(&stats)));
+    tokio::spawn(relay(final_tx, rx, tx, sink, Arc::clone(&stats)));
     (host_rx, stats)
 }
 
 async fn relay(
+    final_tx: tokio::sync::watch::Sender<Option<super::RunOutcome>>,
     mut rx: mpsc::Receiver<RuntimeEvent>,
     tx: mpsc::Sender<RuntimeEvent>,
     sink: Option<Arc<dyn DurableEventSink>>,
@@ -91,8 +93,10 @@ async fn relay(
 ) {
     let mut seq = 0;
     let mut host_open = true;
+    let mut outcome = None;
     while let Some(event) = rx.recv().await {
         seq += 1;
+        super::RunOutcome::observe(&mut outcome, &event);
         if let Some(sink) = &sink {
             let appended = sink.append(seq, &event).await;
             let flushed = if needs_flush(&event) {
@@ -113,6 +117,10 @@ async fn relay(
             record_sink_error(&stats, &error);
         }
     }
+    // Publish only once, before primary EOF and after the final sink flush.
+    final_tx.send_replace(outcome);
+    drop(final_tx);
+    drop(tx);
 }
 
 /// Ledger and terminal events correspond to session log checkpoints; the

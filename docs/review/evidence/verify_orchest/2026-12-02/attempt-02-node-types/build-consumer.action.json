@@ -1,0 +1,13 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--manifest-path",
+    "/private/tmp/orchest-verification-extended.l3xyNr/scratch/consumer/Cargo.toml",
+    "--target-dir",
+    "/Users/emile/Develop/multivac-suite/orchest/target",
+    "--message-format=json"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796142762.020115
+}

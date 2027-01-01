@@ -1,0 +1,7 @@
+{
+  "wheel": "orchest_py-0.1.0-cp312-cp312-macosx_11_0_arm64.whl",
+  "wheel_sha256": "f5ddd5e1fe202cd0c659af7b2afe3354a5b17d11a774c4d7f3217c2317c5dca0",
+  "npm": "orchest-sdk-0.1.0.tgz",
+  "npm_sha256": "06c7f1ec64edb7f41df1f7e36ae6836e3517feae0c28e3302b8783ffd0ad6355",
+  "build": "local debug; not registry/release validation"
+}

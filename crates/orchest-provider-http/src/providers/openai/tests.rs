@@ -287,23 +287,24 @@ fn temperature_forwarded() {
 }
 
 #[test]
-fn max_tokens_override() {
-    let adapter = make_adapter("http://localhost");
-    let opts = RequestOptions {
-        thinking: ThinkingLevel::Off,
-        max_tokens: Some(8192),
-        ..Default::default()
-    };
-    let (body, _) = adapter
-        .request_body_for_test(&[], &[], &opts)
-        .expect("body");
-    assert_eq!(body["max_tokens"], 8192);
-
-    let opts_none = default_options();
-    let (body2, _) = adapter
-        .request_body_for_test(&[], &[], &opts_none)
-        .expect("body");
-    assert_eq!(body2["max_tokens"], 128);
+fn openai_profile_uses_completion_token_limit_at_default_and_custom_urls() {
+    for url in [
+        "https://api.openai.com/v1/chat/completions",
+        "https://gateway.example.com/v1/chat/completions",
+    ] {
+        let adapter = ChatAdapter::for_test("openai", "gpt-6.3-astra", url, 128);
+        for (max_tokens, expected) in [(None, 128), (Some(8192), 8192)] {
+            let options = RequestOptions {
+                max_tokens,
+                ..default_options()
+            };
+            let (body, _) = adapter
+                .request_body_for_test(&[], &[], &options)
+                .expect("body");
+            assert_eq!(body["max_completion_tokens"], expected);
+            assert!(body.get("max_tokens").is_none());
+        }
+    }
 }
 
 #[tokio::test]
@@ -405,11 +406,20 @@ fn assert_content_block_drop(adjustments: &[crate::OptionAdjustment], kind: &str
 }
 
 #[test]
-fn user_multimodal_block_drop_records_adjustment() {
+fn user_multimodal_blocks_keep_order() {
     let adapter = make_adapter("http://localhost");
     let messages = vec![Message {
         role: Role::User,
-        content: vec![ContentBlock::Text("look".into()), image_block()],
+        content: vec![
+            ContentBlock::Text("look".into()),
+            image_block(),
+            ContentBlock::Audio {
+                source: MediaSource::Base64 {
+                    media_type: "audio/wav".into(),
+                    data: "YQ==".into(),
+                },
+            },
+        ],
     }];
 
     let (body, adjustments) = adapter
@@ -418,8 +428,11 @@ fn user_multimodal_block_drop_records_adjustment() {
 
     let api_msgs = body["messages"].as_array().unwrap();
     assert_eq!(api_msgs[0]["role"], "user");
-    assert_eq!(api_msgs[0]["content"], "look", "image is not on the wire");
-    assert_content_block_drop(&adjustments, "image");
+    assert_eq!(
+        api_msgs[0]["content"],
+        json!([{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"https://example.com/x.png"}},{"type":"input_audio","input_audio":{"data":"YQ==","format":"wav"}}])
+    );
+    assert!(adjustments.is_empty());
 }
 
 #[test]
@@ -457,7 +470,7 @@ fn assistant_multimodal_block_drop_records_adjustment() {
 }
 
 #[test]
-fn user_text_alongside_tool_result_drop_records_adjustment() {
+fn user_text_after_tool_result_is_preserved() {
     let adapter = make_adapter("http://localhost");
     let messages = vec![Message {
         role: Role::User,
@@ -475,10 +488,11 @@ fn user_text_alongside_tool_result_drop_records_adjustment() {
         .expect("body");
 
     let api_msgs = body["messages"].as_array().unwrap();
-    assert_eq!(api_msgs.len(), 1, "only the wire tool message survives");
+    assert_eq!(api_msgs.len(), 2);
+    assert_eq!(api_msgs[1], json!({"role":"user","content":"extra note"}));
     assert_eq!(api_msgs[0]["role"], "tool");
     assert_eq!(api_msgs[0]["tool_call_id"], "call_1");
-    assert_content_block_drop(&adjustments, "text");
+    assert!(adjustments.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -491,7 +505,7 @@ use crate::protocol::{provider_entry, Protocol};
 fn openai_migrated_to_protocol_entry() {
     let entry = provider_entry("openai").expect("openai is a protocol entry");
     assert_eq!(entry.name, "openai");
-    assert_eq!(entry.protocols, &[Protocol::Chat]);
+    assert_eq!(entry.protocols, &[Protocol::Chat, Protocol::Responses]);
     assert_eq!(entry.default_api_key_env, "OPENAI_API_KEY");
     assert!(provider_entry("gemini").is_none());
 }
@@ -545,7 +559,7 @@ fn chat_url_append_is_idempotent() {
 }
 
 // ---------------------------------------------------------------------------
-// Capability facts: catalog canonical; name-prefix fallback for unlisted models.
+// Catalog facts and exact legacy aliases.
 // ---------------------------------------------------------------------------
 
 fn adapter_for(model: &str) -> ChatAdapter {
@@ -560,26 +574,21 @@ fn capabilities_read_from_catalog_for_listed_model() {
 }
 
 #[test]
-fn unlisted_model_falls_back_to_prefix_tables() {
+fn unlisted_model_has_no_window_or_price() {
     let reasoning = adapter_for("o3-mini");
     assert!(
         reasoning.capabilities().reasoning.supported,
-        "o3-mini reasoning via prefix fallback"
+        "o3-mini legacy reasoning support"
     );
-    assert_eq!(
-        reasoning.capabilities().context_window_size,
-        Some(128_000),
-        "unlisted context window via fallback default"
-    );
+    assert_eq!(reasoning.capabilities().context_window_size, None);
+    assert!(reasoning.capabilities().pricing.is_none());
 
     let non_reasoning = adapter_for("gpt-4o");
     assert!(!non_reasoning.capabilities().reasoning.supported);
 }
 
 #[tokio::test]
-async fn strict_image_request_still_drops_without_error() {
-    // Hotfix 2026-10-01 #319: the default `chat_image_input` keeps the C5 drop
-    // semantics for non-DeepSeek Chat providers — no Strict rejection.
+async fn strict_image_request_retains_user_image() {
     let api_url = serve_sse_once(
         r#"data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}
 
@@ -602,5 +611,49 @@ data: [DONE]
         .complete(&messages, &[], &opts, None)
         .await
         .expect("strict does not reject images for the default profile");
-    assert_content_block_drop(&response.option_adjustments, "image");
+    assert!(response.option_adjustments.is_empty());
+}
+
+#[test]
+fn chat_functions_preserve_omission_and_explicit_none() {
+    let adapter = ChatAdapter::for_test("openai", "gpt-5.4-mini", defaults::openai::API_URL, 128);
+    let tools = [crate::ToolDef {
+        name: "ping".into(),
+        description: "ping".into(),
+        input_schema: json!({"type":"object"}),
+    }];
+    for thinking in [ThinkingLevel::Off, ThinkingLevel::Disabled] {
+        let opts = RequestOptions {
+            thinking,
+            ..Default::default()
+        };
+        let (body, adjustments) = adapter.request_body_for_test(&[], &tools, &opts).unwrap();
+        assert!(adjustments.is_empty());
+        assert_eq!(body["tools"][0]["function"]["name"], "ping");
+        if thinking == ThinkingLevel::Off {
+            assert!(body.get("reasoning_effort").is_none());
+        } else {
+            assert_eq!(body["reasoning_effort"], "none");
+        }
+    }
+}
+
+#[test]
+fn luna_chat_requires_explicit_none_for_functions() {
+    let adapter = ChatAdapter::for_test("openai", "gpt-6-luna", defaults::openai::API_URL, 128);
+    let tools = [crate::ToolDef {
+        name: "ping".into(),
+        description: "ping".into(),
+        input_schema: json!({"type":"object"}),
+    }];
+    let mut options = default_options();
+    assert!(adapter
+        .request_body_for_test(&[], &tools, &options)
+        .is_err());
+    options.thinking = ThinkingLevel::Disabled;
+    let (body, _) = adapter
+        .request_body_for_test(&[], &tools, &options)
+        .unwrap();
+    assert_eq!(body["reasoning_effort"], "none");
+    assert_eq!(body["tools"][0]["function"]["name"], "ping");
 }

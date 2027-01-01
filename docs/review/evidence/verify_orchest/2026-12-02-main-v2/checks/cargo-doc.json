@@ -1,0 +1,13 @@
+{
+  "command": [
+    "cargo",
+    "doc",
+    "--locked",
+    "--workspace",
+    "--no-deps"
+  ],
+  "exit_code": 0,
+  "started_at": 1796145285.490844,
+  "finished_at": 1796145286.077151,
+  "RUSTDOCFLAGS": "-D warnings"
+}

@@ -1,0 +1,31 @@
+{
+  "root": "/Users/emile/Develop/multivac-suite/orchest",
+  "source_sha256": "b8e152055aff825085f9846e721a5c785270e04952177674d5048e5d391e96b3",
+  "binaries": {
+    "session_persist_resume": "5bd7f9e740825981b060442392ab3d4021b21cc68f829321b7cb8839168ce525",
+    "code_execution_executor": "b55fc61b19eb0507ba57443a1ae67808e2b355fcd974d7cc47217227ba872ac2",
+    "approval_when_risky_side_effect": "b43cab60315b8b79841a6a98c0cf6ac68089086352cd4c8211a4286a9fd97cdb",
+    "tool_search_discovery": "a30f685f999ce0d6bdc724daf5a4828f28eb9cf454354e59a63490abf3d54640"
+  },
+  "artifacts": {
+    "scratch/bin/verify-orchest-consumer": "f47523db1d253c4dc898c2870091ad2b4738bfba9ad5e379982f0765c9a4df06",
+    "scratch/binding.py": "6356cbb33a27395a8d411a00f8d6dc55de2cabe7fa82d45fbb6c1ec2e5f7e0eb",
+    "scratch/typescript/dist/binding.js": "fdea6f46d5841e404ae92b9b7fc767cbb93cec172f4b9f1bd1b09577cf76f351",
+    "scratch/typescript/binding.ts": "6198556d95f357747f88894a2d0077eb295035010e758c3bcf885104b6d94198",
+    "scratch/typescript/node_modules/@orchest/sdk/package.json": "735b2c7f2843f5ace8c608b4d8a0c6abb6363ec5ae0bebfdac840c8ab360867e",
+    "scratch/typescript/node_modules/@orchest/sdk/orchest_node.node": "ee66d1f7026ce1341d61e3bd2ad4970bd8799495de7fa8c872c3eb881cd397ca",
+    "scratch/typescript/node_modules/@orchest/sdk/js/types.d.ts": "bf70e3e1d1dc1fed2bb239ebf27f37fa2bd14aa8d6aa61952ce7b2e0c8265657",
+    "scratch/typescript/node_modules/@orchest/sdk/js/index.js": "e2f1849f85be3f996ee6e2294b4fec52a2de3aa1d47e31ad64973f7ac011b957",
+    "scratch/typescript/node_modules/@orchest/sdk/js/native.d.ts": "4b5d716934b5e8615383ebdf962ef05739348201a400f19005c249185137a60a",
+    "scratch/typescript/node_modules/@orchest/sdk/js/public.d.ts": "84eecca6b7ef6607865104463fa055b8d2527852ef0062a873ba6a6df0146954",
+    "scratch/typescript/node_modules/@orchest/sdk/js/index.d.ts": "62524775509d15b46a5ce46d6fb71bb2281fb19e5a7b6483f9fecd9fa992ee9f",
+    "scratch/venv/lib/python3.12/site-packages/orchest/__init__.pyi": "f09ad44ee4b12d4ca105e4c559cd7f241b266936cc3b4dbdc01af95b04f4d903",
+    "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.pyi": "0307d04db2f81d8abd2f4e682cb1894dfddc8e8362c48ae06bc4efdaf878b30a",
+    "scratch/venv/lib/python3.12/site-packages/orchest/__init__.py": "2a9c8fb3932a9acb8917ccfaaf251cc528ee3820218f13536d530f04f1779e71",
+    "scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.cpython-312-darwin.so": "ff8bdf33237dfdb7a77633298a582aba951c6b1dfb58760d7176eaba5b755225",
+    "scratch/venv/lib/python3.12/site-packages/orchest/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.py": "52a9f63df58eddb6ee64dc08fbb3e1cb864dc83d71685bc5ec0c148612aa8d95"
+  },
+  "extended": true,
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+}

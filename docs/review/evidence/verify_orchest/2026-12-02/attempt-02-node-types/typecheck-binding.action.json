@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/emile/Develop/multivac-suite/orchest/node_modules/.bin/tsc",
+    "--strict",
+    "--module",
+    "node16",
+    "--moduleResolution",
+    "node16",
+    "--target",
+    "ES2022",
+    "--typeRoots",
+    "/Users/emile/Develop/multivac-suite/orchest/node_modules/@types",
+    "--outDir",
+    "dist",
+    "binding.ts"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.l3xyNr/scratch/typescript",
+  "started_at": 1796142896.502236
+}

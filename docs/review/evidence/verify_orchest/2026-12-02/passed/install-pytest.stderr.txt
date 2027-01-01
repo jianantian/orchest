@@ -1,0 +1,11 @@
+Using Python 3.12.0 environment at: /private/tmp/orchest-verification-extended.opuF4b/scratch/venv
+Resolved 5 packages in 705ms
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Prepared 5 packages in 343ms
+Installed 5 packages in 5ms
+ + iniconfig==2.3.1
+ + packaging==26.4
+ + pluggy==1.7.0
+ + pygments==2.21.0
+ + pytest==9.2.0

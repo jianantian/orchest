@@ -323,7 +323,7 @@ fn with_builtin_registers_aliyun_asr_dialect() {
         .expect("aliyun streaming ASR is registered under the stream feature");
     assert_eq!(
         picked.descriptor.model.as_ref(),
-        "qwen-audio-3.0-asr-flash-streaming"
+        "qwen-audio-3.1-asr-flash-streaming"
     );
 }
 
@@ -405,7 +405,7 @@ fn with_builtin_registers_aliyun_one_shot_asr_without_replacing_stream_default()
         let default = reg.asr().provider("aliyun").select().unwrap();
         assert_eq!(
             default.descriptor.model.as_ref(),
-            "qwen-audio-3.0-asr-flash-streaming"
+            "qwen-audio-3.1-asr-flash-streaming"
         );
         assert!(default.descriptor.default_for_provider);
     }
@@ -541,7 +541,13 @@ fn aliyun_asr_lists_multiple_catalog_models() {
     let models: Vec<_> = list.iter().map(|e| e.descriptor.model.as_ref()).collect();
     assert!(models.contains(&"fun-asr-realtime"));
     assert!(models.contains(&"qwen-audio-3.0-asr-flash-streaming"));
-    assert!(list.len() >= 2);
+    assert!(models.contains(&"qwen-audio-3.1-asr-flash-streaming"));
+    assert_eq!(
+        list.iter()
+            .filter(|e| e.descriptor.default_for_provider)
+            .count(),
+        1
+    );
 }
 
 #[cfg(feature = "stream")]
@@ -551,7 +557,7 @@ fn aliyun_asr_provider_select_returns_qwen_streaming_default() {
     let picked = reg.asr().provider("aliyun").select().unwrap();
     assert_eq!(
         picked.descriptor.model.as_ref(),
-        "qwen-audio-3.0-asr-flash-streaming"
+        "qwen-audio-3.1-asr-flash-streaming"
     );
     assert!(picked.descriptor.default_for_provider);
     // the retiring Fun-ASR Realtime row still resolves by id
@@ -593,6 +599,36 @@ fn gen_volcengine_provider_select_defaults_to_seedream_image() {
         "doubao-seedream-5-0-260128"
     );
     assert!(picked.descriptor.default_for_provider);
+}
+
+#[test]
+fn explicit_generation_rejects_invalid_or_unavailable_outputs() {
+    use orchest_protocol::ErrorCode;
+    use orchest_provider::gen;
+
+    let cfg = ProviderConfig::new("minimax", "Private/Model:v2").with_api_key("test");
+    assert_eq!(
+        gen::build(&cfg, Modality::Video, None).err().unwrap().code,
+        ErrorCode::NoMatchingProvider
+    );
+    let blank = ProviderConfig::new("volcengine", "  ");
+    assert_eq!(
+        gen::build(&blank, Modality::Video, None)
+            .err()
+            .unwrap()
+            .code,
+        ErrorCode::InvalidRequest
+    );
+    #[cfg(not(feature = "http"))]
+    assert!(gen::build(&cfg, Modality::Audio, None).is_err());
+    #[cfg(feature = "visual")]
+    {
+        let cfg = ProviderConfig::new("volcengine", "Private/Model:v2").with_api_key("test");
+        assert!(gen::build(&cfg, Modality::Video, Some("image")).is_err());
+        let video = gen::build(&cfg, Modality::Video, Some("video")).unwrap();
+        assert_eq!(video.descriptor().output_modalities, [Modality::Video]);
+        assert_eq!(video.model_name(), "Private/Model:v2");
+    }
 }
 
 #[cfg(all(feature = "http", feature = "stream", feature = "visual"))]

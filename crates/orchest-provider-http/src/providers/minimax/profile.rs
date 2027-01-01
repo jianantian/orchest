@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use crate::protocol::{ProviderProfile, ResolvedModel};
 use crate::{
-    CacheCapability, CapabilitySource, ContentBlock, MediaSource, ModelCapabilities, ModelPricing,
+    CacheCapability, CapabilitySource, ContentBlock, MediaSource, ModelCapabilities,
     OptionAdjustment, ReasoningCapability, Role, ThinkingLevel,
 };
 
@@ -23,17 +23,8 @@ pub struct MinimaxProfile;
 pub static MINIMAX_PROFILE: MinimaxProfile = MinimaxProfile;
 
 impl MinimaxProfile {
-    fn supports_adaptive(model: &str) -> bool {
-        model.starts_with("MiniMax-M3")
-    }
-
-    fn context_window(model: &str) -> u64 {
-        // `llm/desc.md:21-29` 模型表:M3 1M,M2 系列 204_800。
-        if model.starts_with("MiniMax-M3") {
-            1_000_000
-        } else {
-            204_800
-        }
+    fn supports_adaptive(cx: &ResolvedModel<'_>) -> bool {
+        cx.direct && cx.model == "MiniMax-M3"
     }
 
     /// `None` for source kinds added to the protocol later (`MediaSource` is
@@ -84,7 +75,7 @@ impl ProviderProfile for MinimaxProfile {
     }
 
     fn messages_supports_adaptive(&self, cx: &ResolvedModel<'_>) -> bool {
-        Self::supports_adaptive(cx.model)
+        Self::supports_adaptive(cx)
     }
 
     /// `Authorization: Bearer ${api_key}`(锚点 `llm/api.md:1354-1362`)。
@@ -177,8 +168,8 @@ impl ProviderProfile for MinimaxProfile {
         }
     }
 
-    fn capabilities(&self, cx: &ResolvedModel<'_>, max_output_tokens: u32) -> ModelCapabilities {
-        let supports_adaptive = Self::supports_adaptive(cx.model);
+    fn capabilities(&self, cx: &ResolvedModel<'_>) -> ModelCapabilities {
+        let supports_adaptive = Self::supports_adaptive(cx);
         let efforts = if supports_adaptive {
             vec![
                 ThinkingLevel::Off,
@@ -213,11 +204,10 @@ impl ProviderProfile for MinimaxProfile {
                 explicit_breakpoints: true,
                 long_ttl: true,
             },
-            max_output_tokens: Some(max_output_tokens),
-            context_window_size: Some(Self::context_window(cx.model)),
+            max_output_tokens: cx.facts.max_output_tokens,
+            context_window_size: cx.facts.context_window_size,
             source: CapabilitySource::Static,
-            // Minimax catalog 暂无定价数据;返回零成本占位。
-            pricing: Some(ModelPricing::flat_text("USD", 0.0, 0.0)),
+            pricing: cx.facts.pricing.clone(),
         }
     }
 }

@@ -15,17 +15,24 @@ mod asr_stream;
 mod atomic;
 mod decision;
 mod error;
+mod evidence;
+mod gen;
+mod run_stream;
+mod tts;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use napi::threadsafe_function::{
     ErrorStrategy, ThreadSafeCallContext, ThreadsafeFunction, ThreadsafeFunctionCallMode,
 };
+use napi::Env;
 use napi_derive::napi;
+use orchest::bindings::run::{BindingAgent, BindingRunSlot};
+use orchest::bindings::tools::{agent_tool, write_file_tool};
+use run_stream::{run_error, NativeRun, SessionOptions};
 use serde_json::Value;
-use tokio::sync::Mutex as TokioMutex;
 
 use orchest::bindings::{
     budget_config_from_binding, messages_from_wire_values, parse_binding_approval,
@@ -37,7 +44,7 @@ use orchest::model::{
     RequestOptions as RustRequestOptions, ThinkingLevel,
 };
 use orchest::run::{
-    AgentConfig, AgentRun, ModelConfig, RetryPolicy, RunHandle, RunInput, SkillDisclosure,
+    AgentConfig, AgentRun, ModelConfig, RetryPolicy, RunInput, SkillDisclosure, SkillToolPolicy,
     SkillsConfig,
 };
 use orchest::tool::async_job::{JobHandle, JobStatus, PollFn};
@@ -102,6 +109,9 @@ pub struct AgentOptions {
     pub system_prompt: String,
     pub skills_dir: Option<String>,
     pub skill_disclosure: Option<bool>,
+    pub allowed_skills: Option<Vec<String>>,
+    pub skill_tool_policy: Option<String>,
+    pub result_schema: Option<Value>,
     pub api_key: Option<String>,
     pub api_key_env: Option<String>,
     pub api_url: Option<String>,
@@ -443,11 +453,14 @@ pub struct Agent {
     request_options: RustRequestOptions,
     skills_dir: Option<String>,
     skill_disclosure: Option<bool>,
+    allowed_skills: Option<Vec<String>>,
+    skill_tool_policy: SkillToolPolicy,
+    result_schema: Option<Value>,
     budget: Option<BudgetOptions>,
     approval_mode: Option<String>,
     retry: Option<bool>,
-    tools: Vec<Arc<dyn Tool>>,
-    run_handle: Arc<TokioMutex<Option<RunHandle>>>,
+    tools: Mutex<Vec<Arc<dyn Tool>>>,
+    run_slot: BindingRunSlot,
 }
 
 #[napi]
@@ -470,18 +483,27 @@ impl Agent {
                 .unwrap_or_default(),
             skills_dir: options.skills_dir,
             skill_disclosure: options.skill_disclosure,
+            allowed_skills: options.allowed_skills,
+            result_schema: options.result_schema,
+            skill_tool_policy: options
+                .skill_tool_policy
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(napi::Error::from_reason)?
+                .unwrap_or_default(),
             budget: options.budget,
             approval_mode: options.approval_mode,
             retry: options.retry,
-            tools: Vec::new(),
-            run_handle: Arc::new(TokioMutex::new(None)),
+            tools: Mutex::new(Vec::new()),
+            run_slot: BindingRunSlot::default(),
         })
     }
 
     /// Register a tool with schema only (no handler — tool calls will error).
     /// For tools with handlers, use `registerToolWithHandler`.
     #[napi]
-    pub fn register_tool(&mut self, options: ToolRegistration) -> napi::Result<()> {
+    pub fn register_tool(&self, options: ToolRegistration) -> napi::Result<()> {
         let resolved = parse_binding_approval(options.approval.as_deref(), Approval::Never);
         let execution_mode = parse_execution_mode_node(
             options.execution_mode.as_deref(),
@@ -506,7 +528,7 @@ impl Agent {
             },
         };
 
-        self.tools.push(Arc::new(tool));
+        self.push_tool(Arc::new(tool))?;
         Ok(())
     }
 
@@ -518,7 +540,8 @@ impl Agent {
     )]
     #[allow(clippy::too_many_arguments)] // justified: NAPI binding mirrors JS API surface
     pub fn register_tool_with_handler(
-        &mut self,
+        &self,
+        env: Env,
         name: String,
         description: String,
         input_schema: serde_json::Value,
@@ -534,11 +557,7 @@ impl Agent {
         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
         let execution_mode = execution_mode_from_options(options.as_ref())?;
 
-        let tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
-            .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
-                let js_value = ctx.env.to_js_value(&ctx.value)?;
-                Ok(vec![js_value])
-            })?;
+        let tsfn = tool_callback(&env, handler)?;
 
         let tool = JsTool {
             name: name.clone(),
@@ -554,7 +573,7 @@ impl Agent {
             handler: tsfn,
         };
 
-        self.tools.push(Arc::new(tool));
+        self.push_tool(Arc::new(tool))?;
         Ok(())
     }
 
@@ -568,7 +587,8 @@ impl Agent {
     )]
     #[allow(clippy::too_many_arguments)] // justified: napi-rs exposes the JavaScript registration API as positional arguments.
     pub fn register_async_tool_with_handler(
-        &mut self,
+        &self,
+        env: Env,
         name: String,
         description: String,
         input_schema: serde_json::Value,
@@ -585,17 +605,8 @@ impl Agent {
         let resolved = parse_binding_approval(approval_str.as_deref(), Approval::Never);
         let execution_mode = execution_mode_from_options(options.as_ref())?;
 
-        let handler_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = handler
-            .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
-                let js_value = ctx.env.to_js_value(&ctx.value)?;
-                Ok(vec![js_value])
-            })?;
-
-        let poll_tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = poll_handler
-            .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
-                let js_value = ctx.env.to_js_value(&ctx.value)?;
-                Ok(vec![js_value])
-            })?;
+        let handler_tsfn = tool_callback(&env, handler)?;
+        let poll_tsfn = tool_callback(&env, poll_handler)?;
 
         let tool = JsAsyncTool {
             name,
@@ -612,8 +623,79 @@ impl Agent {
             poll_handler: poll_tsfn,
         };
 
-        self.tools.push(Arc::new(tool));
+        self.push_tool(Arc::new(tool))?;
         Ok(())
+    }
+
+    /// Register a configured Agent as a tool.
+    #[napi]
+    pub fn register_agent_tool(
+        &self,
+        name: String,
+        description: String,
+        agent: &Agent,
+        input_key: Option<String>,
+    ) -> napi::Result<()> {
+        let agent = agent.prepare_agent()?;
+        let tool = agent_tool(&name, &description, agent, input_key).map_err(|error| {
+            napi::Error::from_reason(format!("failed to build sub-agent tool: {error}"))
+        })?;
+        self.push_tool(tool)
+    }
+
+    /// Register the shared built-in write_file tool. Approval defaults to always.
+    #[napi]
+    pub fn register_write_file_tool(&self, approval: Option<String>) -> napi::Result<()> {
+        self.push_tool(write_file_tool(approval.as_deref()))
+    }
+
+    #[napi(js_name = "_startRun")]
+    pub async fn start_run(
+        &self,
+        input: String,
+        messages: Option<Vec<Value>>,
+        session: Option<SessionOptions>,
+        evidence: Option<evidence::NativeEvidenceStore>,
+    ) -> napi::Result<NativeRun> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let session = session
+            .map(SessionOptions::into_binding)
+            .transpose()
+            .map_err(run_error)?
+            .map(|options| options.with_evidence(evidence.map(|store| store.0)));
+        let agent = self.prepare_agent()?;
+        let initial_messages = parse_messages(messages)?;
+        let stream = reservation
+            .start(agent, RunInput::text(input), initial_messages, session)
+            .await
+            .map_err(run_error)?;
+        Ok(NativeRun {
+            stream: Arc::new(stream),
+        })
+    }
+
+    #[napi(js_name = "_resumeSession")]
+    pub async fn resume_session(
+        &self,
+        session: Option<SessionOptions>,
+        input: Option<String>,
+        evidence: Option<evidence::NativeEvidenceStore>,
+    ) -> napi::Result<NativeRun> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let session = session
+            .ok_or_else(|| run_error(orchest::session::SessionError::NotConfigured.into()))?;
+        let session = session
+            .into_binding()
+            .map_err(run_error)?
+            .with_evidence(evidence.map(|store| store.0));
+        let agent = self.prepare_agent()?;
+        let stream = reservation
+            .resume(agent, session, input.map(RunInput::text))
+            .await
+            .map_err(run_error)?;
+        Ok(NativeRun {
+            stream: Arc::new(stream),
+        })
     }
 
     #[napi]
@@ -621,59 +703,35 @@ impl Agent {
         &self,
         input: String,
         messages: Option<Vec<Value>>,
-    ) -> napi::Result<Vec<serde_json::Value>> {
-        let config = self.build_config()?;
-
-        let mut registry = ToolRegistry::new();
-        for tool in &self.tools {
-            registry
-                .register(Arc::clone(tool))
-                .map_err(|e| napi::Error::from_reason(format!("{e}")))?;
-        }
-
-        let model: Arc<dyn orchest::model::ModelAdapter> = Arc::from(
-            create_adapter_from_config(self.provider_config())
-                .map_err(|e| napi::Error::from_reason(format!("failed to create model: {e}")))?,
-        );
-
-        let initial_messages = messages_from_wire_values(messages.unwrap_or_default())
-            .map_err(|e| napi::Error::from_reason(format!("invalid `messages` entry: {e}")))?;
-        let run_handle_ref = Arc::clone(&self.run_handle);
-
-        let (handle, mut event_rx) = AgentRun::start_with_messages(
+    ) -> napi::Result<Vec<Value>> {
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let BindingAgent {
+            config,
+            model,
+            registry,
+        } = self.prepare_agent()?;
+        let initial_messages = parse_messages(messages)?;
+        let (handle, mut events) = AgentRun::start_with_messages(
             config,
             initial_messages,
             RunInput::text(input),
             model,
             registry,
         );
-
-        {
-            let mut guard = run_handle_ref.lock().await;
-            *guard = Some(handle);
-        }
-
-        let mut events = Vec::new();
-        while let Some(event) = event_rx.recv().await {
-            events.push(event);
-        }
-
-        {
-            let mut guard = run_handle_ref.lock().await;
-            if let Some(h) = guard.take() {
-                h.wait().await;
-            }
-        }
+        let run = reservation.attach(handle);
 
         let mut result = Vec::new();
-        for event in &events {
-            // Target-language glue remains here: core produces JSON, napi converts it to JS values.
-            let value = runtime_event_to_wire_value(event)
-                .map_err(|e| napi::Error::from_reason(format!("serialize error: {e}")))?;
-            result.push(value);
+        while let Some(event) = events.recv().await {
+            result.push(event);
         }
-
-        Ok(result)
+        run.join().await;
+        result
+            .iter()
+            .map(|event| {
+                runtime_event_to_wire_value(event)
+                    .map_err(|error| napi::Error::from_reason(format!("serialize error: {error}")))
+            })
+            .collect()
     }
 
     #[napi(
@@ -685,67 +743,49 @@ impl Agent {
         on_event: napi::JsFunction,
         messages: Option<Vec<Value>>,
     ) -> napi::Result<()> {
-        let config = self.build_config()?;
-
-        let mut registry = ToolRegistry::new();
-        for tool in &self.tools {
-            registry
-                .register(Arc::clone(tool))
-                .map_err(|e| napi::Error::from_reason(format!("{e}")))?;
-        }
-
-        let model: Arc<dyn orchest::model::ModelAdapter> = Arc::from(
-            create_adapter_from_config(self.provider_config())
-                .map_err(|e| napi::Error::from_reason(format!("failed to create model: {e}")))?,
-        );
-
-        let initial_messages = messages_from_wire_values(messages.unwrap_or_default())
-            .map_err(|e| napi::Error::from_reason(format!("invalid `messages` entry: {e}")))?;
-
+        let reservation = self.run_slot.reserve().map_err(run_error)?;
+        let BindingAgent {
+            config,
+            model,
+            registry,
+        } = self.prepare_agent()?;
+        let initial_messages = parse_messages(messages)?;
         let tsfn: ThreadsafeFunction<Value, ErrorStrategy::Fatal> = on_event
             .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
                 let js_value = ctx.env.to_js_value(&ctx.value)?;
                 Ok(vec![js_value])
             })?;
 
-        let run_handle_ref = Arc::clone(&self.run_handle);
-
-        let rt = shared_runtime();
-
-        rt.block_on(async {
-            let (handle, mut event_rx) = AgentRun::start_with_messages(
+        // Keep the reservation and active event callback alive off the JS
+        // thread, so JavaScript can execute queued event and tool callbacks.
+        shared_runtime().spawn(async move {
+            let (handle, mut events) = AgentRun::start_with_messages(
                 config,
                 initial_messages,
                 RunInput::text(input),
                 model,
                 registry,
             );
+            let run = reservation.attach(handle);
 
-            {
-                let mut guard = run_handle_ref.lock().await;
-                *guard = Some(handle);
-            }
-
-            while let Some(event) = event_rx.recv().await {
-                // Target-language glue remains here: core produces JSON, napi converts it to JS values.
-                let value = runtime_event_to_wire_value(&event)
-                    .map_err(|e| napi::Error::from_reason(format!("serialize error: {e}")))?;
+            while let Some(event) = events.recv().await {
+                let value = match runtime_event_to_wire_value(&event) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        run.cancel(orchest::run::Cancellation::user());
+                        drop(events);
+                        run.join().await;
+                        tracing::error!("node event serialization failed: {error}");
+                        return;
+                    }
+                };
                 let status = tsfn.call(value, ThreadsafeFunctionCallMode::NonBlocking);
                 if status != napi::Status::Ok {
                     tracing::warn!("node event callback dropped: {:?}", status);
                 }
             }
-
-            {
-                let mut guard = run_handle_ref.lock().await;
-                if let Some(h) = guard.take() {
-                    h.wait().await;
-                }
-            }
-
-            Ok::<(), napi::Error>(())
-        })?;
-
+            run.join().await;
+        });
         Ok(())
     }
 
@@ -757,25 +797,13 @@ impl Agent {
     pub fn respond(&self, request_id: String, payload: Value) -> napi::Result<()> {
         let response =
             orchest::bindings::parse_binding_response(payload).map_err(napi::Error::from_reason)?;
-        let run_handle_ref = Arc::clone(&self.run_handle);
-
-        let rt = shared_runtime();
-
-        rt.block_on(async {
-            let guard = run_handle_ref.lock().await;
-            if let Some(ref handle) = *guard {
-                let request_id = orchest::run::RequestId::from(request_id);
-                handle
-                    .respond(&request_id, response)
-                    .await
-                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-                Ok(())
-            } else {
-                Err(napi::Error::from_reason(
-                    "no active run to respond to — call runSync() first",
-                ))
-            }
-        })
+        let handle = self.run_slot.current().ok_or_else(|| {
+            napi::Error::from_reason("no active run to respond to — start a run first")
+        })?;
+        let request_id = orchest::run::RequestId::from(request_id);
+        shared_runtime()
+            .block_on(handle.respond(&request_id, response))
+            .map_err(|error| napi::Error::from_reason(error.to_string()))
     }
 
     /// Cancel the active run. `reason` is "user" (default), "timeout",
@@ -787,9 +815,9 @@ impl Agent {
         let cancellation =
             orchest::bindings::parse_binding_cancellation(reason.as_deref(), message)
                 .map_err(napi::Error::from_reason)?;
-        let guard = self.run_handle.blocking_lock();
-        Ok(guard
-            .as_ref()
+        Ok(self
+            .run_slot
+            .current()
             .is_some_and(|handle| handle.cancel(cancellation)))
     }
 
@@ -819,7 +847,62 @@ fn effects_from_options(options: Option<&Value>) -> napi::Result<orchest::tool::
         .map_err(napi::Error::from_reason)
 }
 
+fn tool_callback(
+    env: &Env,
+    handler: napi::JsFunction,
+) -> napi::Result<ThreadsafeFunction<Value, ErrorStrategy::Fatal>> {
+    let mut callback = handler
+        .create_threadsafe_function(0, |ctx: ThreadSafeCallContext<Value>| {
+            Ok(vec![ctx.env.to_js_value(&ctx.value)?])
+        })?;
+    // The run's active SDK calls keep Node alive while it waits for a tool.
+    // A registered but idle tool must allow the host to exit.
+    callback.unref(env)?;
+    Ok(callback)
+}
+
+fn parse_messages(messages: Option<Vec<Value>>) -> napi::Result<Vec<orchest::model::Message>> {
+    messages_from_wire_values(messages.unwrap_or_default())
+        .map_err(|error| napi::Error::from_reason(format!("invalid `messages` entry: {error}")))
+}
+
 impl Agent {
+    fn push_tool(&self, tool: Arc<dyn Tool>) -> napi::Result<()> {
+        self.tools
+            .lock()
+            .map_err(|error| napi::Error::from_reason(error.to_string()))?
+            .push(tool);
+        Ok(())
+    }
+
+    fn build_registry(&self) -> napi::Result<ToolRegistry> {
+        let tools = self
+            .tools
+            .lock()
+            .map_err(|error| napi::Error::from_reason(error.to_string()))?
+            .clone();
+        let mut registry = ToolRegistry::new();
+        for tool in tools {
+            registry
+                .register(tool)
+                .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+        }
+        Ok(registry)
+    }
+
+    fn prepare_agent(&self) -> napi::Result<BindingAgent> {
+        let config = self.build_config()?;
+        let registry = self.build_registry()?;
+        let model = Arc::from(create_adapter_from_config(self.provider_config()).map_err(
+            |error| napi::Error::from_reason(format!("failed to create model: {error}")),
+        )?);
+        Ok(BindingAgent {
+            config,
+            model,
+            registry,
+        })
+    }
+
     fn provider_config(&self) -> ProviderRuntimeConfig {
         ProviderRuntimeConfig {
             model: self.model.clone(),
@@ -860,12 +943,15 @@ impl Agent {
         config.budget = budget_config;
         config.skills = SkillsConfig {
             dir: self.skills_dir.clone(),
+            allowed: self.allowed_skills.clone(),
             disclosure: match self.skill_disclosure {
                 Some(false) => SkillDisclosure::Off,
                 _ => SkillDisclosure::Progressive,
             },
             ..SkillsConfig::default()
         };
+        config.runtime.skill_tool_policy = self.skill_tool_policy;
+        config.runtime.result_schema = self.result_schema.clone();
         config.runtime.approval_mode =
             parse_binding_approval_mode(self.approval_mode.as_deref(), BindingNameStyle::Node)
                 .map_err(napi::Error::from_reason)?;
@@ -979,7 +1065,8 @@ mod tests {
                 if self.hang {
                     std::future::pending::<()>().await;
                 }
-                let content = if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                let calling = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
+                let content = if calling {
                     vec![ContentBlock::ToolUse {
                         id: "t1".into(),
                         name: "probe".into(),
@@ -991,19 +1078,26 @@ mod tests {
                 Ok(ModelResponse {
                     content,
                     usage: TokenUsage::default(),
-                    stop_reason: StopReason::EndTurn,
+                    stop_reason: if calling {
+                        StopReason::ToolUse
+                    } else {
+                        StopReason::EndTurn
+                    },
                     option_adjustments: vec![],
                 })
             }
         }
 
         fn agent() -> Agent {
-            let mut agent = Agent::new(AgentOptions {
+            let agent = Agent::new(AgentOptions {
                 name: "test-agent".into(),
                 model: "claude-sonnet-4".into(),
                 system_prompt: "test".into(),
                 skills_dir: None,
                 skill_disclosure: None,
+                allowed_skills: None,
+                skill_tool_policy: None,
+                result_schema: None,
                 api_key: Some("key".into()),
                 api_key_env: None,
                 api_url: None,
@@ -1033,19 +1127,18 @@ mod tests {
         /// Starts a run of `agent` with `model` and makes it the active run.
         fn start(agent: &Agent, hang: bool) -> EventReceiver {
             let config = agent.build_config().unwrap();
-            let mut registry = ToolRegistry::new();
-            for tool in &agent.tools {
-                registry.register(Arc::clone(tool)).unwrap();
-            }
+            let registry = agent.build_registry().unwrap();
             let model = Arc::new(Model {
                 hang,
                 calls: AtomicUsize::new(0),
             });
             let rt = shared_runtime();
-            let (handle, rx) = rt
-                .block_on(async { AgentRun::start(config, RunInput::text("go"), model, registry) });
-            *agent.run_handle.blocking_lock() = Some(handle);
-            rx
+            rt.block_on(async {
+                let reservation = agent.run_slot.reserve().unwrap();
+                let (handle, rx) = AgentRun::start(config, RunInput::text("go"), model, registry);
+                reservation.attach(handle);
+                rx
+            })
         }
 
         #[test]
@@ -1232,6 +1325,9 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: Some("http://localhost".into()),
@@ -1255,6 +1351,9 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1279,6 +1378,9 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,
@@ -1302,6 +1404,9 @@ mod tests {
             system_prompt: "test".into(),
             skills_dir: None,
             skill_disclosure: None,
+            allowed_skills: None,
+            skill_tool_policy: None,
+            result_schema: None,
             api_key: Some("key".into()),
             api_key_env: None,
             api_url: None,

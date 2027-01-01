@@ -14,6 +14,12 @@ export interface AgentOptions {
   model: string;
   systemPrompt: string;
   skillsDir?: string;
+  /** Exact manifest names. An empty list permits no skills. */
+  allowedSkills?: string[];
+  /** Require a complete JSON object validated locally before run_completed. */
+  resultSchema?: Record<string, unknown>;
+  /** load_only adds no general file reader or bundled executables. */
+  skillToolPolicy?: "full" | "load_only";
   /** Progressive skill disclosure; pass `false` to disable prompt injection and the load_skill tool. */
   skillDisclosure?: boolean;
   apiKey?: string;
@@ -53,6 +59,38 @@ export type DecisionAnswer =
   | { type: "boolean"; probability: number }
   | { type: "choice"; choice: string; probabilities?: Record<string, number>; confidence?: number }
   | { type: "score"; score: number; legend?: Record<string, unknown>; probabilities?: Record<string, number>; confidence?: number };
+export interface GenerationOptions {
+  provider: string;
+  model: string;
+  output: "image" | "video" | "music";
+  prompt: string;
+  service?: string;
+  apiKey?: string;
+  apiKeyEnv?: string;
+  apiUrl?: string;
+  /** Total wait across submission, polling and fetch. Defaults to 300000 ms. */
+  timeoutMs?: number;
+  params?: Record<string, unknown>;
+  music?: Record<string, unknown>;
+  /** Stops local waiting. The provider may still finish the job. */
+  signal?: AbortSignal;
+}
+
+export type GenerationAsset = {
+  role: "primary" | "preview" | "cover";
+} & (
+  | { kind: "url"; url: string; media_type: string | null }
+  | { kind: "bytes"; data: number[]; media_type: string }
+);
+
+export interface GenerationResult {
+  assets: GenerationAsset[];
+  diagnostic_metadata?: Record<string, unknown>;
+  duration_secs?: number;
+  timed_text?: { segments: { text: string; start: number; end?: number }[] };
+  track_meta?: Pick<GenerationResult, "duration_secs" | "timed_text">[];
+}
+
 export interface DecisionOptions {
   model: string;
   state: unknown;
@@ -99,7 +137,24 @@ export interface AsrContextMessage {
   text: string;
 }
 
+/** Streaming accepts Ogg in addition to the shared transcription formats. */
+export type AsrStreamInput = Omit<AsrStreamOptions, "format"> & {
+  format: AsrStreamOptions["format"] | "ogg";
+};
+
 export interface AsrStreamOptions extends TranscribeOptions {
+  /** Only the orchest_stream object is reserved here. Other keys remain provider options. */
+  options?: Record<string, unknown> & {
+    orchest_stream?: {
+      startup_timeout_ms?: number;
+      finish_timeout_ms?: number;
+      /** Emit a content-free session summary via extras. */
+      diagnostics?: boolean;
+      /** Request audio offsets for segment snapshots where available. */
+      timing?: boolean;
+      [key: string]: unknown;
+    };
+  };
   sampleRate: number;
   context?: AsrContextMessage[];
 }
@@ -278,12 +333,12 @@ export type StopReason =
 /**
  * Structured run-failure classification, in the core serde JSON shape.
  * "BudgetExceeded" — the run's budget guard fired; "MaxStepsReached" — the
- * run hit its step ceiling; "Other" — any other failure, including events
+ * run hit its step ceiling; "ContextWindowExceeded" — request too large; "Other" — any other failure, including events
  * emitted before this field existed. Dispatch on this, not on `error` text.
  */
-export type RunFailureKind = "BudgetExceeded" | "MaxStepsReached" | "Other";
+export type RunFailureKind = "BudgetExceeded" | "MaxStepsReached" | "ContextWindowExceeded" | "Other";
 
-/** The host's answer to a request (`Agent.respond`). */
+/** The host's answer to a blocking request. */
 export interface RequestResponse {
   /** A bare "approve" / "deny", or the tagged form (`answer` carries a payload). */
   decision:
@@ -297,8 +352,12 @@ export interface RequestResponse {
   session_rules?: unknown;
 }
 
-/** What a run supports (`Agent.capabilities`). */
+/** What a run supports. */
 export interface Capabilities {
+  session_inspection: boolean;
+  conditional_resume: boolean;
+  durable_approval: boolean;
+  reliable_input: boolean;
   resume: boolean;
   preemptive_cancel: boolean;
   approval_scopes: Array<"once" | "session">;
@@ -328,10 +387,37 @@ export interface PendingRequest {
   id: string;
   /** The run that raised it (a child run for delegated work). */
   run_id: string;
-  /** "tool_approval", "retry_approval", or a host-defined kind. */
+  /** "tool_approval", "durable_tool_approval", "retry_approval", or a host-defined kind. */
   kind: string;
   payload: unknown;
   target: unknown;
+}
+
+/** A root terminal event or the durable approval pause returned by Run.wait(). */
+export type RunResult =
+  | Extract<RuntimeEvent, { type: "run_completed" | "run_failed" | "run_aborted" }>
+  | (Extract<RuntimeEvent, { type: "request_opened" }> & {
+      request: { kind: "durable_tool_approval" };
+    });
+
+export interface ModelFailureDiagnostic {
+  source: "model";
+  stage: "transport" | "timeout" | "http" | "stream";
+  status: number | null;
+  category: string | null;
+  parameter: string | null;
+  retry_after_secs: number | null;
+}
+
+export interface ToolBatchDiagnostic {
+  source: "tool_batch";
+  category: "stop_reason_mismatch" | "tool_choice_mismatch" | "parallel_not_allowed"
+    | "missing_id" | "duplicate_id" | "missing_name" | "invalid_arguments"
+    | "invalid_schema" | "unavailable_tool";
+  tool: string | null;
+  call_index: number | null;
+  schema_path: string | null;
+  executed: false;
 }
 
 /**
@@ -348,7 +434,7 @@ export type RuntimeEvent =
   | { type: "message_updated"; message_id: string; delta: MessageDelta; run_depth: number; child_run_id: string | null }
   | { type: "message_ended"; message_id: string; content: unknown[]; stop_reason: string | null; run_depth: number; child_run_id: string | null }
   | { type: "model_call_completed"; tokens: TokenUsage; option_adjustments?: OptionAdjustment[]; run_depth: number; child_run_id: string | null }
-  | { type: "model_retry"; attempt: number; error: string; next_delay: unknown; run_depth: number; child_run_id: string | null }
+  | { type: "model_retry"; diagnostic?: ModelFailureDiagnostic; attempt: number; error: string; next_delay: unknown; run_depth: number; child_run_id: string | null }
   | { type: "tool_call_started"; tool: string; metadata: ToolMetadata; input: unknown; run_depth: number; child_run_id: string | null }
   | { type: "tool_call_update"; tool: string; tool_call_id: string; partial: unknown; run_depth: number; child_run_id: string | null }
   | { type: "tool_call_completed"; tool: string; output: unknown; duration: unknown; run_depth: number; child_run_id: string | null }
@@ -384,9 +470,144 @@ export type RuntimeEvent =
   | { type: "events_dropped"; subscriber_id: number; count: number; from_seq: number; to_seq: number; run_depth: number; child_run_id: string | null }
   | { type: "run_restarted"; attempt: number; run_depth: number; child_run_id: string | null }
   | { type: "run_completed"; output: unknown; stop_reason: StopReason; run_depth: number; child_run_id: string | null }
-  | { type: "run_failed"; error: string; kind: RunFailureKind; run_depth: number; child_run_id: string | null }
+  | { type: "run_failed"; diagnostic?: ModelFailureDiagnostic | ToolBatchDiagnostic; error: string; kind: RunFailureKind; run_depth: number; child_run_id: string | null }
   | { type: "run_aborted"; reason: string | null; cancel_reason: CancelReason | null; run_depth: number; child_run_id: string | null }
   | { type: "processes_terminated"; terminated: number | null; error: string | null; run_depth: number; child_run_id: string | null };
+
+/** One recorded boundary of a model attempt. */
+export type AttemptMetadata = {
+  kind: "attempt_started";
+  attempt_id: string;
+  run_id: string;
+  step: number;
+  ordinal: number;
+  purpose: "agent_step" | "compaction_summary";
+  provider: string | null;
+  model: string | null;
+} | {
+  kind: "attempt_finished";
+  attempt_id: string;
+  run_id: string;
+  step: number;
+  outcome: "returned" | "adapter_error" | "cancelled";
+};
+
+export interface AttemptPage {
+  records: AttemptMetadata[];
+  next_cursor: string | null;
+  invalid_records: number;
+  expired_records: number;
+  observed_drops: number;
+}
+
+/** File-backed Session v2 storage selected by the host. */
+/** Integers above Number.MAX_SAFE_INTEGER are returned as decimal strings. */
+export type SessionInteger = number | string;
+export interface ExecutionDescription {
+  model?: string;
+  window?: number;
+  tools?: Record<string, string | null>;
+  authorization_domain?: string;
+  policy_revision?: string;
+}
+export interface Observation {
+  scope: string;
+  session_id: string;
+  instance: string;
+  seq: SessionInteger;
+}
+export type Comparison = "not_compared" | "unknown" | "same" | "changed";
+export interface SessionUsage {
+  tokens_used: SessionInteger;
+  cost_usd: number;
+  tool_calls_used: number;
+}
+export interface SessionInspection {
+  approvals?: ApprovalView[];
+  schema: string;
+  session_id: string;
+  observation: Observation | null;
+  observed_seq: SessionInteger;
+  durable_seq: SessionInteger | null;
+  start_seq: SessionInteger;
+  run_id: string;
+  agent: string;
+  terminal: { seq: SessionInteger; kind: "completed" | "failed" | "aborted" } | null;
+  last_completed_step: number | null;
+  open_step: number | null;
+  open_step_seq: SessionInteger | null;
+  calls: Array<{ id: string; start_seq: SessionInteger; step_seq: SessionInteger;
+    state: "recorded" | "dispatched" | "settled"; dispatch_seq: SessionInteger | null; result_seq: SessionInteger | null }>;
+  requests: Array<{ id: string; start_seq: SessionInteger; opened_seq: SessionInteger; resolved_seq: SessionInteger | null }>;
+  usage: {
+    settled: SessionUsage | null;
+    settled_seq: SessionInteger | null;
+    unconfirmed_steps: SessionInteger[];
+    needs_reconciliation: boolean;
+    attempts: Array<{ instance: string; start_seq: SessionInteger; step_seq: SessionInteger;
+      attempt_id: string; summary: boolean; usage: SessionUsage }>;
+  };
+  configuration: {
+    source_seq: SessionInteger | null;
+    model: Comparison;
+    window: Comparison;
+    authorization_domain: Comparison;
+    policy_revision: Comparison;
+    tools: Comparison;
+    tool_versions: Record<string, Comparison>;
+  };
+}
+export interface ApprovalKey { address: InputAddress; request: string; revision: SessionInteger }
+export type ApprovalAction = "approve" | "deny" | "cancel";
+export interface ApprovalReply { key: ApprovalKey; action: ApprovalAction; audit: string }
+export interface ApprovalView {
+  key: ApprovalKey;
+  work: SessionInteger;
+  launch: SessionInteger;
+  step: number;
+  call: string;
+  expires_ms: SessionInteger;
+  decision: ApprovalAction | null;
+  decided_ms: SessionInteger | null;
+  cancelled_ms: SessionInteger | null;
+  dispatch: SessionInteger | null;
+  result: SessionInteger | null;
+  stage: "unconfirmed" | "waiting" | "revalidate" | "denied" | "expired" | "cancelled" | "unknown" | "settled";
+}
+export type ApprovalResult =
+  | { report: { observation: Observation; durable_seq: SessionInteger | null; approvals: ApprovalView[] } }
+  | { decision: ApprovalView }
+  | { error: "unsupported" | "busy" | "stale" | "conflict" | "expired" | "closed" | "pending" | "invalid" | "storage" | "arguments" };
+export interface ContextResource {
+  scope: string;
+  object: string;
+  generation: string;
+  revision: string;
+  range: string;
+}
+export interface ContextOptions {
+  allow_history: boolean;
+  allow_summary?: boolean;
+  allow_fork?: boolean;
+  required?: ContextResource[];
+  require_current?: ContextResource[];
+  facts?: {
+    reads?: {tool: string; input: unknown; resource: ContextResource; text_sha256: string}[];
+    values?: {resource: ContextResource; text: string}[];
+    current?: ContextResource[];
+    replacements?: {previous: ContextResource; current: ContextResource}[];
+    invalid_ranges?: [ContextResource, string[]][];
+    evidence?: {result_seq: number; depends_on: ContextResource[]; valid_until_ms: number}[];
+  };
+}
+export interface LocalSession {
+  context?: ContextOptions;
+  durableApproval?: { directory: string; ttl_ms: number; key?: ApprovalKey };
+  description?: ExecutionDescription;
+  observation?: Observation;
+  sqlitePath: string;
+  sessionId: string;
+}
 
 export interface HistoryMessage {
   /** "system" | "user" | "assistant" | "tool" (plus provider-specific roles). */
@@ -399,3 +620,129 @@ export interface HistoryMessage {
    */
   content: Array<Record<string, unknown>>;
 }
+
+export type TtsAudioFormat =
+  | "pcm" | "pcm16_le" | "wav" | "wav_pcm16_le" | "opus" | "ogg_opus"
+  | "mp3" | "m4a" | "aac" | "ogg" | "flac";
+
+export interface TtsOptions {
+  provider: string;
+  voice: string;
+  format: TtsAudioFormat;
+  model?: string;
+  apiKey?: string;
+  apiKeyEnv?: string;
+  apiUrl?: string;
+  providerOptions?: Record<string, unknown>;
+  options?: Record<string, unknown>;
+}
+
+export interface VoiceQuantity {
+  value: number;
+  source: "provider_reported" | "provider_billed" | "input_estimate";
+}
+
+export interface VoiceRate {
+  currency: string;
+  unit: "audio_second" | "billed_character";
+  price_per_unit: number;
+  scope: string;
+  source_url: string;
+}
+
+export interface VoiceCostEstimate {
+  amount: number;
+  rate: VoiceRate;
+}
+
+export interface VoiceUsage {
+  provider: string;
+  model: string;
+  outcome: "completed" | "cancelled" | "failed";
+  audio_duration_ms: VoiceQuantity | null;
+  input_characters: number | null;
+  billed_characters: number | null;
+  cost_estimate: VoiceCostEstimate | null;
+}
+
+export interface TtsResult {
+  audio: Uint8Array;
+  format: TtsAudioFormat;
+  usage: VoiceUsage | null;
+}
+
+export interface TtsWord {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+}
+
+export interface TtsWordsEvent {
+  kind: "words";
+  context_id: number;
+  flush_id: number | null;
+  audio_start_sequence: number;
+  words: TtsWord[];
+}
+
+/** An explicitly capability-aware duplex stream may include native word timing. */
+export type TtsDuplexEvent = TtsStreamEvent | TtsWordsEvent;
+
+export type TtsStreamEvent =
+  | { kind: "audio"; audio: Uint8Array; format: TtsAudioFormat; sequence: number; context_id: number | null; flush_id: number | null }
+  | { kind: "flush_accepted" | "flushed"; context_id: number; flush_id: number }
+  | { kind: "cancelled" | "context_ended"; context_id: number }
+  | { kind: "done" | "session_closed" }
+  | { kind: "error"; code: string; message: string; status: number | null; fatal: false };
+
+export interface InputAddress { scope: string; instance: string; session_id: string }
+export interface InputMedia { source: { type: "base64"; media_type: string; data: string } }
+export interface InputRequest {
+  address?: InputAddress;
+  command: "inspect" | { query: string } | { withdraw: string } | { submit: {
+    id: string; role: "user"; mode: "follow_up" | { correction: { work: SessionInteger } };
+    content: Array<{ Text: string } | { Image: InputMedia & {detail?: string} } |
+      { Audio: InputMedia } | { Video: InputMedia & {detail?: string; fps?: number; max_long_side_pixel?: number} }>;
+  } };
+}
+export interface InputReceipt {
+  address: InputAddress;
+  observed: SessionInteger;
+  durable: SessionInteger | null;
+  pending: boolean;
+  active: SessionInteger | null;
+  status: null | {
+    state: "accepted" | "included" | "withdrawn" | "completed" | "failed" | "cancelled";
+    accepted: SessionInteger;
+    work: SessionInteger | null;
+    launch: SessionInteger | null;
+    step: number | null;
+    included: SessionInteger | null;
+    terminal: SessionInteger | null;
+  };
+}
+export type InputResult = { receipt: InputReceipt } | {
+  error: "unsupported" | "busy" | "stale" | "conflict" | "missing" | "invalid" |
+    "closed" | "included" | "corrupt" | "storage" | "pending";
+};
+
+/** Authorized Session instance and event range (after, through]. Defaults to the full confirmed prefix. */
+export interface ResultQuery {
+  address: InputAddress;
+  after?: SessionInteger;
+  through?: SessionInteger | null;
+}
+export interface CommittedResult {
+  seq: SessionInteger;
+  start_seq: SessionInteger;
+  work_seq: SessionInteger | null;
+  outcome:
+    | { kind: "completed"; output: unknown; stop_reason: StopReason }
+    | { kind: "failed"; failure_kind: RunFailureKind }
+    | { kind: "aborted"; cancel_reason: CancelReason | null };
+}
+export type CommittedResults =
+  | { kind: "page"; address: InputAddress; through: SessionInteger; results: CommittedResult[] }
+  | { kind: "error"; error: "invalid" | "stale" | "unsupported" | "unconfirmed" |
+      "storage_missing" | "session_missing" | "empty_log" | "corrupt_log" |
+      "unsupported_schema" | "permission_denied" | "read_conflict" | "storage_error" };

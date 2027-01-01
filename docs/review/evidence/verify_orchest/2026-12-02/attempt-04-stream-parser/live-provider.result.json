@@ -1,0 +1,5 @@
+{
+  "passed": false,
+  "feature": "live-provider",
+  "reason": "'str' object has no attribute 'get'"
+}

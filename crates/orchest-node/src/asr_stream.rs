@@ -9,7 +9,8 @@ use orchest::bindings::asr::{
     enqueue_finalize, finalize_unsupported, sdk_asr_event, select_asr_model, AsrMode,
 };
 use orchest_protocol::{
-    ErrorCode, Language, ProtocolError, SessionInput, StreamEvent, StreamingTranscribeRequest,
+    AudioFormat, ErrorCode, Language, ProtocolError, SessionInput, StreamEvent,
+    StreamingTranscribeRequest,
 };
 use orchest_provider::{ProviderConfig, Registry};
 use tokio::sync::Notify;
@@ -35,6 +36,7 @@ struct Completion {
 
 #[napi]
 pub struct NativeAsrStream {
+    cancellation: Option<orchest_protocol::StreamCancellation>,
     input: Arc<Mutex<Option<tokio::sync::mpsc::Sender<SessionInput>>>>,
     completion: Arc<Completion>,
     /// Whether the selected model honours `SessionInput::Finalize`.
@@ -76,6 +78,14 @@ impl NativeAsrStream {
         enqueue_finalize(sender)
             .await
             .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+
+    #[napi]
+    pub fn cancel(&self) -> napi::Result<()> {
+        if let Some(handle) = &self.cancellation {
+            handle.cancel();
+        }
+        self.finish()
     }
 
     #[napi]
@@ -142,29 +152,29 @@ async fn start(
         super::asr::default_key_env(&provider),
         &provider,
     )?;
-    let registry = Registry::with_builtin();
-    let rows = registry.asr().provider(provider.clone()).list();
-    let descriptors: Vec<_> = rows.iter().map(|entry| &entry.descriptor).collect();
-    let entry = select_asr_model(
-        &descriptors,
-        &provider,
-        model.as_deref(),
-        AsrMode::Streaming,
-        None,
-    )
-    .map(|index| rows[index])
-    .map_err(super::error::protocol_error)?;
-    let model = model.unwrap_or_else(|| entry.descriptor.model.to_string());
-    let handle = entry
-        .instantiate(&ProviderConfig {
+    let model = if let Some(model) = model {
+        model
+    } else {
+        let registry = Registry::with_builtin();
+        let rows = registry.asr().provider(provider.clone()).list();
+        let descriptors: Vec<_> = rows.iter().map(|entry| &entry.descriptor).collect();
+        let entry = select_asr_model(&descriptors, &provider, None, AsrMode::Streaming, None)
+            .map(|index| rows[index])
+            .map_err(super::error::protocol_error)?;
+        entry.descriptor.model.to_string()
+    };
+    let handle = orchest_provider::asr::build(
+        &ProviderConfig {
             provider: provider.clone(),
             model: model.clone(),
             api_key: Some(key),
             api_url: input.api_url,
             max_tokens: None,
             options: serde_json::Value::Null,
-        })
-        .map_err(super::error::protocol_error)?;
+        },
+        Some("streaming"),
+    )
+    .map_err(super::error::protocol_error)?;
     let client_finalize = handle.descriptor().client_finalize();
     let mut options = input.options.unwrap_or_else(|| serde_json::json!({}));
     if !options.is_object() {
@@ -177,12 +187,16 @@ async fn start(
     }
     let realtime = handle
         .start_stream(StreamingTranscribeRequest {
-            format: super::asr::parse_audio_format(&input.format)?,
+            format: match input.format.as_str() {
+                "ogg" => AudioFormat::Ogg,
+                other => super::asr::parse_audio_format(other)?,
+            },
             language: input.language.map(Language),
             options,
         })
         .await
         .map_err(super::error::protocol_error)?;
+    let cancellation = realtime.events.cancellation_handle();
     let input_sender = Arc::new(Mutex::new(Some(realtime.input)));
     let completion = Arc::new(Completion {
         result: Mutex::new(None),
@@ -230,6 +244,7 @@ async fn start(
         completion_task.notify.notify_waiters();
     });
     Ok(NativeAsrStream {
+        cancellation,
         input: input_sender,
         completion,
         client_finalize,

@@ -1,0 +1,14 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/venv/bin/python",
+    "-c",
+    "import orchest; print(orchest.__file__)"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch",
+  "started_at": 1796143795.2826161,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

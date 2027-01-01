@@ -11,9 +11,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bytes = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util", "process", "fs", "net"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+jsonschema = { version = "0.33", default-features = false }
 async-trait = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
@@ -30,10 +32,12 @@ metrics = "0.24"
 tiktoken-rs = "0.6"
 httparse = "1"
 ractor = { version = "0.15", features = ["message_span_propogation"] }
-rusqlite = { version = "0.31", features = ["bundled"], optional = true }
+fs2 = { version = "0.4.3", optional = true }
+rusqlite = { version = "0.39", features = ["bundled"], optional = true }
 
 [features]
-sqlite-session = ["dep:rusqlite"]
+atif = []
+sqlite-session = ["dep:rusqlite", "dep:fs2"]
 session-evidence = ["dep:rusqlite"]
 
 [target.'cfg(unix)'.dependencies]
@@ -158,3 +162,17 @@ path = "../../examples/rust/watchers/supervised_delegation.rs"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "protocol_audit"
+path = "../../scripts/protocol-audit/probe.rs"
+
+[[example]]
+name = "host_diagnostics"
+path = "../../examples/rust/resilience/host_diagnostics.rs"
+required-features = ["session-evidence", "sqlite-session"]
+test = true
+
+[[test]]
+name = "message_preview"
+path = "../../examples/message-preview/replay.rs"

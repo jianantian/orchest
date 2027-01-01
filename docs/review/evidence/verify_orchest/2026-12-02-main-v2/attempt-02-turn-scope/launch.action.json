@@ -1,0 +1,25 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--locked",
+    "-p",
+    "orchest",
+    "--message-format=json",
+    "--example",
+    "session_persist_resume",
+    "--example",
+    "approval_when_risky_side_effect",
+    "--example",
+    "tool_search_discovery",
+    "--example",
+    "code_execution_executor"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest/.worktrees/verify-session-terminal",
+  "started_at": 1796144846.740923,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

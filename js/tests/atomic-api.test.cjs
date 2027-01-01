@@ -16,6 +16,8 @@ function loadSdkWithStart(start) {
 function fakeSession(finalizeError) {
   return {
     finished: false,
+    cancelled: false,
+    cancel() { this.cancelled = true; },
     finalized: 0,
     chunks: [],
     async sendAudio(audio) {
@@ -97,7 +99,7 @@ test("wait rethrows the first callback exception and suppresses later callbacks"
       throw marker;
     },
   );
-  assert.equal(session.finished, true);
+  assert.equal(session.cancelled, true);
   assert.equal(calls, 1);
   await assert.rejects(stream.wait(), (error) => error === marker);
 });
@@ -214,4 +216,72 @@ test("events are delivered with kind", async () => {
   });
   await stream.wait();
   assert.deepEqual(received, ["draft", "stable", "turn", "session_closed"]);
+});
+
+test("Aliyun ASR returns the service error and preserves extension fields", async () => {
+  const sdk = loadSdkWithStart(async () => fakeSession());
+  const body = { code: "NewError", message: "原始错误", request_id: "req-2", extra: [1, 2] };
+  const server = require("node:http").createServer((request, response) => {
+    request.resume();
+    response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "3" });
+    response.end(JSON.stringify(body));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    await assert.rejects(
+      sdk.transcribe(Buffer.from("audio"), {
+        format: "wav", provider: "aliyun", model: "qwen-audio-3.1-asr-flash",
+        apiKey: "test-key", apiUrl: `http://127.0.0.1:${server.address().port}`,
+        options: { vad_model: "new-model" },
+      }),
+      (error) => {
+        assert.ok(error instanceof sdk.ProviderError);
+        assert.equal(error.status, 429);
+        assert.equal(error.retryAfterSecs, 3);
+        assert.deepEqual(error.upstream, { code: body.code, message: body.message, body });
+        return true;
+      },
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test("ASR cancel uses the native cancellation path independently of finish", async () => {
+  const session = fakeSession();
+  const sdk = loadSdkWithStart(async () => session);
+  const stream = await sdk.startAsrStream({ format: "pcm", sampleRate: 16000 }, () => {});
+  stream.cancel();
+  assert.equal(session.cancelled, true);
+  assert.equal(session.finished, false);
+});
+
+test("completion retry is opt-in and bounded", async () => {
+  const sdk = require("../index.js");
+  let attempts = 0;
+  const server = require("node:http").createServer((request, reply) => {
+    request.resume();
+    attempts++;
+    reply.writeHead(429, { "retry-after": "0", "content-type": "application/json" });
+    reply.end('{"error":{"type":"rate_limit_error"}}');
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    for (const [options, expected] of [[{}, 1], [{ retry: true }, 4]]) {
+      attempts = 0;
+      await assert.rejects(
+        sdk.complete({
+          model: "anthropic/claude-sonnet-4-6",
+          user: "hello",
+          apiKey: "fixture",
+          apiUrl: `http://127.0.0.1:${server.address().port}`,
+          ...options,
+        }),
+        (error) => error instanceof sdk.ProviderError && error.status === 429,
+      );
+      assert.equal(attempts, expected);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

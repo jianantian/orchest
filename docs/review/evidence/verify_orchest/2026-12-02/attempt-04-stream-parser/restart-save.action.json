@@ -1,0 +1,8 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.rrtwMM/scratch/bin/verify-orchest-consumer",
+    "save"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.rrtwMM/scratch/restart",
+  "started_at": 1796143163.164386
+}

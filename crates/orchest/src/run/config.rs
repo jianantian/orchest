@@ -127,6 +127,21 @@ impl From<&str> for RunInput {
 #[derive(Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AgentConfig {
+    /// Explicit per-session context policy. Rebind on every start or resume.
+    #[serde(skip)]
+    pub context: Option<super::context::ContextConfig>,
+    #[serde(skip)]
+    pub durable_approval: Option<crate::session::approval::Options>,
+    #[serde(skip)]
+    pub(crate) input_gate: Arc<super::input::Gate>,
+    #[serde(skip)]
+    pub(crate) session_writer: Arc<std::sync::OnceLock<Arc<dyn Send + Sync>>>,
+    /// Optional compare-and-resume condition. Never grants write permission.
+    #[serde(skip)]
+    pub resume_condition: Option<crate::session::inspection::Observation>,
+    /// Host assertions for comparing policy and tool identity across starts.
+    #[serde(skip)]
+    pub execution_description: crate::session::inspection::ExecutionDescription,
     pub name: String,
     pub system_prompt: String,
     pub model: ModelConfig,
@@ -264,6 +279,31 @@ pub enum SkillDisclosure {
     Off,
 }
 
+/// Tools added automatically by skill discovery. The host still controls
+/// explicitly registered tools, and can further restrict the final tool list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SkillToolPolicy {
+    /// Preserve the existing file reader and bundled executable tools.
+    #[default]
+    Full,
+    /// Only register load_skill when disclosure is enabled. This allows
+    /// reading resources in selected skill directories, not running scripts.
+    LoadOnly,
+}
+
+impl std::str::FromStr for SkillToolPolicy {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "full" => Ok(Self::Full),
+            "load_only" => Ok(Self::LoadOnly),
+            _ => Err("expected skill tool policy 'full' or 'load_only'"),
+        }
+    }
+}
+
 /// Custom approval predicate: given a tool's metadata, decide whether the call
 /// requires approval. Takes priority over [`ApprovalMode`] when set.
 pub type CustomApprovalFn = Arc<dyn Fn(&crate::tool::ToolMetadata) -> bool + Send + Sync>;
@@ -295,7 +335,14 @@ pub enum ToolExecutionPolicy {
 #[non_exhaustive]
 pub struct RuntimeConfig {
     pub max_steps: u32,
+    /// Require a locally validated JSON object at normal completion.
+    /// This does not change tool authorization or the step budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_schema: Option<Value>,
     pub allowed_tools: Option<Vec<String>>,
+    /// Controls only implicit tools registered by skill discovery.
+    #[serde(default)]
+    pub skill_tool_policy: SkillToolPolicy,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]
@@ -480,6 +527,7 @@ impl std::fmt::Debug for RuntimeConfig {
         f.debug_struct("RuntimeConfig")
             .field("max_steps", &self.max_steps)
             .field("allowed_tools", &self.allowed_tools)
+            .field("skill_tool_policy", &self.skill_tool_policy)
             .field("mcp_servers", &self.mcp_servers)
             .field("tool_search_enabled", &self.tool_search_enabled)
             .field("compaction", &self.compaction)
@@ -513,7 +561,9 @@ impl Default for RuntimeConfig {
     fn default() -> Self {
         Self {
             max_steps: 100,
+            result_schema: None,
             allowed_tools: None,
+            skill_tool_policy: SkillToolPolicy::default(),
             mcp_servers: vec![],
             tool_search_enabled: false,
             compaction: None,
@@ -576,6 +626,12 @@ impl AgentConfig {
     /// [`AgentConfig::builder`] is the validated path.
     pub fn new(name: impl Into<String>, model: ModelConfig) -> Self {
         Self {
+            durable_approval: None,
+            input_gate: Default::default(),
+            session_writer: Default::default(),
+            resume_condition: None,
+            execution_description: Default::default(),
+            context: None,
             name: name.into(),
             system_prompt: String::new(),
             model,
@@ -765,6 +821,13 @@ impl AgentConfigBuilder {
         self.skills.allowed = Some(skills);
         self
     }
+    /// Select which tools skill registration can add. Pair LoadOnly with
+    /// allowed_skills to expose knowledge from a specific set of packages.
+    pub fn skill_tool_policy(mut self, policy: SkillToolPolicy) -> Self {
+        self.runtime.skill_tool_policy = policy;
+        self
+    }
+
     /// Set the progressive skill disclosure level. Defaults to
     /// [`SkillDisclosure::Progressive`]; pass [`SkillDisclosure::Off`] to
     /// disable system-prompt injection and the `load_skill` tool.
@@ -780,6 +843,14 @@ impl AgentConfigBuilder {
         self.skills.strict = strict;
         self
     }
+    /// Request a JSON object and validate it locally before publishing success.
+    /// Truncation, malformed JSON, duplicate keys and schema mismatches fail the run.
+    /// Raw message events remain untrusted text. Configure tools separately.
+    pub fn result_schema(mut self, schema: Value) -> Self {
+        self.runtime.result_schema = Some(schema);
+        self
+    }
+
     pub fn max_steps(mut self, n: u32) -> Self {
         self.runtime.max_steps = n;
         self
@@ -926,6 +997,12 @@ impl AgentConfigBuilder {
             ));
         }
         Ok(AgentConfig {
+            durable_approval: None,
+            input_gate: Default::default(),
+            session_writer: Default::default(),
+            resume_condition: None,
+            execution_description: Default::default(),
+            context: None,
             name: self.name,
             system_prompt: self.system_prompt,
             model: self.model,

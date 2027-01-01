@@ -1,9 +1,6 @@
 # Orchest
 
-[![crates.io](https://img.shields.io/crates/v/orchest.svg)](https://crates.io/crates/orchest)
-[![docs.rs](https://img.shields.io/docsrs/orchest)](https://docs.rs/orchest)
 [![CI](https://github.com/jianantian/orchest/actions/workflows/ci.yml/badge.svg)](https://github.com/jianantian/orchest/actions/workflows/ci.yml)
-[![license](https://img.shields.io/crates/l/orchest.svg)](#license)
 
 **Skill-first agent runtime.** Rust core, Python/TypeScript SDKs.  
 Aligns with the [Anthropic Agent Skills](https://agentskills.io) open standard.
@@ -31,18 +28,35 @@ Tool / MCP / Skill are distinct layers:
 
 ## Quick start
 
+### Choose your package version
+
+| You use | Packages | Availability |
+|---------|----------|----------------|
+| Rust | `orchest`, `orchest-provider`, and the other Rust crates | [Rust 0.11.0](https://github.com/jianantian/orchest/releases/tag/v0.11.0) |
+| Python or Node.js | `orchest-py` (PyPI), `orchest-sdk` (npm) | [Python and Node SDK 0.11.0](https://github.com/jianantian/orchest/releases/tag/sdk-v0.11.0) |
+
+Rust hosts that construct or destructure failure events should review the new optional `diagnostic` field. For 0.11.0, see the [upgrade guide](docs/releases/0.11.0.md), [Skill permissions](docs/guide/skill-permissions.md) and [Rust run controls](docs/guide/run-controls.md).
+
+After a disconnect, [read committed results](docs/guide/committed-results.md) from a durable Session in Rust, Python or Node.js. Rust hosts can opt into the `atif` feature to [archive ATIF v2.0 trajectories](docs/guide/trajectories.md).
+
+Use the [root run result](docs/guide/run-completion.md) to read a validated JSON object or final text. The [preview examples](examples/message-preview/README.md) show how to discard an interrupted stream. Rust adapters can [correlate model attempts](docs/guide/host-diagnostics.md) with host admission records.
+
+Starting with `0.3.0`, Rust, Python, and Node.js use the same release version. See the [0.3.0 migration guide](docs/guide/migration-0.3.0.md) before upgrading persisted sessions. The [SDK changelog](./CHANGELOG-SDK.md) lists the Rust version used for each released SDK.
+
 ### Rust
 
-The Rust crates are published on [crates.io](https://crates.io/crates/orchest):
+Install the Rust crates from [crates.io](https://crates.io/crates/orchest/0.11.0).
 
 ```toml
 [dependencies]
-orchest = "2"
-orchest-provider = { version = "1", features = ["llm"] }
+orchest = "0.11"
+orchest-provider = { version = "0.11", features = ["llm"] }
 tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+serde_json = "1"
 ```
 
-`orchest-provider` features select which providers are compiled in (`llm` pulls only the REST tier). The [Rust quickstart](./docs/guide/quickstart.md) walks from zero to a running agent with a tool and the event stream; API docs are on [docs.rs](https://docs.rs/orchest).
+`orchest-provider` features select which providers are compiled in (`llm` pulls only the REST tier). The [Rust quickstart](./docs/guide/quickstart.md) walks from zero to a running agent with a tool and the event stream.
 
 ### Python and TypeScript
 
@@ -55,9 +69,14 @@ The SDKs are published as [`orchest-py`](https://pypi.org/project/orchest-py/) o
 | macOS arm64 | prebuilt wheel | prebuilt addon |
 | Anything else (Windows, Intel macOS, musl/Alpine) | pip builds the sdist; needs a Rust toolchain | not supported; loading fails with an error naming the platform |
 
-The SDKs are 0.x and versioned independently of the crates: minor releases may change the Python or TypeScript API. See [`CHANGELOG-SDK.md`](./CHANGELOG-SDK.md).
+Orchest is at version 0.x. A minor release may change the Python or TypeScript API. See [`CHANGELOG-SDK.md`](./CHANGELOG-SDK.md).
 
 `orchest-py` imports as `orchest`, like the unrelated `orchest` package from orchest.io; the two cannot be installed in the same environment.
+
+Set `ANTHROPIC_API_KEY` before running these examples. They use a Run without
+tools and print only a complete, non-empty text answer. For one structured
+model request, see [atomic completion](docs/guide/run-completion.md).
+For interactive tools, handle requests while consuming events.
 
 ### Python
 
@@ -66,6 +85,7 @@ pip install orchest-py
 ```
 
 ```python
+import asyncio
 from orchest import Agent
 
 agent = Agent(
@@ -75,9 +95,19 @@ agent = Agent(
     api_key_env="ANTHROPIC_API_KEY",
 )
 
-for event in agent.run("What is 2 + 2?"):
-    if event["type"] == "model_stream_chunk":
-        print(event["delta"]["Text"]["delta"], end="")
+async def main():
+    async with await agent.start_run("What is 2 + 2?") as run:
+        async for _ in run:
+            pass
+        end = await run.wait()
+    if end["type"] != "run_completed":
+        raise RuntimeError(end["type"])
+    text = end["output"]
+    if end["stop_reason"] != "EndTurn" or not isinstance(text, str) or not text.strip():
+        raise RuntimeError(f"Unaccepted text ({end['stop_reason']})")
+    print(text)
+
+asyncio.run(main())
 ```
 
 ### TypeScript
@@ -96,16 +126,39 @@ const agent = new Agent({
   apiKeyEnv: "ANTHROPIC_API_KEY",
 });
 
-for (const event of agent.runSync("What is 2 + 2?")) {
-  if (event.type === "model_stream_chunk") {
-    process.stdout.write(event.delta.Text.delta);
+async function main() {
+  const run = await agent.startRun("What is 2 + 2?");
+  try {
+    for await (const _ of run) { /* drain events */ }
+    const end = await run.wait();
+    if (end.type !== "run_completed") throw Error(end.type);
+    if (end.stop_reason !== "EndTurn" || typeof end.output !== "string" || !end.output.trim()) {
+      throw Error("Unaccepted text (" + end.stop_reason + ")");
+    }
+    console.log(end.output);
+  } finally {
+    await run.close();
   }
 }
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
 ```
+
+For [cancellation and approvals](docs/guide/run-controls.md), keep reading
+after requesting cancellation. Check the root outcome before closing.
+To recover a saved answer, [read committed results](docs/guide/committed-results.md)
+without starting another turn.
 
 ### Provider format
 
-Model strings use `provider/model` syntax:
+For a self-hosted Responses or Messages endpoint with a known model ID, Rust
+hosts can [bind the API root and raw model ID directly](docs/guide/model-protocols.md)
+without listing models.
+
+The built-in provider registry uses `provider/model` syntax:
 
 | Prefix | Provider |
 |--------|----------|
@@ -164,6 +217,17 @@ npm test
 See [`AGENTS.md`](./AGENTS.md) for conventions, [`WORKFLOW.md`](./WORKFLOW.md) for the development workflow.
 
 ---
+
+## SDK feedback
+
+For local coverage checks, follow the [host feedback guide](docs/guide/feedback.md).
+The optional helpers live in this repository. Installing the SDK does not
+enable collection or upload data.
+
+[Open an issue](https://github.com/jianantian/orchest/issues/new) with your language,
+SDK version and package source, a minimal sanitized example, and the expected and
+actual results. For retries or recovery, include request and tool counts if available.
+Keep credentials, private endpoints, user content and raw traces out of reports.
 
 ## Documentation
 

@@ -86,6 +86,22 @@ pub trait Tool: Send + Sync {
 #[non_exhaustive]
 pub enum ToolOutput {
     Immediate(Value),
+    /// The host tool has committed this result and proposes ending the run.
+    /// Expose this choice in the tool's own input schema and only return it
+    /// after checking the actual delivery. Ordinary calls use `Immediate`.
+    ///
+    /// Exactly one proposal in a successful synchronous batch can finish the
+    /// run. A rewritten receipt, truncation or invalid root output leaves the
+    /// receipts available for another model turn. No tool name or JSON field
+    /// has implicit control semantics.
+    Complete {
+        /// Ordinary tool result for the event, history and any further turn.
+        receipt: Value,
+        /// Host-approved root text or an object matching the run's result
+        /// schema. Tool hooks see the receipt only. Validate this output in
+        /// the host before returning it, even if the receipt is safe.
+        output: Value,
+    },
     /// `model_output` is what the model sees as the tool result.
     /// `details` is the full structured payload forwarded to events.
     /// `external_usage` carries child-run budget consumed by this call so

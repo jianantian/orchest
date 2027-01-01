@@ -7,14 +7,17 @@
 //! `partial_transcript` / `committed_transcript[_with_timestamps]` /
 //! `session_started` / `error` JSON messages.
 
+use crate::metering::VoiceMeter;
 use async_trait::async_trait;
 use base64::Engine;
+use orchest_protocol::AsrCapability;
 use orchest_protocol::{
     Asr, Capability, CapabilityDescriptor, ErrorCode, EventStream, Language, LifecycleEvent,
     Modality, ProtocolError, RealtimeHandle, SegmentRef, SessionInput, StreamEvent,
     StreamingTranscribeRequest, TranscribeRequest, TranscribeResult, TranscriptStability,
     TranscriptUpdateKind,
 };
+use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use orchest_provider_core::ws::{connect_async, tungstenite};
 use serde_json::json;
@@ -22,13 +25,16 @@ use tokio::sync::mpsc;
 
 use crate::transport::{ByteDuplex, WsDuplex, WsFrame};
 
-const DEFAULT_WS_URL: &str = "wss://api.elevenlabs.io/v1/speech-to-text/stream";
+const DEFAULT_WS_URL: &str = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 
 /// Whether this dialect honours `SessionInput::Finalize`: it sends an empty
 /// `input_audio_chunk` with `commit: true`, the native manual commit, which
 /// yields a `committed_transcript` without closing the session
 /// (<https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/realtime/event-reference>).
 pub const CLIENT_FINALIZE: bool = true;
+
+pub(crate) const CATALOG_EXT: AsrCatalogExt =
+    AsrCatalogExt::direct("elevenlabs_realtime_ws", &[AsrCapability::ClientFinalize]);
 
 /// A decoded ElevenLabs inbound message.
 #[derive(Debug, PartialEq)]
@@ -200,10 +206,13 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
     mut transport: T,
     sample_rate: u32,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
+    mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     let mut mapper = ElevenLabsMapper::new();
     let mut input_open = true;
+    let mut input_finished = false;
     let mut finalize = super::FinalizeWatch::default();
     loop {
         tokio::select! {
@@ -213,12 +222,19 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
                     if transport.send(WsFrame::Text(frame)).await.is_err() {
                         break;
                     }
+                    events.audio_sent();
+                    meter.audio_sent(bytes.len());
                 }
-                None | Some(SessionInput::Interrupt) => {
+                end @ (None | Some(SessionInput::Interrupt)) => {
+                    if end.is_some() {
+                        meter.cancel();
+                    }
                     input_open = false;
-                    let _ = transport
+                    events.finishing();
+                    input_finished = transport
                         .send(WsFrame::Text(build_audio_message(&[], true, sample_rate)))
-                        .await;
+                        .await.is_ok();
+                    if input_finished { events.trace.mark("finish_sent_ms"); }
                 }
                 Some(SessionInput::Finalize) => {
                     mapper.note_finalize();
@@ -267,6 +283,9 @@ pub async fn run_elevenlabs_stream<T: ByteDuplex>(
                 None => match maybe_frame {
                     Some(_) => continue,
                     None => {
+                        if input_finished && !transport.receive_failed() {
+                            meter.complete();
+                        }
                         let mut closing = finalize.closed("elevenlabs");
                         closing.push(StreamEvent::Lifecycle(LifecycleEvent::SessionClosed));
                         for event in closing {
@@ -315,7 +334,7 @@ pub fn entry_descriptor() -> CapabilityDescriptor {
         .duplex(true)
         .with_input_modalities([Modality::Audio])
         .with_output_modalities([Modality::Text])
-        .with_ext(super::asr_ext(CLIENT_FINALIZE))
+        .with_ext(CATALOG_EXT.to_descriptor_ext())
 }
 
 /// Build an [`ElevenLabsAsr`] from a registry [`ProviderConfig`].
@@ -356,7 +375,7 @@ impl Asr for ElevenLabsAsr {
             .duplex(true)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(super::asr_ext(CLIENT_FINALIZE))
+            .with_ext(CATALOG_EXT.to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -375,16 +394,38 @@ impl Asr for ElevenLabsAsr {
 
     async fn start_stream(
         &self,
-        _request: StreamingTranscribeRequest,
+        request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl ElevenLabsAsr {
+    async fn open_stream(
+        &self,
+        mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
                 "WebSocket URL must use wss:// for secure credential transport",
             ));
         }
+        let model = match self.config.model.as_str() {
+            "scribe-v2-realtime" => "scribe_v2_realtime",
+            other => other,
+        };
+        let url = super::model_url(&self.config.ws_url, "model_id", model)?;
         let ws_request = tungstenite::http::Request::builder()
-            .uri(&self.config.ws_url)
+            .uri(&url)
             .header("xi-api-key", &self.config.api_key)
             .header("Host", host_of(&self.config.ws_url))
             .header("Connection", "Upgrade")
@@ -405,15 +446,27 @@ impl Asr for ElevenLabsAsr {
                 format!("ElevenLabs WebSocket connection failed: {e}"),
             )
         })?;
+        control.trace.mark("connected_ms");
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
-        tokio::spawn(run_elevenlabs_stream(
-            crate::fixture::live(WsDuplex::new(ws_stream)),
-            16_000,
-            input_rx,
-            events_tx,
-        ));
+        let (meter, events) = VoiceMeter::attach(
+            events,
+            "elevenlabs",
+            &self.config.model,
+            crate::metering::pcm16(request.format, 16_000, 1),
+            None,
+        );
+        control.trace.mark("ready_ms");
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_elevenlabs_stream(
+                crate::fixture::live(WsDuplex::new(ws_stream)),
+                16_000,
+                input_rx,
+                events_tx,
+                meter,
+            )
+        });
         Ok(RealtimeHandle {
             input: input_tx,
             events,
@@ -564,7 +617,13 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let handle = tokio::spawn(run_elevenlabs_stream(transport, 16000, input_rx, events_tx));
+        let handle = tokio::spawn(run_elevenlabs_stream(
+            transport,
+            16000,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         // audio in -> an input_audio_chunk text frame
         input_tx
@@ -605,7 +664,13 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let _handle = tokio::spawn(run_elevenlabs_stream(transport, 16000, input_rx, events_tx));
+        let _handle = tokio::spawn(run_elevenlabs_stream(
+            transport,
+            16000,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         input_tx.send(SessionInput::Finalize).await.unwrap();
         match out_rx.recv().await.unwrap() {
@@ -667,7 +732,13 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let _handle = tokio::spawn(run_elevenlabs_stream(transport, 16000, input_rx, events_tx));
+        let _handle = tokio::spawn(run_elevenlabs_stream(
+            transport,
+            16000,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         input_tx.send(SessionInput::Finalize).await.unwrap();
         assert!(matches!(out_rx.recv().await.unwrap(), WsFrame::Text(_)));
@@ -689,7 +760,13 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let _handle = tokio::spawn(run_elevenlabs_stream(transport, 16000, input_rx, events_tx));
+        let _handle = tokio::spawn(run_elevenlabs_stream(
+            transport,
+            16000,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         input_tx.send(SessionInput::Finalize).await.unwrap();
         out_rx.recv().await.unwrap();
@@ -721,7 +798,13 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let _handle = tokio::spawn(run_elevenlabs_stream(transport, 16000, input_rx, events_tx));
+        let _handle = tokio::spawn(run_elevenlabs_stream(
+            transport,
+            16000,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         input_tx.send(SessionInput::Finalize).await.unwrap();
         out_rx.recv().await.unwrap();

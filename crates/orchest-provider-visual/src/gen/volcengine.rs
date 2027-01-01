@@ -31,23 +31,6 @@ pub struct VolcengineGenConfig {
 }
 
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Volcengine gen HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Volcengine gen HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 fn parse_err(e: serde_json::Error) -> ProtocolError {
     ProtocolError::new(
         ErrorCode::ProviderHttpError,
@@ -92,6 +75,7 @@ pub fn parse_assets(response: &Value) -> Vec<GenAsset> {
         .into_iter()
         .flatten()
         .filter_map(|item| item.get("url").and_then(Value::as_str))
+        .filter(|url| !url.trim().is_empty())
         .map(|url| GenAsset::Url {
             url: url.to_string(),
             media_type: Some("image/png".to_string()),
@@ -170,16 +154,19 @@ impl GenTask for VolcengineGen {
             .bearer_auth(&self.config.api_key)
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(parse_err)?;
+        let assets = parse_assets(&value);
+        if assets.is_empty() {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidResponse,
+                "missing image asset",
+            ));
+        }
         let result = GenResult {
-            assets: parse_assets(&value),
+            assets,
             diagnostic_metadata: json!({ "provider": "volcengine" }),
             timed_text: None,
             duration_secs: None,

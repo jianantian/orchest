@@ -1,0 +1,19 @@
+✔ registered JavaScript tool does not pin an idle process (538.65225ms)
+✔ registered async and poll handlers do not pin an idle process (39.549917ms)
+✔ runStream returns and delivers JavaScript tool and terminal callbacks (194.681291ms)
+✔ exports all atomic APIs without leaking native helpers (2.225208ms)
+✔ completion preserves structured model errors (5.521084ms)
+✔ transcribe preserves structured protocol errors (1.9115ms)
+✔ wait rethrows the first callback exception and suppresses later callbacks (0.9135ms)
+✔ wait rejects a Promise-returning callback (0.450333ms)
+✔ decide uses the real addon and preserves the public contract (21.804834ms)
+✔ decide normalizes structured HTTP errors (4.486709ms)
+✔ decide rejects invalid requests (1.185667ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 812.506375

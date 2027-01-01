@@ -33,14 +33,27 @@ use crate::{
 
 use response::consume_event_stream;
 
+/// How a deployment translates an effort request to Messages thinking fields.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ThinkingPolicy {
+    Profile,
+    /// An explicit token budget selects manual thinking. Effort alone does not.
+    AdaptiveUnlessBudget,
+    /// Preflight already selected an adaptive route. Off omits thinking.
+    Routed,
+    EnabledWithEffort,
+}
+
 /// The shared Messages adapter.
 pub struct MessagesAdapter {
-    api_key: String,
-    api_url: String,
+    target: crate::routing::Target,
     model: String,
-    max_tokens: u32,
+    max_tokens: Option<u32>,
+    direct: bool,
+    facts: crate::ChatModelFacts,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
+    thinking_policy: ThinkingPolicy,
     profile: &'static dyn ProviderProfile,
 }
 
@@ -48,7 +61,6 @@ impl std::fmt::Debug for MessagesAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MessagesAdapter")
             .field("provider", &self.entry.name)
-            .field("api_url", &self.api_url)
             .field("model", &self.model)
             .field("max_tokens", &self.max_tokens)
             .finish()
@@ -64,20 +76,74 @@ impl MessagesAdapter {
         resolved: &ResolvedModel<'_>,
         api_key: String,
         api_url: String,
+        thinking_policy: ThinkingPolicy,
     ) -> Result<Box<dyn ModelAdapter>, ProtocolError> {
         let profile = resolved
             .provider
             .profile_for(Protocol::Messages)
             .unwrap_or(&CANONICAL_MESSAGES);
+        let (direct, catalog) = crate::catalog::deployment_model(
+            &config.provider,
+            resolved.protocol,
+            &api_url,
+            resolved.model,
+        );
+        let facts = resolved.facts.with_catalog(catalog);
+        facts
+            .check_output(config.max_tokens)
+            .map_err(ProtocolError::from)?;
         Ok(Box::new(MessagesAdapter {
-            api_key,
-            api_url,
+            target: crate::routing::Target::shared(
+                api_url,
+                profile.messages_auth_headers(
+                    &ResolvedModel {
+                        direct,
+                        catalog,
+                        facts: &facts,
+                        ..*resolved
+                    },
+                    &api_key,
+                ),
+            ),
             model: resolved.model.to_string(),
-            max_tokens: config.max_tokens.unwrap_or(crate::defaults::MAX_TOKENS),
+            max_tokens: config.max_tokens,
+            direct,
+            facts,
             entry: resolved.provider,
-            catalog: resolved.catalog,
+            catalog,
+            thinking_policy,
             profile,
         }))
+    }
+
+    pub(crate) fn routed(
+        cx: &ResolvedModel<'_>,
+        target: crate::routing::Target,
+        declared: bool,
+    ) -> Self {
+        Self {
+            target,
+            model: cx.model.into(),
+            max_tokens: None,
+            direct: cx.direct,
+            facts: cx.facts.clone(),
+            entry: cx.provider,
+            catalog: cx.catalog,
+            thinking_policy: if declared {
+                ThinkingPolicy::EnabledWithEffort
+            } else {
+                ThinkingPolicy::Routed
+            },
+            profile: &crate::providers::anthropic::ANTHROPIC_PROFILE,
+        }
+    }
+    fn uses_adaptive(&self, options: &RequestOptions) -> bool {
+        match self.thinking_policy {
+            ThinkingPolicy::Profile => self.profile.messages_supports_adaptive(&self.cx()),
+            ThinkingPolicy::AdaptiveUnlessBudget => options.thinking_budget_tokens.is_none(),
+            ThinkingPolicy::Routed => true,
+            ThinkingPolicy::EnabledWithEffort => false,
+        }
     }
 
     fn cx(&self) -> ResolvedModel<'_> {
@@ -86,6 +152,8 @@ impl MessagesAdapter {
             protocol: Protocol::Messages,
             model: &self.model,
             catalog: self.catalog,
+            direct: self.direct,
+            facts: &self.facts,
         }
     }
 
@@ -95,15 +163,22 @@ impl MessagesAdapter {
         let profile = entry
             .profile_for(Protocol::Messages)
             .unwrap_or(&CANONICAL_MESSAGES);
-        MessagesAdapter {
-            api_key: "test-key".to_string(),
-            api_url: api_url.to_string(),
+        let mut adapter = MessagesAdapter {
+            target: crate::routing::Target::shared(api_url.into(), vec![]),
             model: model.to_string(),
-            max_tokens,
+            max_tokens: Some(max_tokens),
+            direct: true,
+            facts: crate::ChatModelFacts::default().with_catalog(crate::catalog::find_model(model)),
             entry,
             catalog: crate::catalog::find_model(model),
+            thinking_policy: ThinkingPolicy::Profile,
             profile,
-        }
+        };
+        adapter.target = crate::routing::Target::shared(
+            api_url.into(),
+            profile.messages_auth_headers(&adapter.cx(), "test-key"),
+        );
+        adapter
     }
 
     fn content_blocks(
@@ -116,6 +191,12 @@ impl MessagesAdapter {
         for block in blocks {
             match block {
                 ContentBlock::Text(t) => content.push(json!({"type": "text", "text": t})),
+                ContentBlock::Thinking {
+                    provider_details: Some(v),
+                    ..
+                } if v["type"] == "redacted_thinking" && v["data"].is_string() => {
+                    content.push(json!({"type":"redacted_thinking","data":v["data"]}));
+                }
                 ContentBlock::Thinking {
                     text, signature, ..
                 } => {
@@ -157,7 +238,7 @@ impl MessagesAdapter {
         options: &RequestOptions,
         messages: &[Message],
         tools: &[ToolDef],
-    ) -> (Value, Vec<OptionAdjustment>) {
+    ) -> Result<(Value, Vec<OptionAdjustment>), ModelError> {
         let cx = self.cx();
         let mut system_parts = Vec::new();
         let mut api_messages = Vec::new();
@@ -175,11 +256,18 @@ impl MessagesAdapter {
             let api_role = self
                 .profile
                 .messages_wire_role(&cx, &msg.role, &mut adjustments);
-            let content = self.content_blocks(&cx, &msg.content, &mut adjustments);
+            let mut content = self.content_blocks(&cx, &msg.content, &mut adjustments);
+            if api_role == "user" {
+                content.sort_by_key(|block| block["type"] != "tool_result");
+            }
             api_messages.push(json!({"role": api_role, "content": content}));
         }
 
-        let effective_max_tokens = options.max_tokens.unwrap_or(self.max_tokens);
+        // Messages requires max_tokens even when the deployment limit is unknown.
+        let effective_max_tokens = options.max_tokens.or(self.max_tokens).unwrap_or_else(|| {
+            crate::defaults::MAX_TOKENS.min(self.facts.max_output_tokens.unwrap_or(u32::MAX))
+        });
+        self.facts.check_output(Some(effective_max_tokens))?;
         let mut body = json!({
             "model": self.model,
             "max_tokens": effective_max_tokens,
@@ -200,10 +288,16 @@ impl MessagesAdapter {
                 .collect::<Vec<_>>());
         }
 
-        // Thinking dialect (adaptive vs budget_tokens) — canonical Messages,
-        // gated only by the profile's adaptive detection.
         match options.thinking {
-            ThinkingLevel::Off => {
+            level if self.thinking_policy == ThinkingPolicy::EnabledWithEffort => {
+                crate::reasoning::apply_effort(
+                    &mut body,
+                    crate::protocol::Protocol::Messages,
+                    level,
+                );
+            }
+            ThinkingLevel::Off if self.thinking_policy == ThinkingPolicy::Routed => {}
+            ThinkingLevel::Off | ThinkingLevel::Disabled => {
                 body["thinking"] = json!({"type": "disabled"});
             }
             level => {
@@ -212,7 +306,7 @@ impl MessagesAdapter {
                 } else {
                     "omitted"
                 };
-                if self.profile.messages_supports_adaptive(&cx) {
+                if self.uses_adaptive(options) {
                     let effort = match level {
                         ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
                         ThinkingLevel::Medium => "medium",
@@ -263,6 +357,7 @@ impl MessagesAdapter {
                             applied: json!(raised),
                             reason: "max_tokens_below_thinking_budget".into(),
                         });
+                        self.facts.check_output(Some(raised))?;
                         body["max_tokens"] = json!(raised);
                     }
                 }
@@ -327,7 +422,8 @@ impl MessagesAdapter {
             body["service_tier"] = json!(tier);
         }
 
-        (body, adjustments)
+        crate::generation::apply(crate::routing::Api::Messages, options, tools, &mut body)?;
+        Ok((body, adjustments))
     }
 
     #[cfg(test)]
@@ -338,6 +434,7 @@ impl MessagesAdapter {
         options: &RequestOptions,
     ) -> (Value, Vec<OptionAdjustment>) {
         self.build_request_body(options, messages, tools)
+            .expect("valid test request")
     }
 }
 
@@ -363,7 +460,7 @@ impl ModelAdapter for MessagesAdapter {
     }
 
     fn capabilities(&self) -> ModelCapabilities {
-        self.profile.capabilities(&self.cx(), self.max_tokens)
+        self.profile.capabilities(&self.cx())
     }
 
     async fn complete(
@@ -373,6 +470,16 @@ impl ModelAdapter for MessagesAdapter {
         options: &RequestOptions,
         tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if !matches!(
+            self.thinking_policy,
+            ThinkingPolicy::Routed | ThinkingPolicy::EnabledWithEffort
+        ) && options.thinking == ThinkingLevel::Disabled
+        {
+            return Err(ModelError::internal(
+                "Explicit none unsupported",
+                "unsupported_reasoning",
+            ));
+        }
         if options.response_format == ResponseFormat::JsonObject {
             return Err(ModelError::internal(
                 "Messages protocol does not support json_object response format",
@@ -382,15 +489,16 @@ impl ModelAdapter for MessagesAdapter {
 
         let provider = self.entry.name;
         let _span = telemetry::model_complete_span(provider, &self.model, tx.is_some());
-        let cx = self.cx();
-
-        let (body, mut option_adjustments) = self.build_request_body(options, messages, tools);
+        let (body, mut option_adjustments) = self.build_request_body(options, messages, tools)?;
 
         // thinking_budget under adaptive thinking is a hard error under Strict.
         if options.compatibility_policy == crate::CompatibilityPolicy::Strict
             && options.thinking_budget_tokens.is_some()
-            && self.profile.messages_supports_adaptive(&cx)
-            && options.thinking != ThinkingLevel::Off
+            && self.uses_adaptive(options)
+            && !matches!(
+                options.thinking,
+                ThinkingLevel::Off | ThinkingLevel::Disabled
+            )
         {
             return Err(ModelError::internal(
                 "thinking_budget_tokens is not supported in adaptive thinking mode",
@@ -398,14 +506,13 @@ impl ModelAdapter for MessagesAdapter {
             ));
         }
 
-        let mut request = crate::http::shared_client().post(&self.api_url).json(&body);
-        for (name, value) in self.profile.messages_auth_headers(&cx, &self.api_key) {
-            request = request.header(name, value);
-        }
-
+        let request = self.target.post().json(&body);
         let start = Instant::now();
         let response = request.send().await.map_err(|e| {
             telemetry::record_model_error(provider, &self.model, start.elapsed());
+            if self.target.isolated() {
+                return crate::failure::transport(e);
+            }
             ModelError {
                 message: e.to_string(),
                 code: Some("request_failed".into()),
@@ -418,6 +525,10 @@ impl ModelAdapter for MessagesAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
+            if self.target.isolated() {
+                telemetry::record_model_error(provider, &self.model, start.elapsed());
+                return Err(crate::failure::rejection(response).await);
+            }
             let body_text = response.text().await.unwrap_or_default();
             let upstream_body: Option<Value> = serde_json::from_str(&body_text).ok();
             let (upstream_code, upstream_msg) = upstream_body
@@ -456,8 +567,13 @@ impl ModelAdapter for MessagesAdapter {
             })?;
 
         let mut usage = outcome.usage;
-        option_adjustments.extend(self.profile.interpret_usage(&cx, &Value::Null, &mut usage));
+        option_adjustments.extend(self.profile.interpret_usage(
+            &self.cx(),
+            &Value::Null,
+            &mut usage,
+        ));
 
+        usage.cost_usd = self.facts.cost_usd(&usage);
         if let Some(ref tx) = tx {
             let _ = tx
                 .send(StreamEvent::Done {
@@ -476,12 +592,6 @@ impl ModelAdapter for MessagesAdapter {
             outcome.first_token_latency,
             Some(duration),
         );
-
-        usage.cost_usd = self
-            .profile
-            .capabilities(&cx, self.max_tokens)
-            .pricing
-            .map(|p| p.calculate(&usage));
 
         Ok(ModelResponse {
             content: outcome.content,

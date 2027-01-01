@@ -1,0 +1,19 @@
+{
+  "command": [
+    "npm",
+    "install",
+    "--offline",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "/private/tmp/orchest-verify-v2.X7sG19/scratch/packages/orchest-sdk-0.3.0.tgz",
+    "/private/tmp/orchest-verify-v2.X7sG19/scratch/packages/orchest-sdk-darwin-arm64-0.3.0.tgz"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript",
+  "started_at": 1796144801.899735,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

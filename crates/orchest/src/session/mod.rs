@@ -3,6 +3,7 @@
 
 #[cfg(feature = "session-evidence")]
 pub mod evidence;
+pub mod inspection;
 pub mod log;
 #[cfg(feature = "sqlite-session")]
 pub mod sqlite;
@@ -14,3 +15,7 @@ pub use log::{
 #[cfg(feature = "sqlite-session")]
 pub use sqlite::SqliteSessionStore;
 pub use store::{CheckpointPolicy, InMemorySessionStore, SessionError, SessionMeta, SessionStore};
+pub mod approval;
+pub mod input;
+pub mod results;
+pub use input::Address;

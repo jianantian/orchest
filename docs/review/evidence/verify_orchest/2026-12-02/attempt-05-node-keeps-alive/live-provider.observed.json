@@ -1,0 +1,32 @@
+{
+  "nonce": "orchest-0fe15628c1594fbd9e15781509c358bb",
+  "text_chunks": 23,
+  "usage": [
+    {
+      "cache_read_tokens": 128,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 223
+      },
+      "input_tokens": 351,
+      "output_tokens": 80,
+      "reasoning_tokens": 20
+    },
+    {
+      "cache_read_tokens": 256,
+      "cache_write_tokens": 0,
+      "details": {
+        "prompt_cache_miss_tokens": 213
+      },
+      "input_tokens": 469,
+      "output_tokens": 22,
+      "reasoning_tokens": 0
+    }
+  ],
+  "tool_calls": 1,
+  "identity": {
+    "mode": "live",
+    "pid": 43849,
+    "run_id": "00d92d69-5494-4d6a-a4c3-44a740fd7083"
+  }
+}

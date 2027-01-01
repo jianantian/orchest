@@ -11,11 +11,19 @@ pub mod adapter;
 pub mod capability;
 pub mod decision;
 pub mod descriptor;
+mod diagnostic;
+pub use diagnostic::{ModelFailure, ModelFailureStage};
 pub mod error;
+mod generation;
+mod json;
+pub use generation::{GenerationOptions, OutputSchema, ReasoningSummary, ToolChoice};
+pub use json::parse_unique_json;
 pub mod options;
 pub mod response;
 pub mod stream;
+mod tts;
 pub mod types;
+mod voice;
 
 // --- chat ---
 pub use adapter::ChatModel;
@@ -39,8 +47,8 @@ pub use capability::{
 
 // --- descriptor ---
 pub use descriptor::{
-    Capability, CapabilityDescriptor, CapabilityExt, CapabilitySource, CatalogEntry,
-    ChatCapabilityExt, Modality,
+    AsrCapability, Capability, CapabilityDescriptor, CapabilityExt, CapabilitySource, CatalogEntry,
+    ChatCapabilityExt, Modality, VoiceSource,
 };
 
 // --- error ---
@@ -57,11 +65,18 @@ pub use response::{ModelResponse, OptionAdjustment, StopReason, TokenUsage};
 
 // --- streaming event model ---
 pub use stream::{
-    AudioFormat, CapabilityEventExt, EventStream, LifecycleEvent, SegmentRef, StreamEvent,
-    TranscriptStability, TranscriptUpdateKind,
+    AudioFormat, CapabilityEventExt, EventStream, LifecycleEvent, SegmentRef, StreamCancellation,
+    StreamEvent, TranscriptStability, TranscriptUpdateKind,
 };
 
 // --- content model ---
 pub use types::{
     ContentBlock, JsonSchema, MediaSource, Message, ModelSpec, ProviderRuntimeConfig, Role, ToolDef,
 };
+
+pub use voice::{
+    VoiceCostEstimate, VoiceOutcome, VoiceQuantity, VoiceRate, VoiceRateUnit, VoiceUsage,
+    VoiceUsageSource,
+};
+
+pub use tts::{TtsAudioContext, TtsDuplexHandle, TtsDuplexRequest, TtsEvent, TtsInput, TtsWord};

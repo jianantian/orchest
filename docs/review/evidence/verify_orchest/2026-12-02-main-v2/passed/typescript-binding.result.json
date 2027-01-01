@@ -1,0 +1,146 @@
+{
+  "passed": true,
+  "feature": "typescript-binding",
+  "scope": "live provider, real callback journal, public consumer APIs",
+  "provider": {
+    "model": "deepseek/deepseek-flash",
+    "key_source": "DEEPSEEK_API_KEY",
+    "endpoint": "provider default",
+    "live_network": true,
+    "mock_fallback": false
+  },
+  "paths": [
+    {
+      "nonce": "orchest-546481bad4854d2f87b18a3491fc43b8",
+      "text_chunks": 24,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 245
+          },
+          "input_tokens": 373,
+          "output_tokens": 88,
+          "reasoning_tokens": 27
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 244
+          },
+          "input_tokens": 500,
+          "output_tokens": 23,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "7bf07624-5611-451e-889b-abfe2785ceb9",
+      "identity": {
+        "pid": 88079,
+        "mode": "sync",
+        "package": "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/index.js"
+      }
+    },
+    {
+      "nonce": "orchest-546481bad4854d2f87b18a3491fc43b8",
+      "text_chunks": 24,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 245
+          },
+          "input_tokens": 373,
+          "output_tokens": 92,
+          "reasoning_tokens": 31
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 248
+          },
+          "input_tokens": 504,
+          "output_tokens": 23,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "a2029d80-ef50-4e24-af49-bf0db8079b09",
+      "identity": {
+        "pid": 88102,
+        "mode": "stream",
+        "package": "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/index.js"
+      }
+    },
+    {
+      "nonce": "orchest-546481bad4854d2f87b18a3491fc43b8",
+      "text_chunks": 24,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 245
+          },
+          "input_tokens": 373,
+          "output_tokens": 88,
+          "reasoning_tokens": 27
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 244
+          },
+          "input_tokens": 500,
+          "output_tokens": 23,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "42df827b-973e-46f1-bbd8-ee14f8c04761",
+      "identity": {
+        "pid": 88132,
+        "mode": "async",
+        "package": "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/index.js"
+      }
+    },
+    {
+      "nonce": "orchest-546481bad4854d2f87b18a3491fc43b8",
+      "text_chunks": 24,
+      "usage": [
+        {
+          "cache_read_tokens": 384,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 163
+          },
+          "input_tokens": 547,
+          "output_tokens": 94,
+          "reasoning_tokens": 33
+        },
+        {
+          "cache_read_tokens": 512,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 168
+          },
+          "input_tokens": 680,
+          "output_tokens": 23,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "42df827b-973e-46f1-bbd8-ee14f8c04761",
+      "identity": {
+        "pid": 88171,
+        "mode": "resume",
+        "package": "/private/tmp/orchest-verify-v2.STHQoA/scratch/typescript/node_modules/orchest-sdk/js/index.js"
+      }
+    }
+  ]
+}

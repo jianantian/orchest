@@ -1,0 +1,13 @@
+{
+  "command": [
+    "maturin",
+    "build",
+    "--locked",
+    "--interpreter",
+    "/private/tmp/orchest-verification-extended.rrtwMM/scratch/venv/bin/python",
+    "--out",
+    "/private/tmp/orchest-verification-extended.rrtwMM/scratch/wheels"
+  ],
+  "cwd": "/Users/emile/Develop/multivac-suite/orchest",
+  "started_at": 1796143142.066747
+}

@@ -1,0 +1,2 @@
+   Compiling orchest v1.1.0 (/Users/emile/Develop/multivac-suite/orchest/crates/orchest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.39s

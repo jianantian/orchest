@@ -1,0 +1,36 @@
+=== File length check (max 500, excluding tests) ===
+WARN: Files exceeding 500 lines (split candidate):
+     957 crates/orchest-provider-stream/src/omni.rs
+     580 crates/orchest-provider-stream/src/asr/deepgram.rs
+     942 crates/orchest-provider-stream/src/asr/volcengine.rs
+     520 crates/orchest-provider-stream/src/asr/soniox.rs
+     833 crates/orchest-provider-stream/src/asr/aliyun.rs
+     794 crates/orchest-provider-stream/src/tts/volcengine.rs
+     714 crates/orchest-provider-stream/src/tts/minimax.rs
+    1001 crates/orchest-provider-http/src/protocol.rs
+     921 crates/orchest-provider-http/src/catalog/mod.rs
+     592 crates/orchest-provider-http/src/gen/mureka.rs
+    1436 crates/orchest-provider-http/src/gen/suno.rs
+     528 crates/orchest-provider-http/src/chat.rs
+     872 crates/orchest/src/events.rs
+     522 crates/orchest/src/skill/disclosure.rs
+     731 crates/orchest/src/skill/bundled_tool.rs
+     787 crates/orchest/src/skill/scanner.rs
+     674 crates/orchest/src/run/llm_watcher.rs
+    1080 crates/orchest/src/run/config.rs
+    2482 crates/orchest/src/run/actor.rs
+     676 crates/orchest/src/run/compaction.rs
+    1956 crates/orchest/src/tool/agent_as_tool.rs
+     887 crates/orchest/src/tool/mcp.rs
+    1118 crates/orchest-node/src/lib.rs
+     996 crates/orchest-py/src/lib.rs
+     681 crates/orchest-protocol/src/capability.rs
+
+=== mod.rs length check (max 150) ===
+PASS
+
+=== Blocking I/O in async code ===
+PASS
+
+=== Clippy allow residuals ===
+PASS

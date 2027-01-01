@@ -10,6 +10,8 @@
 //! for oneshot / hand-built empty [`super::ToolContext`]s; normal delegation
 //! always has non-empty parent history (issue #257).
 
+mod history;
+
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -30,7 +32,7 @@ type OutputExtractorFn = dyn Fn(Value) -> Value + Send + Sync;
 ///
 /// - [`Fresh`](Self::Fresh) (default): the child starts with an empty history.
 ///   The mapped tool input becomes its first user message.
-/// - [`Fork`](Self::Fork): the child inherits the trailing `depth` messages from
+/// - [`Fork`](Self::Fork): the child inherits up to `depth` eligible messages from
 ///   [`ToolContext::parent_messages`].
 ///
 /// # Empty-parent Fork — defensive, not a supported public scenario
@@ -58,8 +60,9 @@ pub enum ContextMode {
     /// Child starts with no inherited parent messages.
     #[default]
     Fresh,
-    /// Inherit the trailing `depth` messages from
-    /// [`ToolContext::parent_messages`].
+    /// Take the last `depth` messages before the open tool group. Omit parent
+    /// instructions and partial groups without backfilling older messages.
+    /// Pass required constraints explicitly in the mapped child input.
     ///
     /// Empty `parent_messages` yields `EMPTY_PARENT_CONTEXT` (see enum docs);
     /// that is defensive for oneshot/manual empty contexts, not a normal
@@ -168,6 +171,7 @@ fn cap_budget(configured: BudgetConfig, remaining: &BudgetConfig) -> BudgetConfi
 /// | [`RunFailureKind::BudgetExceeded`] | Fatal | Unsafe | `BUDGET_EXCEEDED`        |
 /// | [`RunFailureKind::MaxStepsReached`]| Fatal | Unsafe | `MAX_STEPS_REACHED`      |
 /// | depth guard (`run_depth >= 3`)     | Fatal | Unsafe | `MAX_RUN_DEPTH_EXCEEDED` |
+/// | [`RunFailureKind::ContextWindowExceeded`] | Fatal | Unsafe | `CONTEXT_WINDOW_EXCEEDED` |
 /// | [`RunFailureKind::Other`]          | Fatal | Unsafe | `SUB_AGENT_RUN_FAILED`   |
 ///
 /// Every class is `Fatal`/`Unsafe` — the v0.9.4 retry dispatch never
@@ -271,13 +275,7 @@ impl Tool for AgentAsTool {
                     )
                     .with_code("EMPTY_PARENT_CONTEXT"));
                 }
-                ctx.parent_messages
-                    .iter()
-                    .rev()
-                    .take(depth.get())
-                    .rev()
-                    .cloned()
-                    .collect()
+                history::inherit(&ctx.parent_messages, depth.get())
             }
         };
 
@@ -390,7 +388,7 @@ impl AgentAsTool {
                         output: child_output.clone(),
                     }));
                 }
-                RuntimeEvent::RunFailed { error, kind } => {
+                RuntimeEvent::RunFailed { error, kind, .. } => {
                     // Defer publishing Failed until the child event stream ends so an
                     // eligible SupervisionStrategy::Restart can supersede this attempt.
                     failed = Some((error.clone(), *kind));
@@ -549,6 +547,7 @@ fn child_failure_error(
     let code = match kind {
         RunFailureKind::BudgetExceeded => "BUDGET_EXCEEDED",
         RunFailureKind::MaxStepsReached => "MAX_STEPS_REACHED",
+        RunFailureKind::ContextWindowExceeded => "CONTEXT_WINDOW_EXCEEDED",
         RunFailureKind::Other => "SUB_AGENT_RUN_FAILED",
     };
     ToolError::fatal(format!(

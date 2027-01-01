@@ -781,17 +781,23 @@ async fn fork_delegation_reuses_the_bounded_parent_tail() {
         "Fork depth two adds exactly two parent messages"
     );
     assert!(matches!(first_child_call[0].role, Role::System));
-    assert!(matches!(first_child_call[1].role, Role::User));
+    assert!(matches!(first_child_call[1].role, Role::Assistant));
     assert!(first_child_call[1].content.iter().any(|block| matches!(
         block,
-        ContentBlock::ToolResult { content, .. }
-            if content.get("checkpoint").and_then(Value::as_str) == Some(PROBE_TOOL)
+        ContentBlock::ToolUse { id, name, .. } if id == "probe-1" && name == PROBE_TOOL
     )));
-    assert!(matches!(first_child_call[2].role, Role::Assistant));
+    assert!(matches!(first_child_call[2].role, Role::User));
     assert!(first_child_call[2].content.iter().any(|block| matches!(
         block,
-        ContentBlock::ToolUse { name, .. } if name == RESEARCH_WORKER_TOOL
+        ContentBlock::ToolResult { tool_use_id, content }
+            if tool_use_id == "probe-1" && content.get("checkpoint").and_then(Value::as_str) == Some(PROBE_TOOL)
     )));
+    assert!(!first_child_call
+        .iter()
+        .flat_map(|m| &m.content)
+        .any(|block| matches!(
+            block, ContentBlock::ToolUse { name, .. } if name == RESEARCH_WORKER_TOOL
+        )));
     assert!(
         !conversation_contains(first_child_call, Role::User, "parent research question"),
         "Fork depth two must exclude messages before the bounded parent tail"

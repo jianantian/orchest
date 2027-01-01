@@ -7,8 +7,9 @@
 
 import type {
   AgentOptions,
+  AttemptPage,
   AsrStreamEvent,
-  AsrStreamOptions,
+  AsrStreamInput,
   CancelReason,
   Capabilities,
   CompletionOptions,
@@ -16,20 +17,31 @@ import type {
   DecisionResponse,
   HistoryMessage,
   RequestResponse,
+  RunResult,
   RuntimeEvent,
+  LocalSession,
   ToolEffect,
   TranscribeOptions,
 } from "./types";
 
+export function approvalSession(session: LocalSession, reply?: import("./types").ApprovalReply): Promise<import("./types").ApprovalResult>;
+export function inspectSession(session: LocalSession): Promise<import("./types").SessionInspection>;
+
+export class NativeGeneration {
+  generate(input: string): Promise<import("./types").GenerationResult>;
+  stopWaiting(): void;
+}
+
 export class NativeAsrStream {
   sendAudio(audio: Uint8Array): Promise<void>;
   finalize(): Promise<void>;
+  cancel(): void;
   finish(): void;
   wait(): Promise<void>;
 }
 
 export function _startAsrStream(
-  options: AsrStreamOptions,
+  options: AsrStreamInput,
   onEvent: (event: AsrStreamEvent) => void,
 ): Promise<NativeAsrStream>;
 
@@ -37,8 +49,41 @@ export function _complete(options: CompletionOptions): Promise<string>;
 export function _decide(options: DecisionOptions): Promise<DecisionResponse>;
 export function _transcribe(audio: Uint8Array, options: TranscribeOptions): Promise<string>;
 
+export class NativeEvidenceStore {
+  authorize(sqlitePath: string, sessionId: string): Promise<NativeAttemptReader>;
+}
+
+export class NativeAttemptReader {
+  read(cursor: string | undefined, limit: number): Promise<AttemptPage>;
+  revoke(): Promise<void>;
+}
+
+export function _openEvidenceStore(path: string): Promise<NativeEvidenceStore>;
+
+export function reliableInput(session: LocalSession, request: import("./types").InputRequest): Promise<import("./types").InputResult>;
+
+export class NativeRun {
+  reliableInput(request: import("./types").InputRequest): Promise<import("./types").InputResult>;
+  nextEvent(): Promise<RuntimeEvent | null | undefined>;
+  wait(): Promise<RunResult>;
+  close(): Promise<void>;
+  cancel(reason?: CancelReason, message?: string): boolean;
+  respond(requestId: string, payload: RequestResponse): Promise<void>;
+  capabilities(): Capabilities;
+}
+
 export class Agent {
   constructor(options: AgentOptions);
+  /** @internal */
+  _startRun(input: string, messages?: HistoryMessage[], session?: LocalSession, evidence?: NativeEvidenceStore): Promise<NativeRun>;
+  /** @internal */
+  _resumeSession(session?: LocalSession, input?: string, evidence?: NativeEvidenceStore): Promise<NativeRun>;
+
+  /** Delegate a string input to a configured Agent. The default key is question. */
+  registerAgentTool(name: string, description: string, agent: Agent, inputKey?: string): void;
+
+  /** Register the native write_file tool. Approval defaults to always. */
+  registerWriteFileTool(approval?: "never" | "whenRisky" | "always"): void;
 
   /** Register a tool with schema only (no handler — tool calls will error). */
   registerTool(options: {
@@ -113,3 +158,21 @@ export class Agent {
   /** What a run of this agent supports. */
   capabilities(): Capabilities;
 }
+
+export class NativeTtsStream {
+  nextEvent(): Promise<import("./types").TtsDuplexEvent | null>;
+  command(action: string, text?: string): Promise<void>;
+  usage(): Promise<import("./types").VoiceUsage | null>;
+  abort(): Promise<void>;
+}
+
+export function _synthesize(
+  text: string,
+  options: import("./types").TtsOptions,
+): Promise<import("./types").TtsResult>;
+
+export function _openTtsStream(
+  options: import("./types").TtsOptions,
+  text?: string,
+): Promise<NativeTtsStream>;
+export function readResults(session: LocalSession, query: import("./types").ResultQuery): Promise<string>;

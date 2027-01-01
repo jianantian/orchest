@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "feature": "session",
+  "entry_point": "session_persist_resume",
+  "scope": "SDK with deterministic model; no live provider",
+  "scratch_files": []
+}

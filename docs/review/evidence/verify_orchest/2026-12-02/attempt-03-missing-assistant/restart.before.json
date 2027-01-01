@@ -1,0 +1,83 @@
+{
+  "schema_version": "0.1",
+  "session_id": "verify-restart",
+  "run_id": "5f571e82-8a75-4755-9363-8cd34bdde049",
+  "messages": [
+    {
+      "role": "system",
+      "content": [
+        {
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "Text": "Remember marker: orchest-b52187171c6348c7b2b0eaaef05c5e61"
+        }
+      ]
+    }
+  ],
+  "step": 0,
+  "budget_used": {
+    "tokens_used": 15,
+    "tool_calls_used": 0,
+    "cost_usd": 0.0
+  },
+  "active_config": {
+    "name": "verify-restart",
+    "system_prompt": "",
+    "model": {
+      "spec": {
+        "provider": "",
+        "model": "verification/memory",
+        "api_key_env": null,
+        "api_url": null,
+        "max_tokens": null,
+        "context_window_size": null
+      },
+      "options": {
+        "thinking": "Medium",
+        "thinking_budget_tokens": null,
+        "include_thinking": true,
+        "compatibility_policy": "Coerce",
+        "max_tokens": null,
+        "temperature": null,
+        "top_p": null,
+        "cache_policy": "Auto",
+        "service_tier": null
+      }
+    },
+    "budget": {
+      "max_tokens": null,
+      "max_tool_calls": null,
+      "max_duration": null,
+      "max_cost_usd": null
+    },
+    "skills": {
+      "dir": null,
+      "allowed": null,
+      "disclosure": "Progressive",
+      "strict": false
+    },
+    "runtime": {
+      "max_steps": 4,
+      "allowed_tools": null,
+      "mcp_servers": [],
+      "tool_search_enabled": false,
+      "compaction": null,
+      "webhook_enabled": false,
+      "code_execution_enabled": false,
+      "run_depth": 0,
+      "approval_mode": "PerTool",
+      "tool_execution_policy": "Sequential",
+      "repeated_failure": {
+        "threshold": 3
+      }
+    },
+    "session_id": "verify-restart",
+    "supervision_strategy": "Stop"
+  }
+}

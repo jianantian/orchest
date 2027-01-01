@@ -1,0 +1,8 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.vIEOAH/scratch/bin/verify-orchest-consumer",
+    "resume"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.vIEOAH/scratch/restart",
+  "started_at": 1796142940.248246
+}

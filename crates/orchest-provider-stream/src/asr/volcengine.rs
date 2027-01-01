@@ -8,13 +8,16 @@
 //! mark the final server response. The event-tagged `FLAG_WITH_EVENT` framing is
 //! tts/omni-only and lives there.
 
+use crate::metering::VoiceMeter;
 use async_trait::async_trait;
+use orchest_protocol::AsrCapability;
 use orchest_protocol::{
     Asr, Capability, CapabilityDescriptor, ErrorCode, EventStream, Language, LifecycleEvent,
     Modality, ProtocolError, RealtimeHandle, SegmentRef, SessionInput, StreamEvent,
     StreamingTranscribeRequest, TranscribeRequest, TranscribeResult, TranscriptStability,
     TranscriptUpdateKind,
 };
+use orchest_provider_core::catalog::AsrCatalogExt;
 use orchest_provider_core::registry::ProviderConfig;
 use orchest_provider_core::ws::{connect_async, tungstenite};
 use serde::Deserialize;
@@ -101,6 +104,8 @@ pub struct VolcenginePayload {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct VolcengineResult {
+    // The initial server acknowledgement may contain only result.additions.
+    #[serde(default)]
     pub text: String,
     pub utterances: Option<Vec<VolcengineUtterance>>,
 }
@@ -109,8 +114,8 @@ pub struct VolcengineResult {
 pub struct VolcengineUtterance {
     pub text: String,
     pub definite: bool,
-    pub start_time: i32,
-    pub end_time: i32,
+    pub start_time: Option<i32>,
+    pub end_time: Option<i32>,
     pub words: Option<Vec<VolcengineWord>>,
     #[serde(default)]
     pub additions: Option<Value>,
@@ -220,6 +225,14 @@ fn parse_server_response(
 /// and <https://www.volcengine.com/docs/6561/1354869>.
 pub const CLIENT_FINALIZE: bool = false;
 
+pub(crate) const CATALOG_EXT: AsrCatalogExt = AsrCatalogExt::direct(
+    "openspeech_asr_ws",
+    &[
+        AsrCapability::ServerEndpointing,
+        AsrCapability::SegmentTiming,
+    ],
+);
+
 /// Fixed segment id for the rolling-text fallback branch: a response with no
 /// utterance list carries no native segment identity, so all of it maps to one
 /// synthetic segment.
@@ -229,11 +242,10 @@ const ROLLING_SEGMENT_ID: &str = "rolling";
 /// [`StreamEvent`]s — the bridge the streaming `Asr` reader loop emits onto its
 /// `EventStream`.
 ///
-/// With `result_type: "single"` the server resends the **full** utterance list
-/// every frame, so the mapper diffs each utterance (keyed by its native
-/// `start_time`) against what it last emitted and only emits on change: one
-/// utterance maps to one segment (`utt{start_time}`, `Snapshot`), and its
-/// `Provisional` updates and final `Committed` share that segment id. A
+/// Match outstanding utterances in speech order. The wire defines `start_time`
+/// as an offset with no stability guarantee (docs/external/volceengine/asr.md).
+/// Incremental results can omit earlier sentences, while full results can
+/// replay them. Skip repeated finals before matching the open snapshots. A
 /// response with no utterances but a non-empty rolling `text` maps to the fixed
 /// `ROLLING_SEGMENT_ID` segment (committed iff the frame is last). A
 /// `definite` utterance is a whole-sentence Stable, so the mapper synthesizes
@@ -242,12 +254,13 @@ const ROLLING_SEGMENT_ID: &str = "rolling";
 /// frame becomes a single fatal `Error`. Both are unaffected by the diff.
 #[derive(Debug, Default)]
 pub struct VolcengineMapper {
-    /// `start_time` → last emitted `(text, definite)`.
-    emitted: std::collections::HashMap<i32, (String, bool)>,
-    /// Last emitted rolling `(text, committed)`.
+    next_id: u64,
+    /// Outstanding (segment number, last snapshot) in speech order.
+    pending: Vec<(u64, String)>,
+    /// Exact final replays only. Timing never identifies an open segment.
+    committed: std::collections::HashSet<(i32, Option<i32>, String)>,
+    /// Last emitted rolling (text, committed).
     rolling: Option<(String, bool)>,
-    /// `start_time`s whose Turn has been emitted.
-    turned: std::collections::HashSet<i32>,
 }
 
 impl VolcengineMapper {
@@ -255,8 +268,42 @@ impl VolcengineMapper {
         Self::default()
     }
 
+    fn update_utterance(&mut self, position: usize, utt: &VolcengineUtterance) -> Option<u64> {
+        // Without an end offset, two identical utterances may be genuine repetitions.
+        if utt.definite
+            && utt.end_time.is_some()
+            && !self.committed.insert((
+                utt.start_time.unwrap_or_default(),
+                utt.end_time,
+                utt.text.clone(),
+            ))
+        {
+            return None;
+        }
+        if let Some((id, text)) = self.pending.get_mut(position) {
+            if utt.definite {
+                return Some(self.pending.remove(position).0);
+            }
+            if *text == utt.text {
+                return None;
+            }
+            text.clone_from(&utt.text);
+            return Some(*id);
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        if !utt.definite {
+            self.pending.push((id, utt.text.clone()));
+        }
+        Some(id)
+    }
+
     /// Project one frame onto events for what changed since the previous frame.
     pub fn map(&mut self, frame: VolcengineFrame) -> Vec<StreamEvent> {
+        self.map_with_timing(frame, false)
+    }
+
+    fn map_with_timing(&mut self, frame: VolcengineFrame, timing: bool) -> Vec<StreamEvent> {
         match frame {
             VolcengineFrame::ServerResponse {
                 payload, is_last, ..
@@ -265,20 +312,25 @@ impl VolcengineMapper {
                 if let Some(result) = payload.result {
                     match result.utterances {
                         Some(utterances) if !utterances.is_empty() => {
+                            let mut position = 0;
                             for utt in utterances {
-                                if self
-                                    .emitted
-                                    .get(&utt.start_time)
-                                    .is_some_and(|(t, d)| t == &utt.text && *d == utt.definite)
-                                {
-                                    continue;
+                                let id = self.update_utterance(position, &utt);
+                                // A final removes its slot, so only drafts advance the cursor.
+                                if !utt.definite {
+                                    position += 1;
                                 }
-                                self.emitted
-                                    .insert(utt.start_time, (utt.text.clone(), utt.definite));
+                                let Some(id) = id else { continue };
                                 let segment = Some(SegmentRef {
-                                    segment_id: Some(format!("utt{}", utt.start_time)),
+                                    segment_id: Some(format!("utt{id}")),
                                     update_kind: TranscriptUpdateKind::Snapshot,
                                 });
+                                if timing {
+                                    events.extend(super::timing_event(
+                                        &segment,
+                                        utt.start_time.map(i64::from),
+                                        utt.end_time.map(i64::from),
+                                    ));
+                                }
                                 events.push(StreamEvent::Transcript {
                                     text: utt.text,
                                     stability: if utt.definite {
@@ -288,7 +340,7 @@ impl VolcengineMapper {
                                     },
                                     segment: segment.clone(),
                                 });
-                                if utt.definite && self.turned.insert(utt.start_time) {
+                                if utt.definite {
                                     events.push(StreamEvent::Lifecycle(
                                         LifecycleEvent::EndOfSpeech { segment },
                                     ));
@@ -349,8 +401,10 @@ impl VolcengineMapper {
 pub async fn run_asr_stream<T: ByteDuplex>(
     mut transport: T,
     mut input: mpsc::Receiver<SessionInput>,
-    events: mpsc::Sender<StreamEvent>,
+    events: impl Into<super::control::Output>,
+    mut meter: VoiceMeter,
 ) {
+    let events = events.into();
     let mut mapper = VolcengineMapper::new();
     let mut input_open = true;
     loop {
@@ -364,12 +418,18 @@ pub async fn run_asr_stream<T: ByteDuplex>(
                     {
                         break;
                     }
+                    events.audio_sent();
+                    meter.audio_sent(bytes.len());
                 }
                 // End of audio (input closed or an explicit interrupt): flush the
                 // last audio frame and keep reading server frames until the last.
-                None | Some(SessionInput::Interrupt) => {
+                end @ (None | Some(SessionInput::Interrupt)) => {
+                    if end.is_some() {
+                        meter.cancel();
+                    }
                     input_open = false;
-                    let _ = transport.send(WsFrame::Binary(build_audio_frame(&[], true))).await;
+                    events.finishing();
+                    if transport.send(WsFrame::Binary(build_audio_frame(&[], true))).await.is_ok() { events.trace.mark("finish_sent_ms"); }
                 }
                 // Text / tool-result are not part of the ASR send side.
                 Some(SessionInput::Finalize) => {
@@ -382,16 +442,27 @@ pub async fn run_asr_stream<T: ByteDuplex>(
             maybe_frame = transport.recv() => match maybe_frame.as_ref().and_then(WsFrame::as_binary) {
                 Some(bytes) => match parse_response(bytes) {
                     Ok(frame) => {
+                        if let VolcengineFrame::ServerResponse { payload, .. } = &frame {
+                            let duration = payload.audio_info.as_ref().and_then(|info| info.duration);
+                            meter.reported_audio(duration.map(|value| orchest_protocol::VoiceQuantity {
+                                value, source: orchest_protocol::VoiceUsageSource::ProviderReported,
+                            }));
+                        }
                         let is_last = matches!(
                             frame,
                             VolcengineFrame::ServerResponse { is_last: true, .. }
                         );
-                        for event in mapper.map(frame) {
+                        let failed = matches!(&frame, VolcengineFrame::ErrorResponse { .. });
+                        for event in mapper.map_with_timing(frame, events.timing) {
                             if events.send(event).await.is_err() {
                                 return;
                             }
                         }
                         if is_last {
+                            meter.complete();
+                            break;
+                        }
+                        if failed {
                             break;
                         }
                     }
@@ -469,7 +540,7 @@ pub fn entry_descriptor() -> CapabilityDescriptor {
         .duplex(true)
         .with_input_modalities([Modality::Audio])
         .with_output_modalities([Modality::Text])
-        .with_ext(super::asr_ext(CLIENT_FINALIZE))
+        .with_ext(CATALOG_EXT.to_descriptor_ext())
 }
 
 /// Build a [`VolcengineAsr`] from a registry [`ProviderConfig`]: `api_url` is the
@@ -486,11 +557,13 @@ pub fn from_provider_config(cfg: &ProviderConfig) -> Result<VolcengineAsr, Proto
     let api_key = cfg.api_key.clone().ok_or_else(|| {
         ProtocolError::new(ErrorCode::MissingApiKey, "volcengine ASR requires api_key")
     })?;
-    let model = if cfg.model.is_empty() {
-        "bigmodel".to_string()
-    } else {
-        cfg.model.clone()
-    };
+    if !cfg.model.is_empty() && cfg.model != "bigmodel" {
+        return Err(ProtocolError::new(
+            ErrorCode::InvalidRequest,
+            "Volcengine ASR requires bigmodel",
+        ));
+    }
+    let model = "bigmodel".to_string();
     let access_key = cfg
         .options
         .get("access_key")
@@ -527,7 +600,7 @@ impl Asr for VolcengineAsr {
             .duplex(true)
             .with_input_modalities([Modality::Audio])
             .with_output_modalities([Modality::Text])
-            .with_ext(super::asr_ext(CLIENT_FINALIZE))
+            .with_ext(CATALOG_EXT.to_descriptor_ext())
     }
 
     fn supported_languages(&self) -> &[Language] {
@@ -548,6 +621,33 @@ impl Asr for VolcengineAsr {
         &self,
         request: StreamingTranscribeRequest,
     ) -> Result<RealtimeHandle, ProtocolError> {
+        super::control::open(
+            request,
+            self.provider_name(),
+            self.model_name(),
+            |req, control| self.open_stream(req, control),
+        )
+        .await
+    }
+}
+
+impl VolcengineAsr {
+    async fn open_stream(
+        &self,
+        mut request: StreamingTranscribeRequest,
+        control: super::control::Control,
+    ) -> Result<RealtimeHandle, ProtocolError> {
+        CATALOG_EXT.take_required_capabilities(&mut request.options)?;
+        if request
+            .options
+            .get("model_name")
+            .is_some_and(|model| model != "bigmodel")
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::InvalidRequest,
+                "Volcengine ASR requires model_name bigmodel",
+            ));
+        }
         if !self.config.ws_url.starts_with("wss://") {
             return Err(ProtocolError::new(
                 ErrorCode::InvalidRequest,
@@ -585,16 +685,27 @@ impl Asr for VolcengineAsr {
         let (ws_stream, _response) = connect_async(ws_request)
             .await
             .map_err(|e| stream_err(format!("WebSocket connection failed: {e}")))?;
+        control.trace.mark("connected_ms");
 
+        let payload = self.client_payload(&request);
+        let model = payload
+            .pointer("/request/model_name")
+            .and_then(Value::as_str)
+            .unwrap_or(&self.config.model);
         let mut duplex = WsDuplex::new(ws_stream);
         duplex
-            .send(WsFrame::Binary(build_full_client_request(
-                &self.client_payload(&request),
-            )?))
+            .send(WsFrame::Binary(build_full_client_request(&payload)?))
             .await?;
 
         let (input_tx, input_rx) = mpsc::channel(32);
         let (events_tx, events) = EventStream::channel(64);
+        let (meter, events) = VoiceMeter::attach(
+            events,
+            "volcengine",
+            model,
+            crate::metering::pcm16(request.format, 16_000, 1),
+            None,
+        );
 
         // Surface route selection up front, like the legacy adapter did.
         let _ = events_tx
@@ -605,11 +716,10 @@ impl Asr for VolcengineAsr {
             }))
             .await;
 
-        tokio::spawn(run_asr_stream(
-            crate::fixture::live(duplex),
-            input_rx,
-            events_tx,
-        ));
+        control.trace.mark("ready_ms");
+        control.spawn(events_tx, meter, |events_tx, meter| {
+            run_asr_stream(crate::fixture::live(duplex), input_rx, events_tx, meter)
+        });
 
         Ok(RealtimeHandle {
             input: input_tx,
@@ -662,6 +772,38 @@ mod tests {
         frame.extend_from_slice(&(compressed.len() as u32).to_be_bytes());
         frame.extend_from_slice(&compressed);
         frame
+    }
+
+    #[test]
+    fn metadata_only_ack_precedes_zero_start_utterance() {
+        let mut mapper = VolcengineMapper::new();
+        let frame = |result: Value| {
+            parse_response(&server_frame(
+                FLAG_NO_SEQUENCE,
+                None,
+                &json!({"result":result}),
+            ))
+        };
+        let ack = frame(json!({"additions":{"log_id":"redacted"}})).unwrap();
+        assert!(mapper.map(ack).is_empty());
+        let utterance = json!({"text": "hello", "end_time": 900, "definite": true});
+        let result = json!({"text": "hello", "utterances": [utterance]});
+        let events = mapper.map(frame(result).unwrap());
+        assert!(matches!(
+            &events[..],
+            [
+                StreamEvent::Transcript {
+                    segment: Some(s),
+                    stability: TranscriptStability::Committed,
+                    ..
+                },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(t) })
+            ] if s.segment_id.as_deref() == Some("utt0") && s == t
+        ));
+        assert!(frame(json!({"text":42})).is_err());
+        assert!(
+            frame(json!({"utterances":[{"start_time":0,"definite":true,"end_time":5}]})).is_err()
+        );
     }
 
     #[test]
@@ -749,12 +891,31 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn fixed_model_cannot_be_overridden_by_request_options() {
+        let cfg = ProviderConfig::new("volcengine", "bigmodel")
+            .with_api_key("test")
+            .with_api_url("wss://127.0.0.1:1");
+        let error = from_provider_config(&cfg)
+            .unwrap()
+            .start_stream(StreamingTranscribeRequest {
+                format: orchest_protocol::AudioFormat::Pcm,
+                language: None,
+                options: serde_json::json!({"model_name":"other"}),
+            })
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert!(error.message.contains("model_name"));
+    }
+
     fn utterance(text: &str, definite: bool, start_time: i32) -> VolcengineUtterance {
         VolcengineUtterance {
             text: text.into(),
             definite,
-            start_time,
-            end_time: start_time + 500,
+            start_time: Some(start_time),
+            end_time: Some(start_time + 500),
             words: None,
             additions: None,
         }
@@ -771,7 +932,7 @@ mod tests {
     }
 
     #[test]
-    fn mapper_emits_per_utterance_with_native_segment_ids() {
+    fn mapper_emits_per_utterance_with_sequential_segment_ids() {
         let mut mapper = VolcengineMapper::new();
         let events = mapper.map(server(
             false,
@@ -798,21 +959,21 @@ mod tests {
                 stability: TranscriptStability::Committed,
                 segment: Some(SegmentRef { segment_id, .. }),
                 ..
-            } if segment_id.as_deref() == Some("utt500")
+            } if segment_id.as_deref() == Some("utt1")
         ));
         // the definite utterance is followed by its synthesized Turn
         assert!(matches!(
             &events[2],
             StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech {
                 segment: Some(SegmentRef { segment_id, .. }),
-            }) if segment_id.as_deref() == Some("utt500")
+            }) if segment_id.as_deref() == Some("utt1")
         ));
     }
 
     #[test]
     fn mapper_suppresses_unchanged_utterances_on_resend() {
         let mut mapper = VolcengineMapper::new();
-        // `result_type: "single"` resends the same definite utterance every frame.
+        // A full response can repeat a definite utterance.
         let frame = || {
             server(
                 false,
@@ -824,19 +985,93 @@ mod tests {
     }
 
     #[test]
+    fn replayed_finals_do_not_consume_pending_segments() {
+        let mut mapper = VolcengineMapper::new();
+        let first = utterance("one", true, 0);
+        let drafts = vec![
+            first.clone(),
+            utterance("tw", false, 500),
+            utterance("th", false, 900),
+        ];
+        assert_eq!(
+            mapper
+                .map(server(false, utterances_payload(drafts.clone())))
+                .len(),
+            4
+        );
+        assert!(mapper
+            .map(server(false, utterances_payload(drafts)))
+            .is_empty());
+        let finals = vec![
+            first,
+            utterance("two", true, 520),
+            utterance("three", true, 880),
+        ];
+        let events = mapper.map(server(false, utterances_payload(finals)));
+        assert_eq!(events.len(), 4);
+        for (pair, id) in events.chunks_exact(2).zip(["utt1", "utt2"]) {
+            assert!(matches!(pair, [
+                StreamEvent::Transcript { segment: Some(segment), stability: TranscriptStability::Committed, .. },
+                StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech { segment: Some(turn) })
+            ] if segment == turn && segment.segment_id.as_deref() == Some(id)));
+        }
+    }
+
+    #[test]
+    fn missing_offsets_do_not_turn_repeated_speech_into_a_replay() {
+        let mut mapper = VolcengineMapper::new();
+        for id in ["utt0", "utt1"] {
+            let mut item = utterance("yes", true, 0);
+            item.start_time = None;
+            item.end_time = None;
+            let events =
+                mapper.map_with_timing(server(false, utterances_payload(vec![item])), true);
+            assert!(
+                matches!(&events[..],[StreamEvent::Transcript{segment:Some(s),..},StreamEvent::Lifecycle(LifecycleEvent::EndOfSpeech{..})] if s.segment_id.as_deref()==Some(id))
+            );
+        }
+    }
+
+    #[test]
+    fn timing_distinguishes_missing_start_from_zero_and_skips_replays() {
+        let mut mapper = VolcengineMapper::new();
+        let mut draft = utterance("hello", false, 0);
+        draft.start_time = None;
+        let stable = utterance("hello", true, 0);
+        for (utt, start) in [(draft, None), (stable.clone(), Some(0))] {
+            let events = mapper.map_with_timing(server(false, utterances_payload(vec![utt])), true);
+            assert!(
+                matches!(&events[0],StreamEvent::Extension(orchest_protocol::CapabilityEventExt::Asr(data))
+                if data == &json!({"type":"segment_timing","segment_id":"utt0","begin_ms":start,"end_ms":500}))
+            );
+            assert!(
+                matches!(&events[1],StreamEvent::Transcript{segment:Some(s),..} if s.segment_id.as_deref()==Some("utt0"))
+            );
+        }
+        assert!(mapper
+            .map_with_timing(server(false, utterances_payload(vec![stable])), true)
+            .is_empty());
+    }
+
+    #[test]
     fn mapper_shares_segment_id_across_provisional_and_committed() {
         let mut mapper = VolcengineMapper::new();
-        let first = mapper.map(server(
-            false,
-            utterances_payload(vec![utterance("he", false, 450)]),
-        ));
+        // Live bigmodel_async omitted the first offset, then supplied 40 ms.
+        let draft = server_frame(
+            FLAG_NO_SEQUENCE,
+            None,
+            &json!({
+                "result": {"utterances": [{"text": "今天", "definite": false, "end_time": 500}]}
+            }),
+        );
+        let first = mapper.map(parse_response(&draft).unwrap());
         let second = mapper.map(server(
             false,
-            utterances_payload(vec![utterance("hello", false, 450)]),
+            utterances_payload(vec![utterance("今天下午", false, 40)]),
         ));
         let third = mapper.map(server(
             false,
-            utterances_payload(vec![utterance("hello", true, 450)]),
+            utterances_payload(vec![utterance("今天下午。", true, 40)]),
         ));
         assert_eq!(third.len(), 2); // Stable + its Turn
         for events in [&first, &second, &third] {
@@ -848,7 +1083,7 @@ mod tests {
                         update_kind: TranscriptUpdateKind::Snapshot,
                     }),
                     ..
-                } if segment_id.as_deref() == Some("utt450")
+                } if segment_id.as_deref() == Some("utt0")
             ));
         }
         assert!(matches!(
@@ -946,7 +1181,12 @@ mod tests {
         let (input_tx, input_rx) = mpsc::channel(16);
         let (events_tx, mut events_rx) = mpsc::channel(16);
 
-        let handle = tokio::spawn(run_asr_stream(transport, input_rx, events_tx));
+        let handle = tokio::spawn(run_asr_stream(
+            transport,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         // audio in -> the loop frames it as an openspeech audio-only request
         input_tx
@@ -995,7 +1235,12 @@ mod tests {
         };
         let (input_tx, input_rx) = mpsc::channel(8);
         let (events_tx, mut events_rx) = mpsc::channel(8);
-        let _handle = tokio::spawn(run_asr_stream(transport, input_rx, events_tx));
+        let _handle = tokio::spawn(run_asr_stream(
+            transport,
+            input_rx,
+            events_tx,
+            VoiceMeter::default(),
+        ));
 
         input_tx.send(SessionInput::Finalize).await.unwrap();
         crate::asr::assert_finalize_error(

@@ -1,0 +1,16 @@
+{
+  "wheel": "orchest_py-0.3.0-cp311-abi3-macosx_11_0_arm64.whl",
+  "wheel_sha256": "cc0e0307fef52ad04528a798dc9bdae59d203ee638acc144d9ae232b3687a07a",
+  "npm_archives": [
+    {
+      "name": "orchest-sdk-0.3.0.tgz",
+      "sha256": "fdf343fa0d86885499791fdbe1f2148d96af36b8b9443673b53123e8c5671a99"
+    },
+    {
+      "name": "orchest-sdk-darwin-arm64-0.3.0.tgz",
+      "sha256": "0b2f200d18f56b085b227a73587a88ab2621b4fc3b299fa5ae0ac2d5637e2b71"
+    }
+  ],
+  "platform": "darwin-arm64",
+  "build": "local debug; not registry/release validation"
+}

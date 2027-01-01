@@ -131,6 +131,12 @@ fn test_config() -> AgentConfig {
         hooks: vec![],
         retry_policy: None,
         handoffs: vec![],
+        durable_approval: None,
+        input_gate: Default::default(),
+        session_writer: Default::default(),
+        resume_condition: None,
+        execution_description: Default::default(),
+        context: None,
         session_store: None,
         session_id: None,
         #[cfg(feature = "session-evidence")]
@@ -181,7 +187,7 @@ async fn run_loop_max_steps() {
 
     assert!(events.iter().any(|e| matches!(
         e,
-        RuntimeEvent::RunFailed { error, kind }
+        RuntimeEvent::RunFailed { error, kind, .. }
             if error == "max_steps_reached" && *kind == RunFailureKind::MaxStepsReached
     )));
 }
@@ -411,6 +417,7 @@ async fn abnormal_stop_reason_without_tool_use_fails_run_immediately() {
 
 /// First call: tool_use paired with an abnormal stop_reason; then EndTurn.
 struct AbnormalStopToolCallModel {
+    stop: StopReason,
     call_count: AtomicU32,
 }
 
@@ -441,7 +448,7 @@ impl ModelAdapter for AbnormalStopToolCallModel {
                     input: json!({"text": "hello"}),
                 }],
                 usage: TokenUsage::default(),
-                stop_reason: StopReason::ContextWindowExceeded,
+                stop_reason: self.stop.clone(),
                 option_adjustments: vec![],
             })
         } else {
@@ -456,35 +463,64 @@ impl ModelAdapter for AbnormalStopToolCallModel {
 }
 
 #[tokio::test]
-async fn abnormal_stop_reason_with_tool_use_dispatches_tools() {
+async fn context_overflow_with_tool_use_is_terminal() {
     let model = Arc::new(AbnormalStopToolCallModel {
+        stop: StopReason::ContextWindowExceeded,
         call_count: AtomicU32::new(0),
     });
     let model_for_run: Arc<dyn ModelAdapter> = model.clone();
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
 
-    let (handle, mut rx) = AgentRun::start(test_config(), "hi".into(), model_for_run, registry);
-
-    let mut events = Vec::new();
+    let mut config = test_config();
+    config.supervision_strategy = SupervisionStrategy::Restart { max_retries: 2 };
+    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model_for_run, registry);
+    let mut failed = false;
     while let Some(event) = rx.recv().await {
-        events.push(event);
+        assert!(!matches!(
+            event,
+            RuntimeEvent::ToolCallStarted { .. } | RuntimeEvent::RunCompleted { .. }
+        ));
+        failed |= matches!(
+            event,
+            RuntimeEvent::RunFailed {
+                kind: RunFailureKind::ContextWindowExceeded,
+                ..
+            }
+        );
     }
     handle.wait().await;
+    assert!(failed);
+    assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
+}
 
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunCompleted { .. })),
-        "tool_use with an abnormal stop_reason still dispatches tools and completes"
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, RuntimeEvent::RunFailed { .. })),
-        "no failure when tool_use is present"
-    );
-    assert_eq!(model.call_count.load(Ordering::SeqCst), 2);
+#[tokio::test]
+async fn abnormal_tool_turn_never_dispatches() {
+    for stop in [
+        StopReason::Refusal,
+        StopReason::MaxTokens,
+        StopReason::Interrupted,
+        StopReason::ContentFilter,
+    ] {
+        let model = Arc::new(AbnormalStopToolCallModel {
+            stop,
+            call_count: AtomicU32::new(0),
+        });
+        let mut registry = ToolRegistry::new();
+        registry.register(Arc::new(FakeTool::echo())).unwrap();
+        let (handle, mut rx) = AgentRun::start(test_config(), "hi".into(), model.clone(), registry);
+        let mut failed = false;
+        while let Some(event) = rx.recv().await {
+            assert!(!matches!(
+                event,
+                RuntimeEvent::ToolCallStarted { .. } | RuntimeEvent::RunCompleted { .. }
+            ));
+            failed |= matches!(event, RuntimeEvent::RunFailed { .. });
+        }
+        handle.wait().await;
+        assert!(failed);
+        assert_eq!(model.call_count.load(Ordering::SeqCst), 1);
+    }
 }
 
 // ── RunCompleted carries the completing turn's stop_reason (v0_13 #220) ─────
@@ -690,13 +726,13 @@ impl ModelAdapter for NamedToolCallModel {
     }
 }
 
-struct FakeTool {
+pub(super) struct FakeTool {
     name: &'static str,
     approval: Approval,
 }
 
 impl FakeTool {
-    fn echo() -> Self {
+    pub(super) fn echo() -> Self {
         Self {
             name: "echo",
             approval: Approval::Never,
@@ -2406,7 +2442,20 @@ async fn context_compaction_emits_event() {
     });
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(FakeTool::echo())).unwrap();
-    let (handle, mut rx) = AgentRun::start(config, "compact".into(), model, registry);
+    // Give the compressor a completed exchange. Even a zero recent
+    // target must leave this step's user input intact.
+    let history = vec![
+        Message {
+            role: Role::User,
+            content: vec![ContentBlock::Text("earlier".into())],
+        },
+        Message {
+            role: Role::Assistant,
+            content: vec![ContentBlock::Text("answered".into())],
+        },
+    ];
+    let (handle, mut rx) =
+        AgentRun::start_with_messages(config, history, "compact".into(), model, registry);
     let mut saw_compacted = false;
     while let Some(event) = rx.recv().await {
         if matches!(event, RuntimeEvent::ContextCompacted { .. }) {
@@ -2419,7 +2468,8 @@ async fn context_compaction_emits_event() {
     assert!(
         observed
             .iter()
-            .any(|messages| messages.iter().any(|text| text.contains("摘要"))),
+            .any(|messages| messages.iter().any(|text| text.contains("摘要"))
+                && messages.iter().any(|text| text == "compact")),
         "a later model call should receive the injected compaction summary; observed={observed:?}"
     );
 }
@@ -3756,7 +3806,7 @@ async fn tool_error_external_usage_folds_into_parent_budget() {
     let (error, kind) = events
         .iter()
         .find_map(|e| match e {
-            RuntimeEvent::RunFailed { error, kind } => Some((error.clone(), *kind)),
+            RuntimeEvent::RunFailed { error, kind, .. } => Some((error.clone(), *kind)),
             _ => None,
         })
         .expect("run must fail on the folded external usage");
@@ -3849,7 +3899,7 @@ async fn parallel_tool_error_external_usage_folds_into_parent_budget() {
     let (error, kind) = events
         .iter()
         .find_map(|e| match e {
-            RuntimeEvent::RunFailed { error, kind } => Some((error.clone(), *kind)),
+            RuntimeEvent::RunFailed { error, kind, .. } => Some((error.clone(), *kind)),
             _ => None,
         })
         .expect("run must fail on the folded external usage");
@@ -4003,6 +4053,14 @@ async fn respond_without_pending_returns_not_found() {
     handle.wait().await;
 }
 
+async fn register_default_skills(
+    cfg: &config::SkillsConfig,
+    registry: &mut ToolRegistry,
+    tx: &mpsc::Sender<RuntimeEvent>,
+) -> Result<skills::SkillRegistration, String> {
+    skills::register_skills(cfg, SkillToolPolicy::default(), registry, tx).await
+}
+
 fn skills_cfg(dir: &std::path::Path, allowed: Option<Vec<String>>) -> config::SkillsConfig {
     config::SkillsConfig {
         dir: Some(dir.to_str().unwrap().to_string()),
@@ -4054,7 +4112,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let result = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx).await;
+    let result = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx).await;
 
     assert!(result.is_ok());
     assert_eq!(result.unwrap().disclosed.len(), 1); // skill disclosed
@@ -4114,7 +4172,7 @@ bundled_tools:
     let mut registry = ToolRegistry::new();
     let allowed = Some(vec!["skill-a".to_string()]);
 
-    skills::register_skills(&skills_cfg(tmp.path(), allowed), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), allowed), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4164,7 +4222,7 @@ bundled_tools:
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let result = skills::register_skills(&cfg, &mut registry, &tx).await;
+    let result = register_default_skills(&cfg, &mut registry, &tx).await;
 
     assert!(result.is_err());
     let err = result.unwrap_err();
@@ -4208,7 +4266,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4258,7 +4316,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4324,7 +4382,7 @@ bundled_tools:
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4375,7 +4433,7 @@ async fn register_skills_registers_load_skill_by_default() {
     let (tx, _rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4399,7 +4457,7 @@ async fn register_skills_disclosure_off_skips_load_skill() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.disclosure = config::SkillDisclosure::Off;
 
-    let registration = skills::register_skills(&cfg, &mut registry, &tx)
+    let registration = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4420,7 +4478,7 @@ async fn register_skills_load_skill_name_collision_errors() {
         .register(Arc::new(FakeTool::guarded("load_skill")))
         .unwrap();
 
-    let err = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let err = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -4816,7 +4874,7 @@ async fn register_skills_tolerates_bad_skill_and_keeps_good_ones() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4870,7 +4928,7 @@ async fn register_skills_skips_skill_claiming_reserved_builtin_tool_name() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -4905,7 +4963,7 @@ async fn register_skills_strict_mode_fails_on_reserved_builtin_tool_name() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -4924,7 +4982,7 @@ async fn register_skills_strict_mode_fails_on_bad_skill() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -5004,7 +5062,7 @@ async fn register_skills_duplicate_skill_name_first_wins() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -5040,7 +5098,7 @@ async fn register_skills_strict_mode_fails_on_duplicate_skill_name() {
     let mut cfg = skills_cfg(tmp.path(), None);
     cfg.strict = true;
 
-    let err = skills::register_skills(&cfg, &mut registry, &tx)
+    let err = register_default_skills(&cfg, &mut registry, &tx)
         .await
         .unwrap_err();
     assert!(
@@ -5059,7 +5117,7 @@ async fn register_skills_duplicate_tool_name_skips_conflicting_skill() {
     let (tx, mut rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
 
-    let registration = skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    let registration = register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -5107,7 +5165,7 @@ async fn register_skills_registers_telemetry_for_upper_and_lower_case_skill_md()
 
     let (tx, _rx) = mpsc::channel(16);
     let mut registry = ToolRegistry::new();
-    skills::register_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
+    register_default_skills(&skills_cfg(tmp.path(), None), &mut registry, &tx)
         .await
         .unwrap();
 
@@ -6373,12 +6431,14 @@ async fn stream_interrupt_retry_exhausted_results_in_run_failed() {
 
 /// Model that calls `transfer_to_billing` on the first turn, then completes.
 struct HandoffModel {
+    writer_probe: Option<Arc<dyn crate::session::SessionStore>>,
     call_count: AtomicU32,
 }
 
 impl HandoffModel {
     fn new() -> Self {
         Self {
+            writer_probe: None,
             call_count: AtomicU32::new(0),
         }
     }
@@ -6479,12 +6539,15 @@ impl ModelAdapter for HandoffStateInspectingModel {
             )
         });
 
-        let output =
-            if active_prompt == Some("billing agent") && has_original_user && has_handoff_result {
-                "handoff_config_and_history_ok"
-            } else {
-                "handoff_state_missing"
-            };
+        let output = if active_prompt == Some("billing agent")
+            && has_original_user
+            && has_handoff_result
+            && messages.iter().filter(|m| m.role == Role::System).count() == 1
+        {
+            "handoff_config_and_history_ok"
+        } else {
+            "handoff_state_missing"
+        };
         Ok(ModelResponse {
             content: vec![ContentBlock::Text(output.into())],
             usage: TokenUsage::default(),
@@ -6577,6 +6640,12 @@ impl ModelAdapter for HandoffModel {
         _options: &RequestOptions,
         _tx: Option<mpsc::Sender<StreamEvent>>,
     ) -> Result<ModelResponse, ModelError> {
+        if let Some(store) = &self.writer_probe {
+            assert!(matches!(
+                store.acquire_writer("lease").await,
+                Err(crate::session::SessionError::WriterConflict(_))
+            ));
+        }
         let n = self.call_count.fetch_add(1, Ordering::SeqCst);
         if n == 0 {
             Ok(ModelResponse {
@@ -6617,7 +6686,13 @@ async fn static_handoff_switches_agent_and_completes() {
         nest_history: false,
     });
 
-    let model = Arc::new(HandoffModel::new());
+    let store: Arc<dyn crate::session::SessionStore> =
+        Arc::new(crate::session::InMemorySessionStore::new());
+    config = config.with_session_store(store.clone(), "lease");
+    let model = Arc::new(HandoffModel {
+        writer_probe: Some(store.clone()),
+        ..HandoffModel::new()
+    });
     let (handle, mut rx) = AgentRun::start(config, "hi".into(), model, ToolRegistry::new());
 
     let mut events = Vec::new();
@@ -6625,6 +6700,7 @@ async fn static_handoff_switches_agent_and_completes() {
         events.push(e);
     }
     handle.wait().await;
+    assert!(store.acquire_writer("lease").await.unwrap().is_some());
 
     assert!(
         events
@@ -6665,7 +6741,17 @@ async fn handoff_transition_exposes_target_config_and_history() {
     });
 
     let model = Arc::new(HandoffStateInspectingModel::new());
-    let (handle, mut rx) = AgentRun::start(config, "hi".into(), model, ToolRegistry::new());
+    let source_only = Message {
+        role: Role::System,
+        content: vec![ContentBlock::Text("private steering".into())],
+    };
+    let (handle, mut rx) = AgentRun::start_with_messages(
+        config,
+        vec![source_only],
+        "hi".into(),
+        model,
+        ToolRegistry::new(),
+    );
 
     let mut events = Vec::new();
     while let Some(e) = rx.recv().await {
@@ -6983,6 +7069,41 @@ async fn before_tool_runs_before_approval_with_modified_input() {
         Some(json!({"text": "modified"})),
         "approval must see the before_tool-modified input"
     );
+}
+
+#[tokio::test]
+async fn before_tool_invalid_rewrite_never_reaches_approval() {
+    struct InvalidInput;
+    #[async_trait::async_trait]
+    impl Hook for InvalidInput {
+        async fn before_tool(&self, ctx: &mut ToolHookContext) -> HookAction {
+            ctx.tool_input = json!([]);
+            HookAction::Continue
+        }
+    }
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(Arc::new(GuardedNamedTool { name: "echo" }))
+        .unwrap();
+    let (handle, mut rx) = AgentRun::start(
+        config_with_hook(Arc::new(InvalidInput)),
+        "hi".into(),
+        Arc::new(ToolCallModelAdapter),
+        registry,
+    );
+    let mut failed = false;
+    while let Some(event) = rx.recv().await {
+        assert!(!matches!(
+            event,
+            RuntimeEvent::ApprovalRequested { .. }
+                | RuntimeEvent::PermissionDecided { .. }
+                | RuntimeEvent::ToolDispatched { .. }
+                | RuntimeEvent::ToolCallStarted { .. }
+        ));
+        failed |= matches!(event, RuntimeEvent::RunFailed { .. });
+    }
+    handle.wait().await;
+    assert!(failed);
 }
 
 #[tokio::test]
@@ -8010,18 +8131,31 @@ async fn run_failed_from_tool_hook_restarts_and_succeeds() {
         }))
         .unwrap();
 
-    let (handle, mut rx) = AgentRun::start(
+    let slot = crate::bindings::run::BindingRunSlot::default();
+    let reservation = slot.reserve().unwrap();
+    let (handle, rx) = AgentRun::start(
         aborting_repeated_failure_config(1),
         "recover please".into(),
         model,
         registry,
     );
 
+    let stream = crate::bindings::run::BindingRunStream::new(reservation.attach(handle), rx);
     let mut events = Vec::new();
-    while let Some(event) = rx.recv().await {
+    while let Some(event) = stream.next().await {
+        if matches!(event, RuntimeEvent::RunFailed { .. }) {
+            assert!(matches!(
+                stream.wait().await,
+                Err(crate::bindings::run::BindingRunError::EventsPending)
+            ));
+        }
         events.push(event);
     }
-    handle.wait().await;
+    assert!(matches!(
+        stream.wait().await.unwrap(),
+        RuntimeEvent::RunCompleted { .. }
+    ));
+    assert!(slot.reserve().is_ok());
 
     let restarts: Vec<u32> = events
         .iter()
@@ -8066,18 +8200,31 @@ async fn run_failed_restart_exhausts_retries_without_loop() {
         }))
         .unwrap();
 
-    let (handle, mut rx) = AgentRun::start(
+    let slot = crate::bindings::run::BindingRunSlot::default();
+    let reservation = slot.reserve().unwrap();
+    let (handle, rx) = AgentRun::start(
         aborting_repeated_failure_config(1),
         "keep failing".into(),
         model,
         registry,
     );
 
+    let stream = crate::bindings::run::BindingRunStream::new(reservation.attach(handle), rx);
     let mut events = Vec::new();
-    while let Some(event) = rx.recv().await {
+    while let Some(event) = stream.next().await {
+        if matches!(event, RuntimeEvent::RunFailed { .. }) {
+            assert!(matches!(
+                stream.wait().await,
+                Err(crate::bindings::run::BindingRunError::EventsPending)
+            ));
+        }
         events.push(event);
     }
-    handle.wait().await;
+    assert!(matches!(
+        stream.wait().await.unwrap(),
+        RuntimeEvent::RunFailed { .. }
+    ));
+    assert!(slot.reserve().is_ok());
 
     let restarts: Vec<u32> = events
         .iter()
@@ -8416,6 +8563,7 @@ async fn run_end_persists_session_log() {
             SessionEventKind::RunStarted { .. } => "run_started",
             SessionEventKind::SystemMessage { .. } => "system",
             SessionEventKind::UserMessage { .. } => "user",
+            SessionEventKind::ExecutionDescribed { .. } => "description",
             SessionEventKind::StepStarted { .. } => "step_started",
             SessionEventKind::AssistantMessage { .. } => "assistant",
             SessionEventKind::StepEnded { .. } => "step_ended",
@@ -8429,6 +8577,7 @@ async fn run_end_persists_session_log() {
             "run_started",
             "system",
             "user",
+            "description",
             "step_started",
             "assistant",
             "step_ended",

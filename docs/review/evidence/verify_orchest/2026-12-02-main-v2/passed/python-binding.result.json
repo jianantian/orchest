@@ -1,0 +1,146 @@
+{
+  "passed": true,
+  "feature": "python-binding",
+  "scope": "live provider, real callback journal, public consumer APIs",
+  "provider": {
+    "model": "deepseek/deepseek-flash",
+    "key_source": "DEEPSEEK_API_KEY",
+    "endpoint": "provider default",
+    "live_network": true,
+    "mock_fallback": false
+  },
+  "paths": [
+    {
+      "nonce": "orchest-5bb496bc159a4fc8b543ecbf8a9a6dc9",
+      "text_chunks": 26,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 247
+          },
+          "input_tokens": 375,
+          "output_tokens": 91,
+          "reasoning_tokens": 28
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 251
+          },
+          "input_tokens": 507,
+          "output_tokens": 25,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "6a432eeb-3f44-40f5-a93a-ea0efca2029c",
+      "identity": {
+        "pid": 87922,
+        "mode": "sync",
+        "module": "/private/tmp/orchest-verify-v2.STHQoA/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    },
+    {
+      "nonce": "orchest-5bb496bc159a4fc8b543ecbf8a9a6dc9",
+      "text_chunks": 26,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 247
+          },
+          "input_tokens": 375,
+          "output_tokens": 77,
+          "reasoning_tokens": 14
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 237
+          },
+          "input_tokens": 493,
+          "output_tokens": 25,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "7218dbe5-f452-4bc7-9eeb-b99062104dc8",
+      "identity": {
+        "pid": 87962,
+        "mode": "stream",
+        "module": "/private/tmp/orchest-verify-v2.STHQoA/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    },
+    {
+      "nonce": "orchest-5bb496bc159a4fc8b543ecbf8a9a6dc9",
+      "text_chunks": 26,
+      "usage": [
+        {
+          "cache_read_tokens": 128,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 247
+          },
+          "input_tokens": 375,
+          "output_tokens": 72,
+          "reasoning_tokens": 9
+        },
+        {
+          "cache_read_tokens": 256,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 232
+          },
+          "input_tokens": 488,
+          "output_tokens": 25,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "e671bc46-278c-45e4-8767-9b8e940b47a8",
+      "identity": {
+        "pid": 88006,
+        "mode": "async",
+        "module": "/private/tmp/orchest-verify-v2.STHQoA/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    },
+    {
+      "nonce": "orchest-5bb496bc159a4fc8b543ecbf8a9a6dc9",
+      "text_chunks": 26,
+      "usage": [
+        {
+          "cache_read_tokens": 384,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 153
+          },
+          "input_tokens": 537,
+          "output_tokens": 104,
+          "reasoning_tokens": 41
+        },
+        {
+          "cache_read_tokens": 512,
+          "cache_write_tokens": 0,
+          "details": {
+            "prompt_cache_miss_tokens": 170
+          },
+          "input_tokens": 682,
+          "output_tokens": 25,
+          "reasoning_tokens": 0
+        }
+      ],
+      "tool_calls": 1,
+      "run_id": "e671bc46-278c-45e4-8767-9b8e940b47a8",
+      "identity": {
+        "pid": 88060,
+        "mode": "resume",
+        "module": "/private/tmp/orchest-verify-v2.STHQoA/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py"
+      }
+    }
+  ]
+}

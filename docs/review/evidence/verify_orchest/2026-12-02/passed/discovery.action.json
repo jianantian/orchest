@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/private/tmp/orchest-verification-extended.opuF4b/scratch/bin/tool_search_discovery"
+  ],
+  "cwd": "/private/tmp/orchest-verification-extended.opuF4b/scratch/discovery",
+  "started_at": 1796143815.91405,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

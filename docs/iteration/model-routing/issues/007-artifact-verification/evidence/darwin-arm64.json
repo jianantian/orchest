@@ -1,0 +1,1603 @@
+{
+  "manifest.json": {
+    "root": "/Users/emile/Develop/multivac-suite/orchest/.worktrees/model-routing",
+    "revision": "26df3278599cabcf28107548a00af5bb70dc68bd",
+    "source_sha256": "1d991acae589d26855e817dd7904ced217ad9511c0a6894cdce17a1b3ae4dc52",
+    "binaries": {
+      "approval_when_risky_side_effect": "d6b86b3420a173e971b3d236d75da955e485aa27ce90dc3dddf30e9540115aa6",
+      "tool_search_discovery": "0e88af266966c7cc1ff1c2d6e8181a86bdb5e3fef383b0ceb14d64c207f2aea8",
+      "session_persist_resume": "49d80c5856f09b722c0331ec5579841179526a8c10a5814aac81ba95e5f9c793",
+      "code_execution_executor": "5bdc43174ec2eba25bf91e7e0796bbae3d0d8260bb9572e83d3a317cc317d8a1"
+    },
+    "artifacts": {
+      "scratch/bin/routing": "124c4967a09c0b1a5d697a3a8497b2aa64ff2141d0323d4611209e63416da497",
+      "scratch/routing.py": "ee46b32faf413417a903511299575f69e4741b823350a895f2e10fbd4fef6a07",
+      "scratch/typescript/routing.cjs": "1b16e1f0a4af88b136570b71e9f37298886258a7b12d524617faad784a468e53",
+      "scratch/wheels/orchest_py-0.3.0-cp311-abi3-macosx_11_0_arm64.whl": "da314a8b8bd2f96fea2f5df55ca9f2da934d3036b121e17fca0ee08a7c6aab86",
+      "scratch/packages/orchest-sdk-0.3.0.tgz": "46a375d3db6f20ea732371265b7a7aee8daa6ddd5b9af6a217e3e24da0615313",
+      "scratch/packages/orchest-sdk-darwin-arm64-0.3.0.tgz": "700c99ea6a83699a51043483dfe5c7ff34b1a27b88b91a08d6ce21fcd3d0b02b",
+      "packages.json": "bdc7ead1b126d88de8e5617de571878700996f700c8445bc4c85357920566972",
+      "scratch/bin/verify-orchest-consumer": "6fd01534b312175dc13fe2449315b8358727dd7491b85134a9be0567f6088bcb",
+      "scratch/binding.py": "732afa56e797a6fcc254513e45664b78c0cbdfbbc4295fb49db37eeec43f1653",
+      "scratch/typescript/dist/binding.js": "19d1ddd4be3c20cf4d317b312a82042799ddde8f8a9d9b3d25f681c7225575e1",
+      "scratch/typescript/binding.ts": "4a5009bb5e9f21c9c375e1c43f74e5f0e2d9a235283856780674a227e1fb8ee7",
+      "scratch/typescript/node_modules/orchest-sdk/LICENSE-APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "scratch/typescript/node_modules/orchest-sdk/package.json": "5bb9f50a18c1c355000399bf9901003400512c62dae189dae741e3d362c69643",
+      "scratch/typescript/node_modules/orchest-sdk/LICENSE-MIT": "ff32e2a794a721c23599bd7cc23a670a0dc66ac899459e7b1ab7acfddac75714",
+      "scratch/typescript/node_modules/orchest-sdk/js/load-native.d.ts": "9e67960bfe5c1a7d855dde933be16ba50e26225f8a1a42050e9da6f725d488a4",
+      "scratch/typescript/node_modules/orchest-sdk/js/types.d.ts": "18525c5e0468a8ffd3fe4cdc656b9547fceb4f6a2b5d78464ad614fb743817c5",
+      "scratch/typescript/node_modules/orchest-sdk/js/index.js": "612c3a4ac44f05d521c4673ba1915ecacb2af069d1a527562f04c82534428e9f",
+      "scratch/typescript/node_modules/orchest-sdk/js/native.d.ts": "e020e2c0348baf85ece6de7eb158a67830ae31e79af1505c940cc523eae3129f",
+      "scratch/typescript/node_modules/orchest-sdk/js/public.d.ts": "8327ef7ceac1463a9ef4b0f05c183649e7e023f0c1cb3f45cafa5a3f42f6df84",
+      "scratch/typescript/node_modules/orchest-sdk/js/load-native.js": "4ab7339ba19f8ed12062a170bd678a7a52f21c9677c7c2a27800a6216fe3bd55",
+      "scratch/typescript/node_modules/orchest-sdk/js/index.d.ts": "98348b2831caaf4d79e407f270cf1d05d5f59ebb33e7970d30b7013111723463",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/sdk-runtime-events.json": "9ef3baea7c42c4308ee8128dbcf0191eba6c1952c11291c3e9d0843d7234b3db",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/async-run.test.cjs": "be6dbcb37b41206ec3565c9d454a3eff2faa28683b6947bf9e3d60f846ff6e3b",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/tts.test.cjs": "566bf87564257ef9315f95d8b1afdab6e002d8fcbeb0112ea79c9bb4b52de462",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/decision.test.cjs": "da80a21507f0e39c042a9a03b0d5e39697c5f9b0678ca09c15e78ab7e1614ed3",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/load-native.test.cjs": "e309f27d824ddbded2decb17ad409d35c724afcb480f7939a4ebb428f4579a35",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/atomic-api.test.cjs": "34d8466a6314023352830906020e9da50fe1f385befd7b6a85d7c2ba31d8b76a",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/generation.test.cjs": "7464af61025f554f3ab3c61ed1f8020e987ef579a33f0eeec0879035c1d538f5",
+      "scratch/typescript/node_modules/orchest-sdk/js/tests/agent-lifecycle.test.cjs": "53de610c4a507eaa98873ce718d3536a494ab11deefa979ca15f375ba0385715",
+      "scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-runtime-events.json": "9ef3baea7c42c4308ee8128dbcf0191eba6c1952c11291c3e9d0843d7234b3db",
+      "scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-tts-server.py": "f9ac9585c599d83dd4936d90f33ca2d6cd63ae2ea73375dc390e6ff681e6e030",
+      "scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-session-evidence.py": "3cf9ef7a51204788eb715f8999d45643be066bf0d3e7903186247ec370a37472",
+      "scratch/typescript/node_modules/orchest-sdk-darwin-arm64/LICENSE-APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "scratch/typescript/node_modules/orchest-sdk-darwin-arm64/README.md": "68367ed30fe36ca1c056ca48ca92de1c453502f18ac3bb54ac640df5a2138b4d",
+      "scratch/typescript/node_modules/orchest-sdk-darwin-arm64/package.json": "c243c2a85a0eef0b77d8eddbe6602fe5f3afbd5950f1f8d15ec6178116ae7835",
+      "scratch/typescript/node_modules/orchest-sdk-darwin-arm64/orchest_node.darwin-arm64.node": "2c93c7d6081f6f423e2bca7f5e7021077f5122b3dfeb54e80923d19b64d21cc9",
+      "scratch/typescript/node_modules/orchest-sdk-darwin-arm64/LICENSE-MIT": "ff32e2a794a721c23599bd7cc23a670a0dc66ac899459e7b1ab7acfddac75714",
+      "scratch/venv/lib/python3.12/site-packages/orchest/__init__.pyi": "7d067590bd8af9f1f360745f42aa70537bc4fe69a9a2ab4d243fdeff9302b42f",
+      "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.pyi": "0307d04db2f81d8abd2f4e682cb1894dfddc8e8362c48ae06bc4efdaf878b30a",
+      "scratch/venv/lib/python3.12/site-packages/orchest/__init__.py": "624f869a2d7a907c75d5b157f94d6b4e4f3871cdc479e76cd5a012dc8260d099",
+      "scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.abi3.so": "c884c2f6038dc2f3b8851953bec01d9f310694d042de0dae45f915ef6087ebc4",
+      "scratch/venv/lib/python3.12/site-packages/orchest/_tts.py": "df03c98c52c9a24dd429dd571568c391e8332191851e9e08aa938f20eef6082b",
+      "scratch/venv/lib/python3.12/site-packages/orchest/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "scratch/venv/lib/python3.12/site-packages/orchest/exceptions.py": "52a9f63df58eddb6ee64dc08fbb3e1cb864dc83d71685bc5ec0c148612aa8d95",
+      "scratch/venv/lib/python3.12/site-packages/orchest/_gen.py": "c168871dc20c8a7a0a6ad3672c4b1859687c76f0dc78eb2b9de85cade6a36dae"
+    },
+    "extended": true,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+  },
+  "packages.json": {
+    "version": "0.3.0",
+    "wheel": "orchest_py-0.3.0-cp311-abi3-macosx_11_0_arm64.whl",
+    "wheel_sha256": "da314a8b8bd2f96fea2f5df55ca9f2da934d3036b121e17fca0ee08a7c6aab86",
+    "npm_archives": [
+      {
+        "name": "orchest-sdk-0.3.0.tgz",
+        "sha256": "46a375d3db6f20ea732371265b7a7aee8daa6ddd5b9af6a217e3e24da0615313"
+      },
+      {
+        "name": "orchest-sdk-darwin-arm64-0.3.0.tgz",
+        "sha256": "700c99ea6a83699a51043483dfe5c7ff34b1a27b88b91a08d6ce21fcd3d0b02b"
+      }
+    ],
+    "platform": "darwin-arm64",
+    "build": "local debug; not registry/release validation"
+  },
+  "model-routing.result.json": {
+    "passed": true,
+    "feature": "model-routing",
+    "stale_package": {
+      "rejected": true,
+      "identity": {
+        "path": "/private/tmp/orchest-routing.7EqTkx/scratch/model-routing/shadow/orchest/__init__.py",
+        "native": "/private/tmp/orchest-routing.7EqTkx/scratch/model-routing/shadow/orchest/orchest_py.abi3.so",
+        "version": "0.0.0"
+      },
+      "same_version_wrong_path_rejected": true
+    },
+    "fixed_asr": "invalid_request before connect",
+    "revision": "26df3278599cabcf28107548a00af5bb70dc68bd",
+    "source_sha256": "1d991acae589d26855e817dd7904ced217ad9511c0a6894cdce17a1b3ae4dc52",
+    "packages": {
+      "version": "0.3.0",
+      "wheel": "orchest_py-0.3.0-cp311-abi3-macosx_11_0_arm64.whl",
+      "wheel_sha256": "da314a8b8bd2f96fea2f5df55ca9f2da934d3036b121e17fca0ee08a7c6aab86",
+      "npm_archives": [
+        {
+          "name": "orchest-sdk-0.3.0.tgz",
+          "sha256": "46a375d3db6f20ea732371265b7a7aee8daa6ddd5b9af6a217e3e24da0615313"
+        },
+        {
+          "name": "orchest-sdk-darwin-arm64-0.3.0.tgz",
+          "sha256": "700c99ea6a83699a51043483dfe5c7ff34b1a27b88b91a08d6ce21fcd3d0b02b"
+        }
+      ],
+      "platform": "darwin-arm64",
+      "build": "local debug; not registry/release validation"
+    },
+    "consumers": {
+      "rust": {
+        "identity": {
+          "path": "/private/tmp/orchest-routing.7EqTkx/scratch/bin/routing",
+          "pid": 71893,
+          "version": "0.3.0"
+        },
+        "loaded_sha256": {
+          "/private/tmp/orchest-routing.7EqTkx/scratch/bin/routing": "124c4967a09c0b1a5d697a3a8497b2aa64ff2141d0323d4611209e63416da497"
+        },
+        "requests": {
+          "openai/chat": 3,
+          "aliyun/batch": 3,
+          "aliyun/streaming": 3,
+          "volcengine/realtime": 3,
+          "volcengine/image": 3,
+          "minimax/music": 3,
+          "volcengine/video": 9,
+          "volcengine/tts": 3
+        }
+      },
+      "python": {
+        "identity": {
+          "pid": 72009,
+          "path": "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py",
+          "native": "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.abi3.so",
+          "version": "0.3.0"
+        },
+        "loaded_sha256": {
+          "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py": "624f869a2d7a907c75d5b157f94d6b4e4f3871cdc479e76cd5a012dc8260d099",
+          "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.abi3.so": "c884c2f6038dc2f3b8851953bec01d9f310694d042de0dae45f915ef6087ebc4"
+        },
+        "requests": {
+          "openai/chat": 3,
+          "aliyun/batch": 3,
+          "aliyun/streaming": 3,
+          "volcengine/image": 3,
+          "minimax/music": 3,
+          "volcengine/video": 9,
+          "volcengine/tts": 3
+        }
+      },
+      "node": {
+        "identity": {
+          "path": "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk/js/index.js",
+          "native": "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk-darwin-arm64/orchest_node.darwin-arm64.node",
+          "pid": 72013,
+          "version": "0.3.0",
+          "nativeVersion": "0.3.0"
+        },
+        "loaded_sha256": {
+          "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk/js/index.js": "612c3a4ac44f05d521c4673ba1915ecacb2af069d1a527562f04c82534428e9f",
+          "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk-darwin-arm64/orchest_node.darwin-arm64.node": "2c93c7d6081f6f423e2bca7f5e7021077f5122b3dfeb54e80923d19b64d21cc9"
+        },
+        "requests": {
+          "openai/chat": 3,
+          "aliyun/batch": 3,
+          "aliyun/streaming": 3,
+          "volcengine/image": 3,
+          "minimax/music": 3,
+          "volcengine/video": 9,
+          "volcengine/tts": 3
+        }
+      }
+    },
+    "scope": "loopback only, no model list endpoint"
+  },
+  "routing-rust.action.json": {
+    "command": [
+      "/private/tmp/orchest-routing.7EqTkx/scratch/bin/routing"
+    ],
+    "cwd": "/private/tmp/orchest-routing.7EqTkx/scratch/model-routing",
+    "started_at": 1797141071.989939,
+    "build_settings": {
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "CARGO_PROFILE_TEST_DEBUG": "0",
+      "CARGO_INCREMENTAL": "0"
+    }
+  },
+  "routing-rust.exit.json": {
+    "exit_code": 0,
+    "status": "finished",
+    "pid": 71893,
+    "finished_at": 1797141072.734665
+  },
+  "routing-rust.stdout.txt": [
+    {
+      "identity": {
+        "path": "/private/tmp/orchest-routing.7EqTkx/scratch/bin/routing",
+        "pid": 71893,
+        "version": "0.3.0"
+      }
+    },
+    {
+      "fixed_asr": "invalid_request"
+    },
+    {
+      "operation": "chat",
+      "phase": "A",
+      "text": "A",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "operation": "asr",
+      "phase": "A",
+      "text": "A",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/A/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "streaming",
+      "phase": "A",
+      "text": "A",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/A/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "realtime",
+      "phase": "A",
+      "text": "A"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/A.png"
+        }
+      ],
+      "operation": "image",
+      "phase": "A"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/A.mp3"
+        }
+      ],
+      "operation": "music",
+      "phase": "A"
+    },
+    {
+      "operation": "chat",
+      "phase": "B",
+      "text": "B",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "operation": "asr",
+      "phase": "B",
+      "text": "B",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/B/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "streaming",
+      "phase": "B",
+      "text": "B",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/B/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "realtime",
+      "phase": "B",
+      "text": "B"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/B.png"
+        }
+      ],
+      "operation": "image",
+      "phase": "B"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/B.mp3"
+        }
+      ],
+      "operation": "music",
+      "phase": "B"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/A.mp4"
+        }
+      ],
+      "operation": "video",
+      "phase": "A"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/B.mp4"
+        }
+      ],
+      "operation": "video",
+      "phase": "B"
+    },
+    {
+      "operation": "tts",
+      "phase": "B",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-B",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "operation": "tts",
+      "phase": "A",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "operation": "chat",
+      "phase": "rollback",
+      "text": "rollback",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "operation": "asr",
+      "phase": "rollback",
+      "text": "rollback",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/A/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "streaming",
+      "phase": "rollback",
+      "text": "rollback",
+      "usage": {
+        "audio_duration_ms": {
+          "source": "provider_reported",
+          "value": 2000
+        },
+        "billed_characters": null,
+        "cost_estimate": null,
+        "input_characters": null,
+        "model": "Private/A/vNext:7",
+        "outcome": "completed",
+        "provider": "aliyun"
+      }
+    },
+    {
+      "operation": "realtime",
+      "phase": "rollback",
+      "text": "rollback"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.png"
+        }
+      ],
+      "operation": "image",
+      "phase": "rollback"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.mp3"
+        }
+      ],
+      "operation": "music",
+      "phase": "rollback"
+    },
+    {
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.mp4"
+        }
+      ],
+      "operation": "video",
+      "phase": "rollback"
+    },
+    {
+      "operation": "tts",
+      "phase": "rollback",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 8,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    }
+  ],
+  "routing-rust.requests.jsonl": [
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "A",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "A",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "A",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/omni/A",
+      "phase": "A",
+      "operation": "realtime",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "A",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "A",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "A",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "A",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/chat/completions",
+      "phase": "B",
+      "operation": "chat",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/asr",
+      "phase": "B",
+      "operation": "asr",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/B",
+      "phase": "B",
+      "operation": "streaming",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/omni/B",
+      "phase": "B",
+      "operation": "realtime",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/images/generations",
+      "phase": "B",
+      "operation": "image",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/music_generation",
+      "phase": "B",
+      "operation": "music",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/contents/generations/tasks",
+      "phase": "B",
+      "operation": "video",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/B",
+      "phase": "B",
+      "operation": "tts",
+      "resource": "resource-B",
+      "speaker": "speaker-B",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "rollback",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "rollback",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "rollback",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/omni/A",
+      "phase": "rollback",
+      "operation": "realtime",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "rollback",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "rollback",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "rollback",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "rollback",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    }
+  ],
+  "routing-python.action.json": {
+    "command": [
+      "/private/tmp/orchest-routing.7EqTkx/scratch/venv/bin/python",
+      "-I",
+      "/private/tmp/orchest-routing.7EqTkx/scratch/routing.py"
+    ],
+    "cwd": "/private/tmp/orchest-routing.7EqTkx/scratch/model-routing",
+    "started_at": 1797141073.071611,
+    "build_settings": {
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "CARGO_PROFILE_TEST_DEBUG": "0",
+      "CARGO_INCREMENTAL": "0"
+    }
+  },
+  "routing-python.exit.json": {
+    "exit_code": 0,
+    "status": "finished",
+    "pid": 72009,
+    "finished_at": 1797141073.5359092
+  },
+  "routing-python.stdout.txt": [
+    {
+      "identity": {
+        "pid": 72009,
+        "path": "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/__init__.py",
+        "native": "/private/tmp/orchest-routing.7EqTkx/scratch/venv/lib/python3.12/site-packages/orchest/orchest_py.abi3.so",
+        "version": "0.3.0"
+      }
+    },
+    {
+      "fixed_asr": "invalid_request"
+    },
+    {
+      "phase": "A",
+      "operation": "chat",
+      "text": "A",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "A",
+      "operation": "asr",
+      "text": "A"
+    },
+    {
+      "phase": "A",
+      "operation": "streaming",
+      "text": "A"
+    },
+    {
+      "phase": "A",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/A.png",
+          "media_type": "image/png",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "A",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/A.mp3",
+          "media_type": "audio/mpeg",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "chat",
+      "text": "B",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "B",
+      "operation": "asr",
+      "text": "B"
+    },
+    {
+      "phase": "B",
+      "operation": "streaming",
+      "text": "B"
+    },
+    {
+      "phase": "B",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/B.png",
+          "media_type": "image/png",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/B.mp3",
+          "media_type": "audio/mpeg",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-B",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "B",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/B.mp4",
+          "media_type": "video/mp4",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "A",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "A",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/A.mp4",
+          "media_type": "video/mp4",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "chat",
+      "text": "rollback",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "rollback",
+      "operation": "asr",
+      "text": "rollback"
+    },
+    {
+      "phase": "rollback",
+      "operation": "streaming",
+      "text": "rollback"
+    },
+    {
+      "phase": "rollback",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/rollback.png",
+          "media_type": "image/png",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/rollback.mp3",
+          "media_type": "audio/mpeg",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 8,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "rollback",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "url": "https://assets.invalid/rollback.mp4",
+          "media_type": "video/mp4",
+          "role": "primary"
+        }
+      ]
+    }
+  ],
+  "routing-python.requests.jsonl": [
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "A",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "A",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "A",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "A",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "A",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "A",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "A",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/chat/completions",
+      "phase": "B",
+      "operation": "chat",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/asr",
+      "phase": "B",
+      "operation": "asr",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/B",
+      "phase": "B",
+      "operation": "streaming",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/images/generations",
+      "phase": "B",
+      "operation": "image",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/music_generation",
+      "phase": "B",
+      "operation": "music",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/contents/generations/tasks",
+      "phase": "B",
+      "operation": "video",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/B",
+      "phase": "B",
+      "operation": "tts",
+      "resource": "resource-B",
+      "speaker": "speaker-B",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "rollback",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "rollback",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "rollback",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "rollback",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "rollback",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "rollback",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "rollback",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    }
+  ],
+  "routing-node.action.json": {
+    "command": [
+      "node",
+      "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/routing.cjs"
+    ],
+    "cwd": "/private/tmp/orchest-routing.7EqTkx/scratch/model-routing",
+    "started_at": 1797141073.882659,
+    "build_settings": {
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "CARGO_PROFILE_TEST_DEBUG": "0",
+      "CARGO_INCREMENTAL": "0"
+    }
+  },
+  "routing-node.exit.json": {
+    "exit_code": 0,
+    "status": "finished",
+    "pid": 72013,
+    "finished_at": 1797141074.252728
+  },
+  "routing-node.stdout.txt": [
+    {
+      "identity": {
+        "path": "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk/js/index.js",
+        "native": "/private/tmp/orchest-routing.7EqTkx/scratch/typescript/node_modules/orchest-sdk-darwin-arm64/orchest_node.darwin-arm64.node",
+        "pid": 72013,
+        "version": "0.3.0",
+        "nativeVersion": "0.3.0"
+      }
+    },
+    {
+      "fixed_asr": "invalid_request"
+    },
+    {
+      "phase": "A",
+      "operation": "chat",
+      "text": "A",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "A",
+      "operation": "asr",
+      "text": "A"
+    },
+    {
+      "phase": "A",
+      "operation": "streaming",
+      "text": "A"
+    },
+    {
+      "phase": "A",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/A.png"
+        }
+      ]
+    },
+    {
+      "phase": "A",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/A.mp3"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "chat",
+      "text": "B",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "B",
+      "operation": "asr",
+      "text": "B"
+    },
+    {
+      "phase": "B",
+      "operation": "streaming",
+      "text": "B"
+    },
+    {
+      "phase": "B",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/B.png"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/B.mp3"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-B",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "B",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/B.mp4"
+        }
+      ]
+    },
+    {
+      "phase": "A",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 1,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "A",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/A.mp4"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "chat",
+      "text": "rollback",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "details": {},
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "phase": "rollback",
+      "operation": "asr",
+      "text": "rollback"
+    },
+    {
+      "phase": "rollback",
+      "operation": "streaming",
+      "text": "rollback"
+    },
+    {
+      "phase": "rollback",
+      "operation": "image",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "image/png",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.png"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "music",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "audio/mpeg",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.mp3"
+        }
+      ]
+    },
+    {
+      "phase": "rollback",
+      "operation": "tts",
+      "usage": {
+        "audio_duration_ms": null,
+        "billed_characters": 6,
+        "cost_estimate": null,
+        "input_characters": 8,
+        "model": "resource-A",
+        "outcome": "completed",
+        "provider": "volcengine"
+      }
+    },
+    {
+      "phase": "rollback",
+      "operation": "video",
+      "assets": [
+        {
+          "kind": "url",
+          "media_type": "video/mp4",
+          "role": "primary",
+          "url": "https://assets.invalid/rollback.mp4"
+        }
+      ]
+    }
+  ],
+  "routing-node.requests.jsonl": [
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "A",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "A",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "A",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "A",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "A",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "A",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "A",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/chat/completions",
+      "phase": "B",
+      "operation": "chat",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/asr",
+      "phase": "B",
+      "operation": "asr",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/B",
+      "phase": "B",
+      "operation": "streaming",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/images/generations",
+      "phase": "B",
+      "operation": "image",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/v1/music_generation",
+      "phase": "B",
+      "operation": "music",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/B/contents/generations/tasks",
+      "phase": "B",
+      "operation": "video",
+      "model": "Private/B/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/B",
+      "phase": "B",
+      "operation": "tts",
+      "resource": "resource-B",
+      "speaker": "speaker-B",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/B/contents/generations/tasks/job-B",
+      "phase": "B",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-A",
+      "phase": "A",
+      "operation": "query"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/chat/completions",
+      "phase": "rollback",
+      "operation": "chat",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/asr",
+      "phase": "rollback",
+      "operation": "asr",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/asr/A",
+      "phase": "rollback",
+      "operation": "streaming",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/images/generations",
+      "phase": "rollback",
+      "operation": "image",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/v1/music_generation",
+      "phase": "rollback",
+      "operation": "music",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "POST",
+      "path": "/A/contents/generations/tasks",
+      "phase": "rollback",
+      "operation": "video",
+      "model": "Private/A/vNext:7"
+    },
+    {
+      "method": "GET",
+      "path": "/A",
+      "phase": "rollback",
+      "operation": "tts",
+      "resource": "resource-A",
+      "speaker": "speaker-A",
+      "header": "11101000"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    },
+    {
+      "method": "GET",
+      "path": "/A/contents/generations/tasks/job-rollback",
+      "phase": "rollback",
+      "operation": "query"
+    }
+  ]
+}

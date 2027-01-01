@@ -1,0 +1,11 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--workspace"
+  ],
+  "exit_code": 101,
+  "started_at": 1796143149.708561,
+  "finished_at": 1796143199.661298
+}

@@ -16,6 +16,7 @@
 pub mod asr;
 pub mod catalog;
 pub mod fixture;
+pub mod metering;
 pub mod omni;
 pub mod openspeech;
 pub mod transport;
@@ -23,6 +24,39 @@ pub mod tts;
 
 use orchest_protocol::{Asr, ErrorCode, ProtocolError, RealtimeSession, Tts};
 use orchest_provider_core::registry::Entry;
+
+pub fn volcengine_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    if cfg.model == asr::volcengine_realtime::MODEL {
+        return asr::volcengine_realtime::build(cfg);
+    }
+    Ok(Box::new(asr::volcengine::from_provider_config(cfg)?))
+}
+
+pub fn deepgram_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::deepgram::from_provider_config(cfg)?))
+}
+
+pub fn soniox_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::soniox::from_provider_config(cfg)?))
+}
+
+pub fn elevenlabs_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::elevenlabs::from_provider_config(cfg)?))
+}
+
+pub fn aliyun_streaming_asr(
+    cfg: &orchest_provider_core::registry::ProviderConfig,
+) -> Result<Box<dyn Asr>, ProtocolError> {
+    Ok(Box::new(asr::aliyun::from_provider_config(cfg)?))
+}
 
 /// Streaming + WS-backed one-shot ASR dialects. Entries are expanded 1:1 from
 /// the stream ASR catalog; each factory pins `provider`/`model` onto the
@@ -38,20 +72,17 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
                 let mut pinned = cfg.clone();
                 pinned.provider = provider.to_string();
                 pinned.model = model.to_string();
-                let handle: Box<dyn Asr> = match provider {
-                    "aliyun" => Box::new(asr::aliyun::from_provider_config(&pinned)?),
-                    "volcengine" => Box::new(asr::volcengine::from_provider_config(&pinned)?),
-                    "deepgram" => Box::new(asr::deepgram::from_provider_config(&pinned)?),
-                    "soniox" => Box::new(asr::soniox::from_provider_config(&pinned)?),
-                    "elevenlabs" => Box::new(asr::elevenlabs::from_provider_config(&pinned)?),
-                    other => {
-                        return Err(ProtocolError::new(
-                            ErrorCode::UnknownProvider,
-                            format!("no stream ASR dialect for {other}"),
-                        ))
-                    }
-                };
-                Ok(handle)
+                match provider {
+                    "aliyun" => aliyun_streaming_asr(&pinned),
+                    "volcengine" => volcengine_streaming_asr(&pinned),
+                    "deepgram" => deepgram_streaming_asr(&pinned),
+                    "soniox" => soniox_streaming_asr(&pinned),
+                    "elevenlabs" => elevenlabs_streaming_asr(&pinned),
+                    other => Err(ProtocolError::new(
+                        ErrorCode::UnknownProvider,
+                        format!("no stream ASR dialect for {other}"),
+                    )),
+                }
             })
         })
         .collect()
@@ -63,17 +94,29 @@ pub fn asr_entries() -> Vec<Entry<Box<dyn Asr>>> {
 /// calls), so it fits the sync factory.
 #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
 pub fn tts_entries() -> Vec<Entry<Box<dyn Tts>>> {
-    vec![
-        Entry::new(tts::volcengine::entry_descriptor(), |cfg| {
-            Ok(Box::new(tts::volcengine::from_provider_config(cfg)?) as Box<dyn Tts>)
-        }),
-        Entry::new(tts::minimax::entry_descriptor(), |cfg| {
-            Ok(Box::new(tts::minimax::from_provider_config(cfg)?) as Box<dyn Tts>)
-        }),
-        Entry::new(tts::aliyun::entry_descriptor(), |cfg| {
-            Ok(Box::new(tts::aliyun::from_provider_config(cfg)?) as Box<dyn Tts>)
-        }),
-    ]
+    catalog::stream_tts_models()
+        .iter()
+        .map(|rec| {
+            Entry::new(rec.to_descriptor(), move |cfg| {
+                let mut pinned = cfg.clone();
+                pinned.provider = rec.provider.into();
+                pinned.model = rec.model.into();
+                let cfg = &pinned;
+                let handle: Box<dyn Tts> = match rec.provider {
+                    "volcengine" => Box::new(tts::volcengine::from_provider_config(cfg)?),
+                    "minimax" => Box::new(tts::minimax::from_provider_config(cfg)?),
+                    "aliyun" => Box::new(tts::aliyun::from_provider_config(cfg)?),
+                    other => {
+                        return Err(ProtocolError::new(
+                            ErrorCode::UnknownProvider,
+                            format!("no stream TTS dialect for {other}"),
+                        ))
+                    }
+                };
+                Ok(handle)
+            })
+        })
+        .collect()
 }
 
 /// Omni full-duplex realtime sessions (Volcengine openspeech). The factory is

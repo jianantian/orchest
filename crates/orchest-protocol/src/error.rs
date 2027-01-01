@@ -152,6 +152,10 @@ impl ProtocolError {
 /// crates start depending on the spine (Issues 006/007).
 impl From<ModelError> for ProtocolError {
     fn from(e: ModelError) -> Self {
+        let diagnostic_metadata = match e.diagnostic() {
+            Some(detail) => serde_json::json!({"model_failure":detail}),
+            None => Value::Null,
+        };
         Self {
             message: e.message,
             code: ErrorCode::Other,
@@ -160,7 +164,7 @@ impl From<ModelError> for ProtocolError {
             status: e.status,
             retry_after_secs: e.retry_after_secs,
             upstream: e.upstream,
-            diagnostic_metadata: Value::Null,
+            diagnostic_metadata,
         }
     }
 }

@@ -1,0 +1,26 @@
+{
+  "command": [
+    "/Users/emile/Develop/multivac-suite/orchest/.worktrees/verify-session-terminal/node_modules/.bin/tsc",
+    "--strict",
+    "--module",
+    "node16",
+    "--moduleResolution",
+    "node16",
+    "--target",
+    "ES2022",
+    "--types",
+    "node",
+    "--typeRoots",
+    "/Users/emile/Develop/multivac-suite/orchest/.worktrees/verify-session-terminal/node_modules/@types",
+    "--outDir",
+    "dist",
+    "binding.ts"
+  ],
+  "cwd": "/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript",
+  "started_at": 1796144802.647181,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

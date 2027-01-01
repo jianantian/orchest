@@ -1,0 +1,16 @@
+{
+  "ready": true,
+  "root": "/Users/emile/Develop/multivac-suite/orchest/.worktrees/verify-session-terminal",
+  "source_sha256": "76f210a4a75d107882e226ac6e5ad34702875438d5b56de7c4c8d05d393ee0af",
+  "extended": true,
+  "surfaces": [
+    "session",
+    "approval",
+    "discovery",
+    "python",
+    "live-provider",
+    "restart",
+    "python-binding",
+    "typescript-binding"
+  ]
+}

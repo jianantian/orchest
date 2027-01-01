@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "feature": "python",
+  "entry_point": "code_execution_executor",
+  "scope": "SDK with deterministic model; no live provider",
+  "scratch_files": []
+}

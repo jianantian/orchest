@@ -1,0 +1,79 @@
+✔ registered JavaScript tool does not pin an idle process (588.210125ms)
+✔ registered async and poll handlers do not pin an idle process (69.751125ms)
+✔ runStream returns and delivers JavaScript tool and terminal callbacks (218.19175ms)
+✖ async run streams without blocking Node and shares agent occupancy (1474.431334ms)
+✔ shared Node tool registrations use the Rust schema, results, and approvals (20.354875ms)
+✔ idle registered tool callbacks let a Node host exit (64.723416ms)
+✔ exports all atomic APIs without leaking native helpers (2.222ms)
+✔ completion preserves structured model errors (7.466333ms)
+✔ transcribe preserves structured protocol errors (2.711417ms)
+✔ wait rethrows the first callback exception and suppresses later callbacks (0.697041ms)
+✔ wait rejects a Promise-returning callback (0.503709ms)
+✔ transcribe rejects a combined provider/model (1.07075ms)
+✔ native startAsrStream rejects a combined provider/model (0.297125ms)
+✔ finalize keeps the session open (0.670041ms)
+✔ finalize surfaces unsupported_option as a ProviderError (0.641042ms)
+✔ finalize after finish rejects (0.474375ms)
+✔ a runtime finalize rejection is a non-fatal error event (0.955ms)
+✔ events are delivered with kind (0.169292ms)
+✔ decide uses the real addon and preserves the public contract (25.4985ms)
+✔ decide normalizes structured HTTP errors (2.974166ms)
+✔ decide rejects invalid requests (0.493292ms)
+✔ names win32-x64 and lists the supported platforms (2.528417ms)
+✔ names darwin-x64 and lists the supported platforms (0.198459ms)
+✔ names linux-x64 (musl) and lists the supported platforms (0.066375ms)
+✔ loads the platform package when no local addon is built (1.834959ms)
+✔ prefers a locally built addon (1.2745ms)
+✔ explains a missing platform package (0.639208ms)
+/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-tts-server.py': [Errno 2] No such file or directory
+✖ TTS through the installed native package (35.587625ms)
+﹣ TTS fixture performance (0.873667ms) # SKIP
+/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-tts-server.py': [Errno 2] No such file or directory
+✖ TTS transport and provider recovery (19.286333ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 26
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 2258.035458
+
+✖ failing tests:
+
+test at node_modules/orchest-sdk/js/tests/async-run.test.cjs:27:1
+✖ async run streams without blocking Node and shares agent occupancy (1474.431334ms)
+  AssertionError [ERR_ASSERTION]: /opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/crates/orchest/tests/fixtures/sdk-session-evidence.py': [Errno 2] No such file or directory
+  
+  
+  2 !== 0
+  
+      at changeFixture (/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/js/tests/async-run.test.cjs:226:16)
+      at TestContext.<anonymous> (/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/js/tests/async-run.test.cjs:228:7)
+      at async Test.run (node:internal/test_runner/test:1208:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at node_modules/orchest-sdk/js/tests/tts.test.cjs:11:1
+✖ TTS through the installed native package (35.587625ms)
+  SyntaxError: "undefined" is not valid JSON
+      at JSON.parse (<anonymous>)
+      at TestContext.<anonymous> (/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/js/tests/tts.test.cjs:18:35)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1208:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3)
+
+test at node_modules/orchest-sdk/js/tests/tts.test.cjs:139:1
+✖ TTS transport and provider recovery (19.286333ms)
+  SyntaxError: "undefined" is not valid JSON
+      at JSON.parse (<anonymous>)
+      at TestContext.<anonymous> (/private/tmp/orchest-verify-v2.X7sG19/scratch/typescript/node_modules/orchest-sdk/js/tests/tts.test.cjs:161:35)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1208:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7)

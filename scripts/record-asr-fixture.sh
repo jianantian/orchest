@@ -1,40 +1,35 @@
 #!/usr/bin/env bash
-# Re-record the ASR contract-test fixture of one streaming dialect from a live
-# session (v1.2 Issue 003). The fixture keeps input sizes and frame kinds, never
-# audio, keys or uplink payloads; downlink identifiers are redacted.
-#
-#   scripts/record-asr-fixture.sh <dialect> <audio.wav|.pcm> [extra recorder flags]
-#
-# dialect: aliyun | deepgram | elevenlabs | soniox | volcengine
-# Keys: DASHSCOPE_API_KEY, DEEPGRAM_API_KEY, ELEVENLABS_API_KEY, SONIOX_API_KEY,
-# VOLCENGINE_ASR_API_KEY (or pass --key-env). volcengine also needs
-# --api-url wss://… and --option access_key=….
-# The audio must be 16 kHz mono PCM s16le and say "hello world", pause, then
-# "how are you" (the turns tests/asr_contract.rs expects). FINALIZE_AT_MS
-# (default 2200) is when Finalize is sent; the script writes
-# crates/orchest-provider-stream/tests/fixtures/asr/<dialect>/hello.jsonl.
+# scripts/record-asr-fixture.sh <dialect> <standard.pcm|standard.wav> [options]
+# Generate the input with scripts/make-asr-audio.sh. See tests/fixtures/asr/README.md.
+# The recorder reads keys from the environment, never from a command argument.
 set -euo pipefail
-
-if [ $# -lt 2 ]; then
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+if [[ $# -lt 2 ]]; then
+    sed -n '2,4p' "$0"
     exit 2
 fi
-
 dialect=$1
+case "$dialect" in
+    aliyun|deepgram|elevenlabs|soniox|volcengine) ;;
+    *) echo "unknown dialect" >&2; exit 2 ;;
+esac
 audio=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 shift 2
-root=$(cd "$(dirname "$0")/.." && pwd)
-out="$root/crates/orchest-provider-stream/tests/fixtures/asr/$dialect/hello.jsonl"
-mkdir -p "$(dirname "$out")"
-
-cd "$root"
+options=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --model|--api-url|--key-env|--access-key-env|--chunk-ms|--option|--request-option)
+            options+=("$1" "${2:?missing option value}") ;;
+        *) echo "unexpected recorder option" >&2; exit 2 ;;
+    esac
+    shift 2
+done
+cd "$(dirname "$0")/.."
+dir="crates/orchest-provider-stream/tests/fixtures/asr/$dialect"
+candidate=$(mktemp "$dir/.candidate-XXXXXXXX")
+trap 'rm -f "$candidate"' EXIT
 cargo run -q -p orchest-provider-stream --features record-fixtures \
-    --example record_asr_fixture -- \
-    --dialect "$dialect" --audio "$audio" --out "$out" \
-    --finalize-at-ms "${FINALIZE_AT_MS:-2200}" "$@"
-
-if grep -Eo '"(api_key|authorization|token)": *"[^"]*"' "$out" | grep -vq '"redacted"'; then
-    echo "error: $out looks like it contains a credential" >&2
-    exit 1
-fi
-echo "now run: cargo test -p orchest-provider-stream --test asr_contract"
+    --example record_asr_fixture -- --dialect "$dialect" --audio "$audio" \
+    --out "$candidate" --finalize-at-ms 1300 ${options[@]+"${options[@]}"}
+ORCHEST_ASR_CANDIDATE=${candidate##*/} cargo test -p orchest-provider-stream \
+    --test asr_contract -- "${dialect}_meets_the_contract" --exact
+mv -f "$candidate" "$dir/recorded.jsonl"

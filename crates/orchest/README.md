@@ -16,12 +16,25 @@ types live in [`orchest-protocol`](https://crates.io/crates/orchest-protocol).
 
 ```toml
 [dependencies]
-orchest = "2"
-orchest-provider = { version = "1", features = ["llm"] }
+orchest = "0.8"
+orchest-provider = { version = "0.8", features = ["llm"] }
 ```
 
 See the [quickstart](https://github.com/jianantian/orchest/blob/main/docs/guide/quickstart.md) and the
 [Rust examples](https://github.com/jianantian/orchest/tree/main/examples/rust).
+
+For optional local run counts and receipt reconciliation, see the
+[host feedback guide](https://github.com/jianantian/orchest/blob/main/docs/guide/feedback.md).
+The helpers live under `examples/sdk-maturity` in the repository. Collection is off by default.
+
+## Portable trajectories
+
+Enable the optional Rust `atif` feature to generate ATIF v2.0 JSONL with
+`orchest::trajectory::Trajectory`. Use `committed` for a fixed durable Session
+prefix, `observed` for a temporary run, or `completion` for one atomic call.
+Text is withheld by default. Store `as_jsonl()` in your own collection or
+call `archive` with a private directory. See the
+[trajectory guide](https://github.com/jianantian/orchest/blob/main/docs/guide/trajectories.md).
 
 ## Local Session evidence
 

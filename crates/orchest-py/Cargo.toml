@@ -3,7 +3,7 @@ name = "orchest-py"
 description = "Python bindings for Orchest (the orchest-py package on PyPI)"
 # The SDK version, shared with orchest-node and package.json (ADR-0004 D6);
 # pyproject.toml reads it from here.
-version = "0.2.0"
+version = "0.11.0"
 edition = "2021"
 license.workspace = true
 repository.workspace = true
@@ -14,9 +14,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-orchest = { path = "../orchest" }
+orchest = { path = "../orchest", features = ["sqlite-session", "session-evidence"] }
 orchest-protocol = { path = "../orchest-protocol" }
-orchest-provider = { path = "../orchest-provider", features = ["llm", "asr", "decision"] }
+orchest-provider = { path = "../orchest-provider", features = ["llm", "asr", "decision", "gen"] }
 bytes = "1"
 pyo3 = { version = "0.28", features = ["py-clone", "abi3-py311"] }
 async-trait = "0.1"

@@ -57,6 +57,14 @@ pub mod volcengine {
     pub const API_URL: &str = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
     pub const API_KEY_ENV: &str = "ARK_API_KEY";
 }
+pub mod aliyun_chat {
+    /// 默认 API URL。锚点: `docs/external/aliyun/qwen4-chat.md`
+    /// (`https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1`)。
+    /// OpenAI 兼容 Chat 基址；`normalize_chat_url` 追加 `/chat/completions`。
+    /// 凭据与 ASR/TTS/music 复用 `DASHSCOPE_API_KEY`。
+    pub const API_URL: &str = "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1";
+    pub const API_KEY_ENV: &str = "DASHSCOPE_API_KEY";
+}
 
 pub mod minimax {
     /// 默认 API URL。锚点:`docs/external/minimax/llm/api.md:37`(`https://api.minimaxi.com`),

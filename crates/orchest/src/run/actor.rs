@@ -1,9 +1,17 @@
 //! WorkerActor: Ractor-based agent run actor (mode B: self-message step).
 
+mod completion;
+mod response;
+mod result;
+mod turn;
+use super::{AttemptPurpose, ModelAttempt};
+use completion::BatchCompletion;
+use response::ResponseGuard;
+
 #[cfg(feature = "session-evidence")]
 use crate::session::evidence::{
-    AttemptObservation, AttemptOutcome, AttemptPurpose, CompactionObservation, EvidenceField,
-    EvidenceKind, HookDisposition, LocalDecision, RunEvidence,
+    AttemptObservation, AttemptOutcome, CompactionObservation, EvidenceField, EvidenceKind,
+    HookDisposition, LocalDecision, RunEvidence,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -17,12 +25,8 @@ use tokio::sync::mpsc;
 use tracing::Instrument;
 
 use crate::budget::{BudgetConfig, BudgetGuard};
-use crate::events::{
-    ApprovalContext, EventSink, FanoutWaveBus, MessageDelta, RunFailureKind, RuntimeEvent,
-};
-use crate::model::{
-    ContentBlock, Message, ModelAdapter, ModelResponse, ModelStreamChunk, Role, StopReason,
-};
+use crate::events::{ApprovalContext, EventSink, FanoutWaveBus, RunFailureKind, RuntimeEvent};
+use crate::model::{ContentBlock, Message, ModelAdapter, ModelResponse, Role, StopReason};
 use crate::session::{
     summarize_args, CheckpointPolicy, SessionError, SessionEventKind, SessionLog, SessionMeta,
     SessionStore,
@@ -39,8 +43,9 @@ use crate::tool::{
 };
 
 use super::cancel::{CancelToken, Cancellation};
-use super::compaction::maybe_compact_context;
+use super::compaction::{self, Rejection};
 use super::config::{AgentConfig, RunId, SkillDisclosure, ToolExecutionPolicy};
+use super::context_budget::ContextBudget;
 use super::handle::ChildRunRegistry;
 use super::helpers::{append_searched_tool_defs, connect_mcp_servers, truncate_output};
 use super::process::PROCESS_TERMINATION_TIMEOUT;
@@ -57,16 +62,6 @@ const TOOL_RETRY_BASE_DELAY: Duration = Duration::from_millis(10);
 
 // ── Message enum ─────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone)]
-pub(crate) struct SteerCmd {
-    pub instruction: String,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct InjectCmd {
-    pub message: String,
-}
-
 pub(crate) enum AgentMsg {
     RunStep,
     Subscribe(mpsc::Sender<RuntimeEvent>),
@@ -76,8 +71,11 @@ pub(crate) enum AgentMsg {
         wave_bus: std::sync::Arc<dyn FanoutWaveBus>,
         watcher_index: usize,
     },
-    Steer(SteerCmd),
-    Inject(InjectCmd),
+    Input(super::LiveInput, Option<tokio::sync::oneshot::Sender<()>>),
+    Instruction {
+        key: String,
+        text: Option<String>,
+    },
     /// Wakes the worker after its cancel token was set.
     Cancel,
 }
@@ -85,6 +83,7 @@ pub(crate) enum AgentMsg {
 // ── Run state ─────────────────────────────────────────────────────────────────
 
 pub(crate) struct AgentRunState {
+    result_validator: Option<jsonschema::Validator>,
     pub run_id: RunId,
     pub config: AgentConfig,
     pub model: Arc<dyn ModelAdapter>,
@@ -121,6 +120,7 @@ pub(crate) struct AgentRunState {
 /// The store and id a run's session log is written to.
 #[derive(Clone)]
 pub(crate) struct SessionBinding {
+    pub gate: Arc<super::input::Gate>,
     pub store: Arc<dyn SessionStore>,
     pub session_id: String,
     pub policy: CheckpointPolicy,
@@ -133,6 +133,7 @@ impl SessionBinding {
                 store: Arc::clone(store),
                 session_id: session_id.clone(),
                 policy: config.checkpoint_policy,
+                gate: config.input_gate.clone(),
             }),
             _ => None,
         }
@@ -164,6 +165,7 @@ impl AgentRunState {
 /// user turn to record before the first step.
 #[derive(Clone)]
 pub(crate) struct ResumeState {
+    pub explicit: bool,
     pub log: SessionLog,
     pub input: Option<Vec<ContentBlock>>,
 }
@@ -195,7 +197,9 @@ pub(crate) struct AgentRunArgs {
 
 // ── WorkerActor ───────────────────────────────────────────────────────────────
 
-pub(crate) struct WorkerActor;
+pub(crate) struct WorkerActor {
+    pub(super) endpoint: Arc<std::sync::Mutex<Option<ActorRef<AgentMsg>>>>,
+}
 
 impl Actor for WorkerActor {
     type Msg = AgentMsg;
@@ -244,6 +248,45 @@ impl Actor for WorkerActor {
         )
         .await;
 
+        let waiting = resume
+            .as_ref()
+            .filter(|r| r.log.projection().approvals.current().is_some());
+        let parked = waiting.is_some_and(|r| !r.explicit);
+        // A parked group can still settle a denial or an unknown outcome
+        // without access to arguments. Only dispatch requires those bytes.
+        let unsupported = match &config.durable_approval {
+            Some(o) if waiting.is_none() => {
+                !crate::capabilities::Capabilities::approval_ready(&config)
+                    || !tokio::fs::metadata(&o.directory)
+                        .await
+                        .is_ok_and(|m| m.is_dir())
+            }
+            _ => false,
+        };
+        let invalid_context =
+            !super::context::check_history(&config, resume.as_ref().map(|r| &r.log));
+        if parked || unsupported || invalid_context {
+            let reason = if invalid_context {
+                "context authorization missing or changed"
+            } else if parked {
+                "approval_required"
+            } else {
+                "durable_approval_unsupported"
+            };
+            return Ok(fail_pre_start(
+                &myself,
+                &event_subs,
+                run_id,
+                config,
+                model,
+                registry,
+                request_bus,
+                child_registry.clone(),
+                run_hook_ctx,
+                reason.into(),
+            )
+            .await);
+        }
         let webhook_runtime = if config.runtime.webhook_enabled {
             match start_webhook_server().await {
                 Ok(rt) => Some(rt),
@@ -294,7 +337,14 @@ impl Actor for WorkerActor {
 
         let mut disclosed_skills = Vec::new();
         if config.skills.dir.is_some() {
-            match register_skills(&config.skills, &mut registry, primary(&event_subs)).await {
+            match register_skills(
+                &config.skills,
+                config.runtime.skill_tool_policy,
+                &mut registry,
+                primary(&event_subs),
+            )
+            .await
+            {
                 Ok(registration) => disclosed_skills = registration.disclosed,
                 Err(error) => {
                     return Ok(fail_pre_start(
@@ -318,6 +368,10 @@ impl Actor for WorkerActor {
 
         let unfiltered_registry = registry.clone();
         let mut registry = registry.filter_by_allowed(&config.runtime.allowed_tools);
+        // Do not direct the model to a loader excluded by the host.
+        if !registry.contains("load_skill") {
+            disclosed_skills.clear();
+        }
         if let Err(error) = registry.validate_metadata_links() {
             return Ok(fail_pre_start(
                 &myself,
@@ -336,10 +390,14 @@ impl Actor for WorkerActor {
 
         let session = SessionBinding::from_config(&config);
         let resuming = resume.is_some();
+        let new_work = resume.as_ref().is_none_or(|r| r.input.is_some());
         let run_started = SessionEventKind::RunStarted {
             run_id,
             agent_name: config.name.clone(),
         };
+        let take_next = resume
+            .as_ref()
+            .is_some_and(|r| r.explicit && r.input.is_none());
         let mut log = build_startup_log(
             resume,
             run_started,
@@ -347,8 +405,41 @@ impl Actor for WorkerActor {
             initial_messages,
             input,
         );
+        if session.is_none() && config.context.is_some() {
+            log.append(SessionEventKind::ExecutionDescribed {
+                fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                    &config,
+                    model.as_ref(),
+                    &registry,
+                ),
+            });
+        }
         if let Some(binding) = &session {
-            if let Err(error) = open_session_log(binding, resuming, &config.name, &mut log).await {
+            if take_next && binding.store.reliable_inputs() {
+                super::input::follow_up(&mut log, true);
+            }
+            if new_work && binding.store.reliable_inputs() {
+                log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Start,
+                });
+            }
+            log.append(SessionEventKind::ExecutionDescribed {
+                fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                    &config,
+                    model.as_ref(),
+                    &registry,
+                ),
+            });
+            let opened = async {
+                if config.session_writer.get().is_none() {
+                    if let Some(writer) = binding.store.acquire_writer(&binding.session_id).await? {
+                        let _ = config.session_writer.set(writer);
+                    }
+                }
+                open_session_log(binding, resuming, &config.name, &mut log).await
+            }
+            .await;
+            if let Err(error) = opened {
                 return Ok(fail_pre_start(
                     &myself,
                     &event_subs,
@@ -382,6 +473,7 @@ impl Actor for WorkerActor {
                     RuntimeEvent::RunFailed {
                         error,
                         kind: RunFailureKind::Other,
+                        diagnostic: None,
                     },
                 )
                 .await;
@@ -406,8 +498,14 @@ impl Actor for WorkerActor {
         };
 
         myself.cast(AgentMsg::RunStep)?;
+        // RunStarted precedes validation. Only a successfully initialized worker
+        // may receive live commands, including on supervised restart.
+        if let Ok(mut slot) = self.endpoint.lock() {
+            *slot = Some(myself.clone());
+        }
 
         Ok(AgentRunState {
+            result_validator: None,
             run_id,
             config,
             model,
@@ -486,15 +584,26 @@ impl Actor for WorkerActor {
                     watcher_index,
                 ));
             }
-            AgentMsg::Steer(cmd) => {
-                state.log.append(SessionEventKind::SystemMessage {
-                    content: vec![ContentBlock::Text(cmd.instruction)],
-                });
+            AgentMsg::Input(input, ack) => {
+                if !state.finished && !state.cancel.is_cancelled() {
+                    let entry = match input {
+                        super::LiveInput::Message(text) => SessionEventKind::UserMessage {
+                            content: vec![ContentBlock::Text(text)],
+                        },
+                        super::LiveInput::Steer(text) => SessionEventKind::SystemMessage {
+                            content: vec![ContentBlock::Text(text)],
+                        },
+                    };
+                    state.log.append(entry);
+                    if let Some(ack) = ack {
+                        let _ = ack.send(());
+                    }
+                }
             }
-            AgentMsg::Inject(cmd) => {
-                state.log.append(SessionEventKind::UserMessage {
-                    content: vec![ContentBlock::Text(cmd.message)],
-                });
+            AgentMsg::Instruction { key, text } => {
+                state
+                    .log
+                    .append(SessionEventKind::InstructionChanged { key, text });
             }
             AgentMsg::Cancel => {
                 abort_run(state).await;
@@ -667,7 +776,16 @@ fn build_startup_log(
 ) -> SessionLog {
     if let Some(rs) = resume {
         let mut log = rs.log;
+        if log.projection().approvals.current().is_some() {
+            return log;
+        }
         log.close_interrupted_step();
+        if rs.input.is_some() && log.projection().inputs.work().is_some() {
+            log.append(SessionEventKind::RunAborted {
+                reason: Some("superseded by explicit input".into()),
+                cancel_reason: None,
+            });
+        }
         log.append(run_started);
         if let Some(content) = rs.input {
             log.append(SessionEventKind::UserMessage { content });
@@ -717,12 +835,18 @@ async fn open_fresh_session(
     binding: &SessionBinding,
     agent_name: &str,
 ) -> Result<(), SessionError> {
-    if !binding.store.read(&binding.session_id, 1).await?.is_empty() {
-        return Err(SessionError::AlreadyExists(binding.session_id.clone()));
-    }
+    ensure_fresh_session(binding).await?;
     let meta =
         SessionMeta::new(&binding.session_id, agent_name).with_checkpoint_policy(binding.policy);
     binding.store.put_meta(&meta).await
+}
+
+pub(crate) async fn ensure_fresh_session(binding: &SessionBinding) -> Result<(), SessionError> {
+    if binding.store.read(&binding.session_id, 1).await?.is_empty() {
+        Ok(())
+    } else {
+        Err(SessionError::AlreadyExists(binding.session_id.clone()))
+    }
 }
 
 /// Hands the log's unpersisted events to the store, then crosses the
@@ -731,6 +855,22 @@ async fn persist_durable(
     binding: &SessionBinding,
     log: &mut SessionLog,
 ) -> Result<(), SessionError> {
+    let mut dirty = binding.gate.dirty.lock().await;
+    binding.sync_inputs(log, &mut dirty).await?;
+    write_locked(binding, log).await
+}
+pub(super) async fn write_locked(
+    binding: &SessionBinding,
+    log: &mut SessionLog,
+) -> Result<(), SessionError> {
+    if log.projection().approvals.invalid {
+        return Err(SessionError::Storage("invalid approval transition".into()));
+    }
+    if log.projection().inputs.invalid {
+        return Err(SessionError::Storage(
+            "invalid reliable input transition".into(),
+        ));
+    }
     let pending = log.unpersisted();
     if !pending.is_empty() {
         binding.store.append(&binding.session_id, pending).await?;
@@ -829,10 +969,28 @@ async fn checkpoint(state: &mut AgentRunState, subs: &[EventSink], point: Checkp
     let Some(binding) = state.session.clone() else {
         return true;
     };
-    if !point.due(binding.policy) {
+    let approval_result = matches!(point, Checkpoint::AfterToolResult)
+        && state.log.projection().approvals.current().is_some();
+    if !approval_result && !point.due(binding.policy) {
         return true;
     }
-    match persist_durable(&binding, &mut state.log).await {
+    let result = if matches!(point, Checkpoint::StepStart) && binding.store.reliable_inputs() {
+        let mut dirty = binding.gate.dirty.lock().await;
+        async {
+            binding.sync_inputs(&mut state.log, &mut dirty).await?;
+            let step = state.log.step();
+            for id in super::input::corrections(&state.log) {
+                state.log.append(SessionEventKind::InputV1 {
+                    fact: crate::session::input::Fact::Included { id, step },
+                });
+            }
+            write_locked(&binding, &mut state.log).await
+        }
+        .await
+    } else {
+        persist_durable(&binding, &mut state.log).await
+    };
+    match result {
         Ok(()) => {
             #[cfg(feature = "session-evidence")]
             record_durable_through(state);
@@ -1186,6 +1344,10 @@ async fn check_step_limits(state: &mut AgentRunState, subs: &[EventSink]) -> boo
         return false;
     }
 
+    check_budget(state, subs, step).await
+}
+
+async fn check_budget(state: &mut AgentRunState, subs: &[EventSink], step: u32) -> bool {
     if let Some(violation) = state.budget.check() {
         telemetry::record_budget_exceeded(budget_violation_kind(&violation));
         emit(
@@ -1212,7 +1374,11 @@ async fn check_step_limits(state: &mut AgentRunState, subs: &[EventSink]) -> boo
     true
 }
 
-async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Option<ModelResponse> {
+async fn call_model_phase(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    limits: &mut Preflight,
+) -> Option<(ModelResponse, ResponseGuard)> {
     let step = state.log.step();
     let run_id = state.run_id;
 
@@ -1223,15 +1389,41 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
     // of this snapshot, so hook injections are ephemeral: they are passed to
     // the model for this call but never accumulate in the durable conversation
     // history projected from the session log.
-    let pre_step_messages = state.log.messages().to_vec();
+    let mut pre_step_messages = state.log.projection().model_messages();
     let mut retry_attempt: u32 = 0;
     loop {
+        // A correction received during a failed attempt belongs in the
+        // next request. Keep the per-step summary allowance across retries.
+        if retry_attempt > 0
+            && state
+                .session
+                .as_ref()
+                .is_some_and(|b| b.store.reliable_inputs())
+        {
+            if !checkpoint(state, subs, Checkpoint::StepStart).await {
+                return None;
+            }
+            pre_step_messages = state.log.projection().model_messages();
+        }
+        let planned = match super::context::prepare(state).await {
+            Ok(plan) => plan,
+            Err(reason) => {
+                if state.cancel.is_cancelled() {
+                    abort_run(state).await;
+                } else {
+                    emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
+                }
+                return None;
+            }
+        };
         // Build per-attempt call context from the clean pre-step snapshot.
         // Hook mutations stay inside call_messages; the session log is untouched.
-        let call_messages = {
+        let mut request = {
             let mut model_ctx = crate::hook::ModelHookContext {
                 run_id,
-                messages: pre_step_messages.clone(),
+                messages: planned
+                    .as_ref()
+                    .map_or_else(|| pre_step_messages.clone(), |p| p.messages.clone()),
                 model_spec: state.config.model.spec.clone(),
                 response: None,
             };
@@ -1258,14 +1450,49 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
                 }
                 crate::hook::ModelHookAction::Continue => {}
             }
-            model_ctx.messages
+            model_ctx
         };
 
-        if !validate_context_window(state, subs, &call_messages).await {
+        if planned
+            .as_ref()
+            .is_some_and(|plan| !plan.accepts(&request.messages))
+            || state.config.context.as_ref().is_some_and(|c| !c.granted())
+        {
             #[cfg(feature = "session-evidence")]
-            record_local_decision(state, LocalDecision::ContextRejected);
+            record_local_decision(state, LocalDecision::HookBlocked);
+            emit_run_failed(
+                state,
+                subs,
+                "context changed or revoked after hook",
+                RunFailureKind::Other,
+            )
+            .await;
             return None;
         }
+        limits.summary_blocked = planned.as_ref().is_some_and(|p| !p.can_summarize);
+        let result = preflight(state, subs, limits, &mut pre_step_messages, &mut request).await;
+        if let Err(reason) = result {
+            if reason == Rejection::Cancelled || state.cancel.is_cancelled() {
+                abort_run(state).await;
+            } else {
+                #[cfg(feature = "session-evidence")]
+                record_local_decision(state, LocalDecision::ContextRejected);
+                let estimate = ContextBudget::estimate(
+                    &state.config.model,
+                    &request.messages,
+                    &state.tool_defs,
+                );
+                fail_context(
+                    state,
+                    subs,
+                    format!("context window exceeded: {reason:?}, estimated {estimate:?}"),
+                    None,
+                )
+                .await;
+            }
+            return None;
+        }
+        let call_messages = request.messages;
 
         let message_id = format!("msg_{}", uuid::Uuid::new_v4());
         emit(
@@ -1276,20 +1503,32 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
             },
         )
         .await;
-        let cancel = state.cancel.clone();
         #[cfg(feature = "session-evidence")]
         let mut evidence_attempt = None;
-        let raw_response = tokio::select! {
-            biased;
-            () = cancel.cancelled() => None,
-            response = dispatch_model_call(
-                state, subs, &call_messages, &message_id,
-                #[cfg(feature = "session-evidence")]
-                (&mut evidence_attempt, retry_attempt),
-            ) => {
-                Some(response)
-            }
+        let guard = ResponseGuard {
+            cancel: state.cancel.clone(),
+            validity: planned.map(|p| p.validity).unwrap_or_default(),
         };
+        if guard.validity.invalid() {
+            guard.end_message(subs, message_id, None).await;
+            emit_run_failed(
+                state,
+                subs,
+                "context revoked or expired before dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return None;
+        }
+        let raw_response = dispatch_model_call(
+            state,
+            &call_messages,
+            (&message_id, guard.clone()),
+            retry_attempt,
+            #[cfg(feature = "session-evidence")]
+            &mut evidence_attempt,
+        )
+        .await;
         #[cfg(feature = "session-evidence")]
         {
             if let Some(attempt) = &evidence_attempt {
@@ -1304,19 +1543,13 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
             state.evidence_attempt = evidence_attempt;
         }
 
-        let (content, stop_reason) = match &raw_response {
-            Some(Ok(response)) => (response.content.clone(), Some(response.stop_reason.clone())),
-            _ => (Vec::new(), None),
-        };
-        emit(
-            subs,
-            RuntimeEvent::MessageEnded {
+        guard
+            .end_message(
+                subs,
                 message_id,
-                content,
-                stop_reason,
-            },
-        )
-        .await;
+                raw_response.as_ref().and_then(|r| r.as_ref().ok()),
+            )
+            .await;
         let Some(raw_response) = raw_response else {
             abort_run(state).await;
             return None;
@@ -1324,9 +1557,30 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
 
         match raw_response {
             Ok(response) => {
-                return apply_after_model_hooks(state, subs, call_messages, response).await;
+                // Already billed. Skip hooks after revocation and let the caller
+                // account for the attempt before rejecting it.
+                if !guard.allows_output() {
+                    return Some((response, guard));
+                }
+                return apply_after_model_hooks(state, subs, call_messages, response)
+                    .await
+                    .map(|response| (response, guard));
+            }
+            Err(_) if guard.cancel.is_cancelled() => {
+                abort_run(state).await;
+                return None;
             }
             Err(error) => {
+                if is_context_error(&error) {
+                    fail_context(
+                        state,
+                        subs,
+                        "context window exceeded: adapter rejected input".into(),
+                        error.diagnostic().map(crate::events::RunDiagnostic::Model),
+                    )
+                    .await;
+                    return None;
+                }
                 if !handle_model_error_or_retry(state, subs, &error, retry_attempt).await {
                     return None;
                 }
@@ -1342,7 +1596,7 @@ async fn call_model_phase(state: &mut AgentRunState, subs: &[EventSink]) -> Opti
 /// Adapters built through the provider registry carry the catalog's
 /// `context_window` in `capabilities().context_window_size`, but the runtime
 /// `ModelSpec` used to default it to `None` — which silently disabled both the
-/// pre-call context-window validation ([`validate_context_window`]) and the
+/// pre-call context-window validation ([`preflight`]) and the
 /// compaction threshold. Applied once at run start, the resolution rule is:
 ///
 /// - an explicit `context_window_size` in the config always wins — a
@@ -1356,22 +1610,38 @@ pub(crate) fn backfill_context_window_size(config: &mut AgentConfig, model: &dyn
     }
 }
 
-async fn validate_context_window(
+#[derive(Default)]
+struct Preflight {
+    summary_blocked: bool,
+    reduction_used: bool,
+    summary_used: bool,
+}
+
+fn is_context_error(error: &crate::model::ModelError) -> bool {
+    [
+        error.code.as_deref(),
+        error.upstream.as_ref().and_then(|e| e.code.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|code| {
+        [
+            "context_window_exceeded",
+            "context_length_exceeded",
+            "model_context_window_exceeded",
+            "ContextWindowExceeded",
+        ]
+        .iter()
+        .any(|known| code.eq_ignore_ascii_case(known))
+    })
+}
+
+async fn fail_context(
     state: &mut AgentRunState,
     subs: &[EventSink],
-    call_messages: &[Message],
-) -> bool {
-    let Some(context_window_size) = state.config.model.spec.context_window_size else {
-        return true;
-    };
-    let estimated_tokens = estimate_context_tokens(call_messages, &state.tool_defs);
-    if estimated_tokens <= context_window_size {
-        return true;
-    }
-
-    let error = format!(
-        "context window exceeded: estimated {estimated_tokens} tokens, limit {context_window_size}"
-    );
+    error: String,
+    diagnostic: Option<crate::events::RunDiagnostic>,
+) {
     state.refresh_terminal_hook_ctx(state.log.step());
     crate::hook::runner::run_on_run_error(
         &state.config.hooks,
@@ -1380,21 +1650,127 @@ async fn validate_context_window(
         primary(subs),
     )
     .await;
-    emit_run_failed(state, subs, error, RunFailureKind::Other).await;
-    false
+    emit_failure(
+        state,
+        subs,
+        error,
+        RunFailureKind::ContextWindowExceeded,
+        diagnostic,
+    )
+    .await;
+}
+
+async fn preflight(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    limits: &mut Preflight,
+    base: &mut Vec<Message>,
+    ctx: &mut crate::hook::ModelHookContext,
+) -> Result<(), Rejection> {
+    let estimate = |messages: &[Message]| {
+        ContextBudget::estimate(&state.config.model, messages, &state.tool_defs)
+    };
+    let Some(mut budget) = estimate(&ctx.messages) else {
+        return Ok(());
+    };
+    if budget.fits() {
+        return Ok(());
+    }
+    if limits.summary_blocked || state.config.runtime.compaction.is_none() {
+        return Err(Rejection::Disabled);
+    }
+    if state.config.context.is_none() && !limits.reduction_used && !state.config.hooks.is_empty() {
+        limits.reduction_used = true;
+        let reduced = tokio::select! {
+            biased;
+            () = state.cancel.cancelled() => return Err(Rejection::Cancelled),
+            ok = crate::hook::runner::shrink_context(
+                &state.config.hooks, ctx, budget.available(), primary(subs)
+            ) => ok,
+        };
+        if !reduced {
+            return Err(Rejection::HookBlocked);
+        }
+        budget = estimate(&ctx.messages).ok_or(Rejection::Disabled)?;
+    }
+
+    // Only replace a uniquely identifiable history. Never replay a hook or
+    // summarize the original if the host redacted material for this attempt.
+    if base.is_empty() {
+        return Err(Rejection::NoSafeBoundary);
+    }
+    let mut matches = ctx
+        .messages
+        .windows(base.len())
+        .enumerate()
+        .filter(|(_, w)| *w == base.as_slice());
+    let (at, _) = matches.next().ok_or(Rejection::HookBlocked)?;
+    if matches.next().is_some() {
+        return Err(Rejection::HookBlocked);
+    }
+    if budget.fits() {
+        return Ok(());
+    }
+    if limits.summary_used {
+        return Err(Rejection::AttemptLimit);
+    }
+    limits.summary_used = true;
+    let used = budget.messages;
+    // Account for ephemeral hook input and keyed instructions only on the
+    // ordinary request. The summary request has its own independent budget.
+    let extra = if ctx.messages.len() == state.log.messages().len() {
+        0
+    } else {
+        used.saturating_sub(super::context_budget::tokens(state.log.messages()))
+    };
+    budget.window = budget.window.saturating_sub(extra);
+    if budget.available() == 0 {
+        return Err(Rejection::ProtectedTooLarge);
+    }
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        return Err(Rejection::HookBlocked);
+    }
+    let prepared = prepare_compaction(state, subs, budget, used).await?;
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        return Err(Rejection::HookBlocked);
+    }
+    let next = state
+        .log
+        .projection()
+        .assemble(prepared.candidate.messages.clone());
+    ctx.messages
+        .splice(at..at + base.len(), next.iter().cloned());
+    if !estimate(&ctx.messages).is_some_and(|b| b.fits()) {
+        return Err(Rejection::CandidateTooLarge);
+    }
+    if state.cancel.is_cancelled() {
+        return Err(Rejection::Cancelled);
+    }
+    *base = next;
+    commit_compaction(state, subs, prepared, used).await;
+    Ok(())
 }
 
 async fn dispatch_model_call(
     state: &AgentRunState,
-    subs: &[EventSink],
     call_messages: &[Message],
-    message_id: &str,
-    #[cfg(feature = "session-evidence")] capture: (&mut Option<AttemptObservation>, u32),
-) -> Result<ModelResponse, crate::model::ModelError> {
+    (message_id, guard): (&str, ResponseGuard),
+    retry: u32,
+    #[cfg(feature = "session-evidence")] capture: &mut Option<AttemptObservation>,
+) -> Option<Result<ModelResponse, crate::model::ModelError>> {
+    if state.cancel.is_cancelled() {
+        return None;
+    }
+    let identity = ModelAttempt::new(
+        state.run_id,
+        state.log.step(),
+        retry,
+        AttemptPurpose::AgentStep,
+    );
     #[cfg(feature = "session-evidence")]
-    let attempt = start_evidence_attempt(state, call_messages, capture);
-    let (stream_tx, forward_task) = model_stream_channel(
-        subs,
+    let attempt = start_evidence_attempt(state, call_messages, capture, identity);
+    let (stream_tx, forward_task) = guard.stream_channel(
+        &state.event_subs,
         message_id,
         #[cfg(feature = "session-evidence")]
         attempt.cloned(),
@@ -1411,7 +1787,11 @@ async fn dispatch_model_call(
     );
     #[cfg(feature = "session-evidence")]
     let complete = AttemptObservation::adapter_scope(attempt, complete);
-    let raw_response = complete.instrument(span).await;
+    let raw_response = tokio::select! {
+        biased;
+        () = state.cancel.cancelled() => return None,
+        response = identity.scope(complete).instrument(span) => response,
+    };
     #[cfg(feature = "session-evidence")]
     if let Some(attempt) = attempt {
         attempt.returned(&raw_response);
@@ -1423,23 +1803,27 @@ async fn dispatch_model_call(
         }
         Err(_) => telemetry::record_model_error(&provider, &model, duration),
     }
-    let _ = forward_task.await;
-    raw_response
+    // After the adapter returns, cancellation can stop the remaining stream
+    // but must not erase the response's usage. Dropping the handle stops forwarding.
+    tokio::select! {
+        () = state.cancel.cancelled() => {}
+        _ = forward_task => {}
+    }
+    Some(raw_response)
 }
 
 #[cfg(feature = "session-evidence")]
 fn start_evidence_attempt<'a>(
     state: &AgentRunState,
     call_messages: &[Message],
-    (slot, retry): (&'a mut Option<AttemptObservation>, u32),
+    slot: &'a mut Option<AttemptObservation>,
+    identity: ModelAttempt,
 ) -> Option<&'a AttemptObservation> {
     let evidence = state.evidence.as_ref()?;
     let step = state.log.step();
     let attempt = slot.insert(AttemptObservation::start(
         evidence,
-        (state.run_id, step),
-        retry,
-        AttemptPurpose::AgentStep,
+        identity,
         state.model.as_ref(),
     ));
     evidence.record(
@@ -1448,7 +1832,8 @@ fn start_evidence_attempt<'a>(
         EvidenceKind::ContextBasis {
             attempt_id: attempt.id,
             through_seq: state.log.next_seq() - 1,
-            projection_order: state.config.hooks.is_empty(),
+            projection_order: state.config.hooks.is_empty()
+                && !state.log.projection().has_instructions(),
         },
     );
     evidence.input(
@@ -1463,47 +1848,6 @@ fn start_evidence_attempt<'a>(
     Some(attempt)
 }
 
-fn model_stream_channel(
-    subs: &[EventSink],
-    message_id: &str,
-    #[cfg(feature = "session-evidence")] attempt: Option<AttemptObservation>,
-) -> (mpsc::Sender<ModelStreamChunk>, tokio::task::JoinHandle<()>) {
-    let (stream_tx, mut stream_rx) = mpsc::channel::<ModelStreamChunk>(64);
-    let event_tx_clone = primary(subs).clone();
-    let message_id = message_id.to_string();
-    let forward_task = tokio::spawn(async move {
-        #[cfg(feature = "session-evidence")]
-        let (mut chunks, mut text_chunks, mut in_band_error) = (0_u64, 0_u64, false);
-        while let Some(chunk) = stream_rx.recv().await {
-            #[cfg(feature = "session-evidence")]
-            if let Some(attempt) = &attempt {
-                chunks = chunks.saturating_add(1);
-                if matches!(chunk, ModelStreamChunk::Text { .. }) {
-                    text_chunks = text_chunks.saturating_add(1);
-                }
-                in_band_error |= matches!(chunk, ModelStreamChunk::Error { .. });
-                attempt.observe_stream(&chunk, chunks, text_chunks);
-            }
-            let update =
-                MessageDelta::from_stream(&chunk).map(|delta| RuntimeEvent::MessageUpdated {
-                    message_id: message_id.clone(),
-                    delta,
-                });
-            for event in
-                std::iter::once(RuntimeEvent::ModelStreamChunk { delta: chunk }).chain(update)
-            {
-                // Lossless: a slow host makes the model stream wait.
-                let _ = event_tx_clone.send(event).await;
-            }
-        }
-        #[cfg(feature = "session-evidence")]
-        if let Some(attempt) = &attempt {
-            attempt.stream_closed(chunks, text_chunks, in_band_error);
-        }
-    });
-    (stream_tx, forward_task)
-}
-
 async fn apply_after_model_hooks(
     state: &mut AgentRunState,
     subs: &[EventSink],
@@ -1516,10 +1860,15 @@ async fn apply_after_model_hooks(
         model_spec: state.config.model.spec.clone(),
         response: Some(response.content.clone()),
     };
-    if let crate::hook::HookAction::Abort(reason) =
-        crate::hook::runner::run_after_model(&state.config.hooks, &mut model_ctx, primary(subs))
-            .await
-    {
+    let action = tokio::select! {
+        biased;
+        // Return to the accounting boundary without accepting a partial rewrite.
+        () = state.cancel.cancelled() => return Some(response),
+        action = crate::hook::runner::run_after_model(
+            &state.config.hooks, &mut model_ctx, primary(subs)
+        ) => action,
+    };
+    if let crate::hook::HookAction::Abort(reason) = action {
         #[cfg(feature = "session-evidence")]
         if let Some(attempt) = &state.evidence_attempt {
             attempt.hook(HookDisposition::Rejected);
@@ -1560,6 +1909,7 @@ async fn handle_model_error_or_retry(
     error: &crate::model::ModelError,
     retry_attempt: u32,
 ) -> bool {
+    let diagnostic = error.diagnostic().map(crate::events::RunDiagnostic::Model);
     let class = super::retry::classify(error);
     let should_retry =
         super::retry::should_retry(&class, retry_attempt, &state.config.retry_policy);
@@ -1574,6 +1924,7 @@ async fn handle_model_error_or_retry(
                 attempt: retry_attempt + 1,
                 error: error.message.clone(),
                 next_delay: delay,
+                diagnostic: diagnostic.map(Box::new),
             },
         )
         .await;
@@ -1594,7 +1945,7 @@ async fn handle_model_error_or_retry(
         primary(subs),
     )
     .await;
-    emit_run_failed(state, subs, error, RunFailureKind::Other).await;
+    emit_failure(state, subs, error, RunFailureKind::Other, diagnostic).await;
     false
 }
 
@@ -1623,6 +1974,7 @@ struct ParallelToolResult {
 }
 
 struct ParallelExecutionContext {
+    revoked: Option<Arc<std::sync::atomic::AtomicBool>>,
     run_id: RunId,
     run_depth: u32,
     event_tx: mpsc::Sender<RuntimeEvent>,
@@ -1635,9 +1987,63 @@ struct ParallelExecutionContext {
     cancel: CancelToken,
 }
 
+/// Stop without closing an approval whose persistence may be uncertain.
+async fn stop_approval(
+    state: &mut AgentRunState,
+    error: crate::session::approval::ApprovalError,
+) -> bool {
+    state.finished = true;
+    emit(
+        &state.event_subs,
+        RuntimeEvent::RunFailed {
+            error: error.to_string(),
+            kind: RunFailureKind::Other,
+            diagnostic: None,
+        },
+    )
+    .await;
+    false
+}
+
 /// Execute one outer-loop iteration. Returns true to continue, false to stop.
 async fn run_one_step(state: &mut AgentRunState) -> bool {
     let subs = state.event_subs.clone();
+    if state.result_validator.is_none() && state.config.runtime.result_schema.is_some() {
+        match result::prepare(&mut state.config) {
+            Ok(validator) => state.result_validator = Some(validator),
+            Err(reason) => {
+                // The approval is still parked. Preserve it for a correctly
+                // configured continuation before attempting any dispatch.
+                if state.log.projection().approvals.current().is_some() {
+                    return stop_approval(
+                        state,
+                        crate::session::approval::ApprovalError::Unsupported,
+                    )
+                    .await;
+                }
+                emit_run_failed(state, &subs, reason, RunFailureKind::Other).await;
+                return false;
+            }
+        }
+    }
+    if state.log.projection().approvals.current().is_some() {
+        match super::approval::prepare(state).await {
+            Err(e) => return stop_approval(state, e).await,
+            Ok(Some(call)) => {
+                if !run_tool_and_handoff_phase(state, &subs, state.run_id, None, &[call]).await {
+                    return false;
+                }
+            }
+            Ok(None) => {
+                if !checkpoint(state, &subs, Checkpoint::AfterToolResult).await {
+                    return false;
+                }
+                end_step(state)
+            }
+        }
+        return checkpoint(state, &subs, Checkpoint::StepEnd).await;
+    }
+
     let step = state.log.step();
     let run_id = state.run_id;
 
@@ -1653,7 +2059,8 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         return false;
     }
 
-    let Some(response) = call_model_phase(state, &subs).await else {
+    let mut limits = Preflight::default();
+    let Some((response, guard)) = call_model_phase(state, &subs, &mut limits).await else {
         return false;
     };
 
@@ -1669,7 +2076,37 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
     )
     .await;
 
-    if !compact_after_model(state, &subs, step, &response.usage).await {
+    // The provider may have returned before cancellation arrived during a
+    // hook or a blocked event send. Account for usage before closing the step.
+    if guard.cancel.is_cancelled() {
+        abort_run(state).await;
+        return false;
+    }
+    if guard.validity.invalid() {
+        end_step(state);
+        emit_run_failed(
+            state,
+            &subs,
+            "context revoked or expired before response acceptance",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
+    if response.stop_reason == StopReason::ContextWindowExceeded {
+        fail_context(
+            state,
+            &subs,
+            "abnormal_stop_reason: ContextWindowExceeded".into(),
+            None,
+        )
+        .await;
+        return false;
+    }
+    if state.config.context.is_none()
+        && !limits.summary_used
+        && !compact_after_model(state, &subs, step, &response.usage).await
+    {
         return false;
     }
 
@@ -1692,36 +2129,22 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         }
     }
 
+    if let Err(failure) = turn::validate(state, &response.stop_reason, &tool_uses) {
+        emit_failure(
+            state,
+            &subs,
+            "invalid or incomplete tool calls",
+            RunFailureKind::Other,
+            Some(crate::events::RunDiagnostic::ToolBatch(failure)),
+        )
+        .await;
+        return false;
+    }
     match &response.stop_reason {
         StopReason::EndTurn | StopReason::MaxTokens if tool_uses.is_empty() => {
-            let output = json!(text_parts.join(""));
-            let stop_reason = response.stop_reason.clone();
-            append_assistant_message(state, &response.content);
-            end_step(state);
-            state.refresh_terminal_hook_ctx(step);
-            crate::hook::runner::run_on_run_end(
-                &state.config.hooks,
-                &state.run_hook_ctx,
-                primary(&subs),
-            )
-            .await;
-            state.finished = true;
-            state.log.append(SessionEventKind::RunEnded {
-                output: output.clone(),
-                stop_reason: stop_reason.clone(),
-            });
-            persist_terminal(state).await;
-            emit(
-                &subs,
-                RuntimeEvent::RunCompleted {
-                    output,
-                    stop_reason,
-                },
-            )
-            .await;
-            return false;
+            return complete_response(state, response, text_parts.join("")).await;
         }
-        // Abnormal stop (e.g. ContextWindowExceeded) with no tool calls:
+        // Other abnormal stops with no tool calls:
         // falling through to the tool phase would push an empty-content User
         // message and re-call the model on the same context until max_steps,
         // burning tokens and diluting the failure. Fail the run immediately
@@ -1742,10 +2165,120 @@ async fn run_one_step(state: &mut AgentRunState) -> bool {
         _ => {}
     }
 
-    if !run_tool_and_handoff_phase(state, &subs, run_id, &response, &tool_uses).await {
+    if !run_tool_and_handoff_phase(state, &subs, run_id, Some(&response), &tool_uses).await {
         return false;
     }
     checkpoint(state, &subs, Checkpoint::StepEnd).await
+}
+
+/// Only an accepted final reply may close the run. A pending correction
+/// or durable follow-up can still require another step.
+async fn complete_response(
+    state: &mut AgentRunState,
+    response: ModelResponse,
+    text: String,
+) -> bool {
+    let subs = state.event_subs.clone();
+    let step = state.log.step();
+    let output = match state.result_validator.as_ref() {
+        None => Value::String(text),
+        Some(schema) => match result::accept(schema, &response.stop_reason, &text) {
+            Some(value) => value,
+            None => {
+                end_step(state);
+                emit_run_failed(
+                    state,
+                    &subs,
+                    "invalid structured result",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
+        },
+    };
+    let stop_reason = response.stop_reason.clone();
+    append_assistant_message(state, &response.content);
+    end_step(state);
+    finish_root(state, step, output, stop_reason).await
+}
+
+/// Both model and tool completion close their step before entering the same
+/// correction, follow-up, persistence and terminal event path.
+async fn finish_root(
+    state: &mut AgentRunState,
+    step: u32,
+    output: Value,
+    stop_reason: StopReason,
+) -> bool {
+    let subs = state.event_subs.clone();
+    let terminal = || SessionEventKind::RunEnded {
+        output: output.clone(),
+        stop_reason: stop_reason.clone(),
+    };
+    let reliable = state.session.clone().filter(|b| b.store.reliable_inputs());
+    if let Some(b) = &reliable {
+        report_ledger(state, &subs).await;
+        let result = async {
+            let mut dirty = b.gate.dirty.lock().await;
+            b.sync_inputs(&mut state.log, &mut dirty).await?;
+            let done = super::input::corrections(&state.log).is_empty();
+            if done {
+                state.log.append(terminal());
+            }
+            write_locked(b, &mut state.log).await?;
+            // Only choose the head after the predecessor has crossed flush.
+            if done
+                && !state.cancel.is_cancelled()
+                && super::input::follow_up(&mut state.log, false)
+            {
+                write_locked(b, &mut state.log).await?;
+                return Ok(false);
+            }
+            Ok::<_, SessionError>(done)
+        }
+        .await;
+        match result {
+            Ok(done) => {
+                #[cfg(feature = "session-evidence")]
+                record_durable_through(state);
+                if !done {
+                    return true;
+                }
+            }
+            Err(_) => {
+                // The commit may already be visible. Never append a second outcome.
+                state.finished = true;
+                emit(
+                    &subs,
+                    RuntimeEvent::RunFailed {
+                        error: "session completion unconfirmed".into(),
+                        kind: RunFailureKind::Other,
+                        diagnostic: None,
+                    },
+                )
+                .await;
+                return false;
+            }
+        }
+    }
+    state.refresh_terminal_hook_ctx(step);
+    crate::hook::runner::run_on_run_end(&state.config.hooks, &state.run_hook_ctx, primary(&subs))
+        .await;
+    if reliable.is_none() {
+        state.log.append(terminal());
+        persist_terminal(state).await;
+    }
+    state.finished = true;
+    emit(
+        &subs,
+        RuntimeEvent::RunCompleted {
+            output,
+            stop_reason,
+        },
+    )
+    .await;
+    false
 }
 
 /// Closes the current step in the log.
@@ -1810,53 +2343,116 @@ fn append_tool_results(log: &mut SessionLog, results: Vec<ContentBlock>) {
     }
 }
 
+struct PreparedCompaction {
+    candidate: compaction::Candidate,
+    #[cfg(feature = "session-evidence")]
+    observation: Option<CompactionObservation>,
+}
+
+async fn prepare_compaction(
+    state: &AgentRunState,
+    subs: &[EventSink],
+    budget: ContextBudget,
+    used: u64,
+) -> Result<PreparedCompaction, Rejection> {
+    #[cfg(feature = "session-evidence")]
+    let mut observation = state.evidence.clone().map(|e| {
+        CompactionObservation::new(e, state.run_id, state.log.step(), state.log.next_seq() - 1)
+    });
+    let request = compaction::Request {
+        config: &state.config,
+        model: &state.model,
+        history: state.log.messages(),
+        tx: primary(subs),
+        run_id: state.run_id,
+        step: state.log.step(),
+        budget,
+        used,
+    };
+    let result = tokio::select! {
+        biased;
+        ()=state.cancel.cancelled()=>None,
+        result=compaction::prepare(request,#[cfg(feature="session-evidence")] observation.as_mut())=>Some(result),
+    };
+    #[cfg(feature = "session-evidence")]
+    if let Some(obs) = &observation {
+        obs.finish(result.is_none());
+    }
+    let candidate = result.ok_or(Rejection::Cancelled)??;
+    Ok(PreparedCompaction {
+        candidate,
+        #[cfg(feature = "session-evidence")]
+        observation,
+    })
+}
+
+async fn commit_compaction(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    prepared: PreparedCompaction,
+    used: u64,
+) {
+    let candidate = prepared.candidate;
+    let event = candidate.event();
+    let _applied = state.log.append(SessionEventKind::Compacted {
+        messages: candidate.messages,
+    });
+    #[cfg(feature = "session-evidence")]
+    if let Some(obs) = prepared.observation {
+        obs.applied(_applied);
+    }
+    state.last_compaction_step = Some(state.log.step());
+    telemetry::record_context_compaction(
+        candidate.removed,
+        used.saturating_sub(u64::from(candidate.summary_tokens)),
+    );
+    emit(subs, event).await;
+}
+
 async fn compact_after_model(
     state: &mut AgentRunState,
     subs: &[EventSink],
     step: u32,
     usage: &crate::model::TokenUsage,
 ) -> bool {
-    let run_id = state.run_id;
-    let mut working_messages = state.log.messages().to_vec();
-    #[cfg(feature = "session-evidence")]
-    let mut compaction = state.evidence.clone().map(|evidence| {
-        CompactionObservation::new(evidence, run_id, step, state.log.next_seq() - 1)
-    });
-    let cancel = state.cancel.clone();
-    let cancelled = tokio::select! {
-        biased;
-        () = cancel.cancelled() => true,
-        () = maybe_compact_context(
-            &state.config,
-            &state.model,
-            &mut working_messages,
-            primary(subs),
-            &mut state.last_compaction_step,
-            step,
-            usage,
-            run_id,
-            #[cfg(feature = "session-evidence")]
-            compaction.as_mut(),
-        ) => false,
+    if !compaction::due(
+        &state.config,
+        state.last_compaction_step,
+        step,
+        usage,
+        state.log.messages().len(),
+    ) {
+        return true;
+    }
+    let Some(budget) = ContextBudget::estimate(&state.config.model, &[], &state.tool_defs) else {
+        return true;
     };
-    #[cfg(feature = "session-evidence")]
-    if let Some(compaction) = &compaction {
-        compaction.finish(cancelled);
-    }
-    if cancelled {
-        abort_run(state).await;
-        return false;
-    }
-    if working_messages.as_slice() != state.log.messages() {
-        let _event = state.log.append(SessionEventKind::Compacted {
-            messages: working_messages,
-        });
-        #[cfg(feature = "session-evidence")]
-        if let Some(compaction) = compaction {
-            compaction.applied(_event);
+    match prepare_compaction(state, subs, budget, usage.input_tokens).await {
+        Err(Rejection::Cancelled) => {
+            abort_run(state).await;
+            return false;
+        }
+        Ok(prepared) => {
+            let messages = state
+                .log
+                .projection()
+                .assemble(prepared.candidate.messages.clone());
+            if ContextBudget::estimate(&state.config.model, &messages, &state.tool_defs)
+                .is_some_and(|b| b.fits())
+            {
+                commit_compaction(state, subs, prepared, usage.input_tokens).await;
+            }
+        }
+        Err(reason) => {
+            emit(
+                subs,
+                RuntimeEvent::RuntimeWarning {
+                    message: format!("context compaction skipped: {reason:?}"),
+                },
+            )
+            .await
         }
     }
-
     true
 }
 
@@ -1876,17 +2472,39 @@ async fn run_tool_and_handoff_phase(
     state: &mut AgentRunState,
     subs: &[EventSink],
     run_id: RunId,
-    response: &ModelResponse,
+    response: Option<&ModelResponse>,
     tool_uses: &[ToolCall],
 ) -> bool {
-    append_assistant_message(state, &response.content);
+    if let Some(c) = &state.config.context {
+        let forks = tool_uses.iter().any(|call| {
+            state
+                .registry
+                .get(&call.name)
+                .is_some_and(|t| t.needs_parent_context())
+        });
+        if !c.granted() || (forks && !c.allow_fork) {
+            emit_run_failed(
+                state,
+                subs,
+                "parent context unavailable for tool dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return false;
+        }
+    }
+    let continuing = response.is_none();
+    if let Some(response) = response {
+        append_assistant_message(state, &response.content);
+    }
 
+    let mut completion = BatchCompletion::default();
     let mut tool_results = Vec::new();
     let mut handoff_triggered = false;
     let mut pending_handoff: Option<PendingHandoff> = None;
 
     if let Some(parallel_results) =
-        run_parallel_tool_batch_if_allowed(state, subs, run_id, tool_uses).await
+        run_parallel_tool_batch_if_allowed(state, subs, run_id, tool_uses, &mut completion).await
     {
         let Some(parallel_results) = parallel_results else {
             return false;
@@ -1894,14 +2512,14 @@ async fn run_tool_and_handoff_phase(
         // Canonical tool-result message: `Role::User` + ToolResult blocks, same
         // as the serial/handoff paths (Anthropic convention; the OpenAI-dialect
         // chat adapter converts ToolResult blocks to wire `role:"tool"`).
+        let output = completion.output(state, &parallel_results, tool_uses.len(), continuing);
         append_tool_results(&mut state.log, parallel_results);
-        end_step(state);
-        return true;
+        return finish_tool_step(state, subs, output).await;
     }
 
     // Results are recorded as they land, so a checkpoint before the next
     // dispatch carries them. The handoff tool's result is held back: a failed
-    // transition replaces it in `apply_tool_phase_results`.
+    // transition replaces it in `apply_pending_handoff`.
     let mut logged: HashSet<String> = HashSet::new();
     for tool_call in tool_uses {
         let held = pending_handoff.as_ref().map(|h| h.tool_use_id.as_str());
@@ -1974,35 +2592,37 @@ async fn run_tool_and_handoff_phase(
             tool_metadata: tool_meta.clone(),
             tool_output: None,
         };
-        match crate::hook::runner::run_before_tool(
-            &state.config.hooks,
-            &mut tool_hook_ctx,
-            primary(subs),
-        )
-        .await
-        {
-            crate::hook::HookAction::Skip => {
-                tool_results.push(ContentBlock::ToolResult {
-                    tool_use_id: tool_call.id.clone(),
-                    content: tool_skipped_by_hook_result(),
-                });
-                state.budget.record_tool_call();
-                continue;
+        if !continuing {
+            match crate::hook::runner::run_before_tool(
+                &state.config.hooks,
+                &mut tool_hook_ctx,
+                primary(subs),
+            )
+            .await
+            {
+                crate::hook::HookAction::Skip => {
+                    tool_results.push(ContentBlock::ToolResult {
+                        tool_use_id: tool_call.id.clone(),
+                        content: tool_skipped_by_hook_result(),
+                    });
+                    state.budget.record_tool_call();
+                    continue;
+                }
+                crate::hook::HookAction::Reject(reason) => {
+                    let error = ToolError::fatal(reason).with_code("HOOK_REJECTED");
+                    tool_results.push(ContentBlock::ToolResult {
+                        tool_use_id: tool_call.id.clone(),
+                        content: tool_error_result(&error),
+                    });
+                    state.budget.record_tool_call();
+                    continue;
+                }
+                crate::hook::HookAction::Abort(reason) => {
+                    emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
+                    return false;
+                }
+                crate::hook::HookAction::Continue => {}
             }
-            crate::hook::HookAction::Reject(reason) => {
-                let error = ToolError::fatal(reason).with_code("HOOK_REJECTED");
-                tool_results.push(ContentBlock::ToolResult {
-                    tool_use_id: tool_call.id.clone(),
-                    content: tool_error_result(&error),
-                });
-                state.budget.record_tool_call();
-                continue;
-            }
-            crate::hook::HookAction::Abort(reason) => {
-                emit_run_failed(state, subs, reason, RunFailureKind::Other).await;
-                return false;
-            }
-            crate::hook::HookAction::Continue => {}
         }
         let tool_input = tool_hook_ctx.tool_input;
 
@@ -2013,6 +2633,18 @@ async fn run_tool_and_handoff_phase(
             input: tool_input.clone(),
         };
 
+        if (continuing || effective_call.input != tool_call.input)
+            && !turn::accepts_input(tool.input_schema(), &effective_call.input)
+        {
+            emit_run_failed(
+                state,
+                subs,
+                "invalid tool input before dispatch",
+                RunFailureKind::Other,
+            )
+            .await;
+            return false;
+        }
         let decision = decide_permission(state, tool.as_ref(), &effective_call);
         emit(
             subs,
@@ -2034,7 +2666,26 @@ async fn run_tool_and_handoff_phase(
                 });
                 continue;
             }
-            PermissionDecision::Ask { basis } => {
+            PermissionDecision::Ask { basis } if !continuing => {
+                if state.config.durable_approval.is_some() {
+                    let parked = super::approval::park(state, &effective_call).await;
+                    state.finished = true;
+                    match parked {
+                        Ok(request) => emit(subs, RuntimeEvent::RequestOpened { request }).await,
+                        Err(e) => {
+                            emit(
+                                subs,
+                                RuntimeEvent::RunFailed {
+                                    error: e.to_string(),
+                                    kind: RunFailureKind::Other,
+                                    diagnostic: None,
+                                },
+                            )
+                            .await
+                        }
+                    }
+                    return false;
+                }
                 let approval_context = approval_context_for(tool.metadata());
                 let permission = json!({
                     "effects": tool.metadata().effects,
@@ -2104,7 +2755,22 @@ async fn run_tool_and_handoff_phase(
                 state.budget.record_tool_call();
             }
 
-            if attempt == 1 {
+            if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+                emit_run_failed(
+                    state,
+                    subs,
+                    "context revoked before tool",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
+            if continuing && attempt == 1 {
+                if let Err(e) = super::approval::dispatch(state).await {
+                    return stop_approval(state, e).await;
+                }
+                report_ledger(state, subs).await;
+            } else if attempt == 1 {
                 state.log.append(SessionEventKind::ToolDispatched {
                     tool_use_id: effective_call.id.clone(),
                     tool_name: effective_call.name.clone(),
@@ -2131,6 +2797,16 @@ async fn run_tool_and_handoff_phase(
 
             let _tool_span = telemetry::tool_execute_span(&tool_call.name, source_label);
 
+            if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+                emit_run_failed(
+                    state,
+                    subs,
+                    "context revoked after checkpoint",
+                    RunFailureKind::Other,
+                )
+                .await;
+                return false;
+            }
             let parent_messages = if tool.needs_parent_context() {
                 state.log.messages().to_vec()
             } else {
@@ -2259,8 +2935,14 @@ async fn run_tool_and_handoff_phase(
             }
         };
 
+        if let Ok((output, _)) = &result {
+            completion.observe(tool_results.len(), output, max_output_tokens);
+        }
         match result {
-            Ok((ToolOutput::Immediate(value), start_time)) => {
+            Ok((
+                ToolOutput::Immediate(value) | ToolOutput::Complete { receipt: value, .. },
+                start_time,
+            )) => {
                 let mut value = value;
                 if let Some(max_tokens) = max_output_tokens {
                     value = truncate_output(value, max_tokens);
@@ -2468,29 +3150,62 @@ async fn run_tool_and_handoff_phase(
     {
         return false;
     }
+    let Some(pending_handoff) = pending_handoff else {
+        let output = completion.output(state, &tool_results, tool_uses.len(), continuing);
+        return finish_tool_step(state, subs, output).await;
+    };
     let unlogged: Vec<ContentBlock> = tool_results
         .into_iter()
         .filter(|block| !matches!(block, ContentBlock::ToolResult { tool_use_id, .. } if logged.contains(tool_use_id)))
         .collect();
-    apply_tool_phase_results(state, subs, run_id, pending_handoff, unlogged).await;
+    apply_pending_handoff(state, subs, run_id, pending_handoff, unlogged).await;
 
     true
 }
 
-async fn apply_tool_phase_results(
+async fn finish_tool_step(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    output: Option<Value>,
+) -> bool {
+    let step = state.log.step();
+    end_step(state);
+    let Some(output) = output else {
+        return true;
+    };
+    if state.cancel.is_cancelled() {
+        abort_run(state).await;
+        return false;
+    }
+    if state
+        .config
+        .context
+        .as_ref()
+        .is_some_and(|context| !context.granted())
+    {
+        emit_run_failed(
+            state,
+            subs,
+            "context revoked before tool completion",
+            RunFailureKind::Other,
+        )
+        .await;
+        return false;
+    }
+    if !check_budget(state, subs, step).await {
+        return false;
+    }
+    finish_root(state, step, output, StopReason::EndTurn).await
+}
+
+async fn apply_pending_handoff(
     state: &mut AgentRunState,
     subs: &[EventSink],
     run_id: RunId,
-    pending_handoff: Option<PendingHandoff>,
+    pending_handoff: PendingHandoff,
     mut tool_results: Vec<ContentBlock>,
 ) {
     // Process pending handoff: prepare the next state first, then swap it in.
-    let Some(pending_handoff) = pending_handoff else {
-        append_tool_results(&mut state.log, tool_results);
-        end_step(state);
-        return;
-    };
-
     let PendingHandoff {
         tool_name,
         tool_use_id,
@@ -2564,6 +3279,16 @@ async fn apply_tool_phase_results(
     state.budget = transition.budget;
     state.run_hook_ctx.agent_name = new_agent;
     state.config = transition.config;
+    state.result_validator = None;
+    if state.session.is_some() {
+        state.log.append(SessionEventKind::ExecutionDescribed {
+            fingerprint: crate::session::inspection::ExecutionDescription::effective(
+                &state.config,
+                state.model.as_ref(),
+                &state.registry,
+            ),
+        });
+    }
     end_step(state);
 }
 
@@ -2573,29 +3298,48 @@ async fn prepare_handoff_transition(
     history: Vec<Message>,
     handoff_input: Value,
 ) -> Result<PreparedHandoffTransition, ToolError> {
+    if state
+        .config
+        .context
+        .as_ref()
+        .is_some_and(|p| !p.granted() || !p.allow_fork)
+        || !super::context::check_history(&handoff_result.target_agent, Some(&state.log))
+    {
+        return Err(
+            ToolError::fatal("context unavailable for handoff").with_code("CONTEXT_FORBIDDEN")
+        );
+    }
     let new_agent_prompt = handoff_result.target_agent.system_prompt.clone();
     let mut next_messages = handoff_result
         .apply_filter(history, handoff_input)
         .await
         .map_err(|error| ToolError::fatal(error.to_string()).with_code("HANDOFF_FILTER_FAILED"))?;
 
-    if next_messages
-        .first()
-        .map(|m| !matches!(m.role, Role::System))
-        .unwrap_or(true)
-    {
-        next_messages.insert(
-            0,
-            Message {
-                role: Role::System,
-                content: vec![ContentBlock::Text(new_agent_prompt.clone())],
-            },
-        );
-    } else if let Some(first) = next_messages.first_mut() {
-        first.content = vec![ContentBlock::Text(new_agent_prompt)];
-    }
+    // The filter sees the full history, but only the target agent supplies
+    // system messages to its model. Steering may appear anywhere in history.
+    next_messages.retain(|message| message.role != Role::System);
+    next_messages.insert(
+        0,
+        Message {
+            role: Role::System,
+            content: vec![ContentBlock::Text(new_agent_prompt)],
+        },
+    );
 
     let mut new_config = handoff_result.target_agent;
+    // A handoff changes the worker, but the caller still awaits the same root.
+    if let Some(root) = &state.config.runtime.result_schema {
+        if new_config
+            .runtime
+            .result_schema
+            .as_ref()
+            .is_some_and(|target| target != root)
+        {
+            return Err(ToolError::fatal("incompatible handoff result schema")
+                .with_code("HANDOFF_RESULT_SCHEMA_CONFLICT"));
+        }
+        new_config.runtime.result_schema = Some(root.clone());
+    }
     let mut next_registry = ToolRegistry::new();
     for handoff in new_config.handoffs.drain(..) {
         let tool: Arc<dyn Tool> = Arc::new(crate::tool::handoff_tool::HandoffTool::new(handoff));
@@ -2658,32 +3402,47 @@ async fn emit_run_failed(
     error: impl Into<String>,
     kind: RunFailureKind,
 ) {
+    emit_failure(state, subs, error, kind, None).await;
+}
+
+async fn emit_failure(
+    state: &mut AgentRunState,
+    subs: &[EventSink],
+    error: impl Into<String>,
+    kind: RunFailureKind,
+    diagnostic: Option<crate::events::RunDiagnostic>,
+) {
     if state.finished {
         return;
     }
     state.finished = true;
     let error = error.into();
     state.last_failure = Some(kind);
-    state.log.append(SessionEventKind::RunFailed {
-        error: error.clone(),
-        kind,
-    });
+    // A retryable worker exit does not settle its work.
+    let restarting=state.session.as_ref().is_some_and(|b|b.store.reliable_inputs() &&
+        super::supervisor::is_restartable_run_failure(kind) && !state.cancel.is_cancelled() &&
+        matches!(state.config.supervision_strategy,super::config::SupervisionStrategy::Restart{max_retries}
+            if b.gate.restarts.load(std::sync::atomic::Ordering::Relaxed) < max_retries));
+    if !restarting {
+        state.log.append(SessionEventKind::RunFailed {
+            error: error.clone(),
+            kind,
+        });
+    }
     persist_terminal(state).await;
-    emit(subs, RuntimeEvent::RunFailed { error, kind }).await;
+    emit(
+        subs,
+        RuntimeEvent::RunFailed {
+            error,
+            kind,
+            diagnostic: diagnostic.map(Box::new),
+        },
+    )
+    .await;
 }
 
 async fn emit(subs: &[EventSink], event: RuntimeEvent) {
     crate::events::deliver_to_subscribers(subs, event).await;
-}
-
-fn estimate_context_tokens(messages: &[Message], tool_defs: &[ToolDef]) -> u64 {
-    let message_tokens = serde_json::to_string(messages)
-        .map(|serialized| crate::tokenizer::count_tokens(&serialized) as u64)
-        .unwrap_or(0);
-    let tool_tokens = serde_json::to_string(tool_defs)
-        .map(|serialized| (serialized.len() as u64).div_ceil(4))
-        .unwrap_or(0);
-    message_tokens + tool_tokens
 }
 
 fn primary(subs: &[EventSink]) -> &mpsc::Sender<RuntimeEvent> {
@@ -2708,7 +3467,7 @@ fn decide_permission(
     state.config.runtime.decide(
         &permission_call,
         metadata,
-        &state.log.projection().session_grants,
+        &state.log.projection().eligible_grants,
     )
 }
 
@@ -2756,6 +3515,7 @@ async fn run_parallel_tool_batch_if_allowed(
     subs: &[EventSink],
     run_id: RunId,
     tool_uses: &[ToolCall],
+    completion: &mut BatchCompletion,
 ) -> Option<Option<Vec<ContentBlock>>> {
     if state.config.runtime.tool_execution_policy != ToolExecutionPolicy::ParallelSafe
         || tool_uses.len() < 2
@@ -2820,6 +3580,16 @@ async fn run_parallel_tool_batch_if_allowed(
         },
     )
     .await;
+    if state.config.context.as_ref().is_some_and(|c| !c.granted()) {
+        emit_run_failed(
+            state,
+            subs,
+            "context revoked before batch",
+            RunFailureKind::Other,
+        )
+        .await;
+        return Some(None);
+    }
     for call in &calls {
         state.budget.record_tool_call();
         state.log.append(SessionEventKind::ToolDispatched {
@@ -2866,6 +3636,7 @@ async fn run_parallel_tool_batch_if_allowed(
         pending.push(execute_parallel_tool_call(
             call,
             ParallelExecutionContext {
+                revoked: state.config.context.as_ref().map(|c| c.revoked.clone()),
                 run_id,
                 run_depth: state.config.runtime.run_depth,
                 event_tx,
@@ -2915,6 +3686,9 @@ async fn run_parallel_tool_batch_if_allowed(
             },
         )
         .await;
+        if let Ok((output, _)) = &result.result {
+            completion.observe(requested_order, output, result.max_output_tokens);
+        }
         let content = finalize_parallel_tool_result(state, subs, result).await;
         ordered_results[requested_order] = Some(content);
     }
@@ -2954,7 +3728,13 @@ async fn execute_parallel_tool_call(
         .await;
     let start_time = Instant::now();
     let execute_fut = call.tool.execute(call.input.clone(), &ctx);
-    let result = if let Some(timeout) = call.metadata.timeout {
+    let result = if parallel_ctx
+        .revoked
+        .as_ref()
+        .is_some_and(|f| f.load(std::sync::atomic::Ordering::Acquire))
+    {
+        Err(ToolError::fatal("context revoked before tool").with_code("CONTEXT_FORBIDDEN"))
+    } else if let Some(timeout) = call.metadata.timeout {
         match tokio::time::timeout(timeout, execute_fut).await {
             Ok(result) => result.map(|output| (output, start_time)),
             Err(_) => Err(ToolError::transient("tool execution timed out").with_code("TIMEOUT")),
@@ -2978,7 +3758,10 @@ async fn finalize_parallel_tool_result(
     result: ParallelToolResult,
 ) -> ContentBlock {
     match result.result {
-        Ok((ToolOutput::Immediate(value), start_time)) => {
+        Ok((
+            ToolOutput::Immediate(value) | ToolOutput::Complete { receipt: value, .. },
+            start_time,
+        )) => {
             let mut value = value;
             if let Some(max_tokens) = result.max_output_tokens {
                 value = truncate_output(value, max_tokens);
@@ -3137,6 +3920,7 @@ async fn fail_pre_start(
         RuntimeEvent::RunFailed {
             error,
             kind: RunFailureKind::Other,
+            diagnostic: None,
         },
     )
     .await;
@@ -3165,6 +3949,7 @@ fn failed_state(
     run_hook_ctx: crate::hook::RunHookContext,
 ) -> AgentRunState {
     AgentRunState {
+        result_validator: None,
         run_id,
         config,
         model,

@@ -1,0 +1,91 @@
+{"identity":{"mode":"live","pid":26256,"run_id":"27cfd78a-1e20-4097-ba87-1fa06107a710"}}
+{"event":{"RunStarted":{"run_id":"27cfd78a-1e20-4097-ba87-1fa06107a710"}}}
+{"event":{"ModelCallStarted":{"step":0}}}
+{"event":{"ModelStreamChunk":{"delta":"ThinkingStart"}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":""}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"The"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" user"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" wants"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" me"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" to"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" call"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" record"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"_pro"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"be"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" with"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" the"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" non"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"ce"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":","}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" then"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" reply"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" with"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" that"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" exact"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":" non"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"ce"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":"."}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ThinkingEnd":{"provider_details":null,"signature":null}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseStart":{"id":"call_00_Z1weWb54QCRMAqxodpNI6434","name":"record_probe"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"{\"","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"non","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"ce","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"\"","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":": \"","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"or","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"che","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"st","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"-","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"353","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"637","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"91","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"e","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"241","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"446","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"c","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"ac","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"012","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"fb","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"812","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"0","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"c","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"56","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"e","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"6","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"\"","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseArgsChunk":{"delta":"}","id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ToolUseEnd":{"id":"call_00_Z1weWb54QCRMAqxodpNI6434"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":""}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Done":{"usage":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{"prompt_cache_miss_tokens":350},"input_tokens":350,"output_tokens":81,"reasoning_tokens":22}}}}}}
+{"event":{"ModelCallCompleted":{"tokens":{"cache_read_tokens":0,"cache_write_tokens":0,"details":{"prompt_cache_miss_tokens":350},"input_tokens":350,"output_tokens":81,"reasoning_tokens":22}}}}
+{"event":{"ToolCallStarted":{"input":{"nonce":"orchest-35363791e241446cac012fb8120c56e6"},"metadata":{"approval":"Never","cost_hint":null,"execution_mode":{"kind":"normal"},"max_output_tokens":null,"parallelism":"serial","side_effect":true,"source":"InProcess","timeout":null},"tool":"record_probe"}}}
+{"event":{"ToolCallCompleted":{"duration":{"nanos":618458,"secs":0},"output":{"nonce":"orchest-35363791e241446cac012fb8120c56e6"},"tool":"record_probe"}}}
+{"event":{"ModelCallStarted":{"step":1}}}
+{"event":{"ModelStreamChunk":{"delta":"ThinkingStart"}}}
+{"event":{"ModelStreamChunk":{"delta":{"Thinking":{"delta":""}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"ThinkingEnd":{"provider_details":null,"signature":null}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"or"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"che"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"st"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"-"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"353"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"637"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"91"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"e"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"241"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"446"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"c"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"ac"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"012"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"fb"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"812"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"0"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"c"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"56"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"e"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":"6"}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Text":{"delta":""}}}}}
+{"event":{"ModelStreamChunk":{"delta":{"Done":{"usage":{"cache_read_tokens":256,"cache_write_tokens":0,"details":{"prompt_cache_miss_tokens":212},"input_tokens":468,"output_tokens":21,"reasoning_tokens":0}}}}}}
+{"event":{"ModelCallCompleted":{"tokens":{"cache_read_tokens":256,"cache_write_tokens":0,"details":{"prompt_cache_miss_tokens":212},"input_tokens":468,"output_tokens":21,"reasoning_tokens":0}}}}
+{"event":{"RunCompleted":{"output":"orchest-35363791e241446cac012fb8120c56e6","stop_reason":"EndTurn"}}}

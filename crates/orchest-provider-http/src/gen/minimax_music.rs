@@ -27,23 +27,6 @@ pub struct MinimaxMusicConfig {
     pub api_base_url: String,
 }
 
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn http_err(e: reqwest::Error) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Minimax music HTTP error: {e}"),
-    )
-}
-
-#[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context (matches the workspace error convention)
-fn status_err(code: u16, body: String) -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::ProviderHttpError,
-        format!("Minimax music HTTP {code}: {body}"),
-    )
-    .with_status(code)
-}
-
 /// [`GenRequest::params`] keys the Minimax music API understands
 /// (docs/external/minimax/music/generation.md). `model`/`prompt` are set
 /// explicitly and skipped in the passthrough; anything outside this set warns
@@ -110,7 +93,7 @@ pub fn build_result(response: &Value) -> Result<GenResult, ProtocolError> {
     let assets = response
         .pointer("/data/audio")
         .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.trim().is_empty())
         .map(|url| {
             vec![GenAsset::Url {
                 url: url.to_string(),
@@ -118,7 +101,7 @@ pub fn build_result(response: &Value) -> Result<GenResult, ProtocolError> {
                 role: GenAssetRole::Primary,
             }]
         })
-        .unwrap_or_default();
+        .ok_or_else(|| ProtocolError::new(ErrorCode::InvalidResponse, "missing music asset"))?;
     let diagnostic_metadata = json!({
         "provider": "minimax",
         "trace_id": response.get("trace_id").and_then(Value::as_str).unwrap_or(""),
@@ -202,13 +185,9 @@ impl GenTask for MinimaxMusicGen {
             .bearer_auth(&self.config.api_key)
             .json(&body)
             .send()
-            .await
-            .map_err(http_err)?;
-        let status = response.status();
-        let text = response.text().await.map_err(http_err)?;
-        if !status.is_success() {
-            return Err(status_err(status.as_u16(), text));
-        }
+            .await;
+        let text =
+            orchest_provider_core::gen::response_text(self.provider_name(), response).await?;
         let value: Value = serde_json::from_str(&text).map_err(|e| {
             ProtocolError::new(
                 ErrorCode::ProviderHttpError,

@@ -1,0 +1,121 @@
+{
+  "events": [
+    {
+      "kind": {
+        "agent_name": "verify-restart",
+        "run_id": "21edf357-ffac-4d48-b3bd-feee362bd405",
+        "type": "run_started"
+      },
+      "seq": 1,
+      "timestamp_ms": 1796144950937
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": ""
+          }
+        ],
+        "type": "system_message"
+      },
+      "seq": 2,
+      "timestamp_ms": 1796144950937
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "Remember marker: orchest-9592fb5733474f51a3be18641c8997f2"
+          }
+        ],
+        "type": "user_message"
+      },
+      "seq": 3,
+      "timestamp_ms": 1796144950937
+    },
+    {
+      "kind": {
+        "step": 0,
+        "type": "step_started"
+      },
+      "seq": 4,
+      "timestamp_ms": 1796144950939
+    },
+    {
+      "kind": {
+        "content": [
+          {
+            "Text": "stored"
+          }
+        ],
+        "type": "assistant_message"
+      },
+      "seq": 5,
+      "timestamp_ms": 1796144950940
+    },
+    {
+      "kind": {
+        "budget_used": {
+          "cost_usd": 0.0,
+          "tokens_used": 15,
+          "tool_calls_used": 0
+        },
+        "step": 0,
+        "type": "step_ended"
+      },
+      "seq": 6,
+      "timestamp_ms": 1796144950940
+    },
+    {
+      "kind": {
+        "output": "stored",
+        "stop_reason": "EndTurn",
+        "type": "run_ended"
+      },
+      "seq": 7,
+      "timestamp_ms": 1796144950940
+    }
+  ],
+  "meta": {
+    "agent_name": "verify-restart",
+    "checkpoint_policy": "every_step",
+    "created_at_ms": 1796144950937,
+    "schema_version": "2",
+    "session_id": "verify-restart"
+  },
+  "projection": {
+    "budget_used": {
+      "cost_usd": 0.0,
+      "tokens_used": 15,
+      "tool_calls_used": 0
+    },
+    "messages": [
+      {
+        "content": [
+          {
+            "Text": ""
+          }
+        ],
+        "role": "system"
+      },
+      {
+        "content": [
+          {
+            "Text": "Remember marker: orchest-9592fb5733474f51a3be18641c8997f2"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "Text": "stored"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "run_id": "21edf357-ffac-4d48-b3bd-feee362bd405",
+    "step": 1
+  }
+}

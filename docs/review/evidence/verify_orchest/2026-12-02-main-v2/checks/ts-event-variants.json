@@ -1,0 +1,14 @@
+{
+  "command": [
+    "bash",
+    "scripts/check-ts-event-variants.sh"
+  ],
+  "exit_code": 0,
+  "started_at": 1796144887.169002,
+  "finished_at": 1796144887.230931,
+  "build_settings": {
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0"
+  }
+}

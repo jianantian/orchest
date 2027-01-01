@@ -6,6 +6,7 @@
 //! divergence is carried as data/behavior on the [`ProviderProfile`] attached to
 //! the resolved entry — there are **no provider-name conditionals** in this core.
 
+mod routed;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -17,6 +18,7 @@ use orchest_protocol::ProtocolError;
 use orchest_provider_core::registry::ProviderConfig;
 
 use crate::catalog::LlmModelEntry;
+use crate::pricing::check_output_limit;
 use crate::protocol::{
     normalize_chat_stop_reason, resolve_chat_content_preflight, resolve_chat_preflight,
     resolve_headers, ImageInputSupport, Protocol, ProviderEntry, ProviderProfile, ResolvedModel,
@@ -25,8 +27,8 @@ use crate::protocol::{
 use crate::role_compat::{downgrade_minimax_role, CompatibleRole};
 use crate::{
     telemetry, ContentBlock, MediaSource, Message, ModelAdapter, ModelCapabilities, ModelError,
-    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ToolDef,
-    UpstreamErrorDetail,
+    ModelResponse, OptionAdjustment, RequestOptions, ResponseFormat, StreamEvent, ThinkingLevel,
+    ToolDef, UpstreamErrorDetail,
 };
 
 /// Stable kind label for a [`ContentBlock`], used in drop diagnostics.
@@ -42,6 +44,21 @@ fn content_block_kind(block: &ContentBlock) -> &'static str {
         ContentBlock::MidConvSystem(_) => "mid_conv_system",
         _ => "unknown",
     }
+}
+
+/// The catalog's thinking-mode output cap, honored only when the deployment
+/// has not explicitly overridden `max_output_tokens` facts. `output_override`
+/// is captured **before** `with_catalog` merges, so an override whose value
+/// equals the catalog default still governs both modes — value equality cannot
+/// distinguish inherited from explicit. `None` = no separate thinking ceiling.
+pub(crate) fn thinking_output_cap(
+    output_override: bool,
+    row: Option<&LlmModelEntry>,
+) -> Option<u32> {
+    if output_override {
+        return None;
+    }
+    row?.thinking.and_then(|t| t.max_output_tokens)
 }
 
 /// Record a content block the Chat wire envelope cannot represent as an
@@ -86,24 +103,46 @@ fn encode_image_url_part(source: &MediaSource, detail: Option<&str>) -> Option<V
 /// The shared Chat adapter. Constructed by each provider's `build_chat_adapter`
 /// with a fully resolved endpoint/headers and the provider's profile.
 pub struct ChatAdapter {
-    api_key: String,
-    api_url: String,
+    target: crate::routing::Target,
     model: String,
-    max_tokens: u32,
+    max_tokens: Option<u32>,
+    direct: bool,
+    facts: crate::ChatModelFacts,
+    /// Whether the deployment explicitly set `max_output_tokens` before the
+    /// catalog merge; an explicit override governs both thinking modes.
+    output_override: bool,
     entry: &'static ProviderEntry,
     catalog: Option<&'static LlmModelEntry>,
     profile: &'static dyn ProviderProfile,
-    extra_headers: Vec<(&'static str, String)>,
 }
 
 impl std::fmt::Debug for ChatAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatAdapter")
             .field("provider", &self.entry.name)
-            .field("api_url", &self.api_url)
             .field("model", &self.model)
             .field("max_tokens", &self.max_tokens)
             .finish()
+    }
+}
+
+fn encode_tools(body: &mut Value, tools: &[ToolDef]) {
+    if !tools.is_empty() {
+        body["tools"] = Value::Array(
+            tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.input_schema
+                        }
+                    })
+                })
+                .collect(),
+        );
     }
 }
 
@@ -118,28 +157,81 @@ impl ChatAdapter {
         api_key: String,
         api_url: String,
     ) -> Result<Box<dyn ModelAdapter>, ProtocolError> {
+        let mut headers = resolve_headers(resolved.provider);
+        headers.push(("authorization", format!("Bearer {api_key}")));
+        let target = crate::routing::Target::shared(api_url.clone(), headers);
+        Ok(Box::new(Self::configured(
+            config, resolved, target, &api_url,
+        )?))
+    }
+
+    #[allow(clippy::result_large_err)] // justified: ProtocolError carries diagnostic context
+    pub(crate) fn configured(
+        config: &ProviderConfig,
+        resolved: &ResolvedModel<'_>,
+        target: crate::routing::Target,
+        api_url: &str,
+    ) -> Result<Self, ProtocolError> {
         let profile = resolved
             .provider
             .profile_for(Protocol::Chat)
             .unwrap_or(&CANONICAL_CHAT);
-        Ok(Box::new(ChatAdapter {
-            api_key,
+        let (direct, catalog) = crate::catalog::deployment_model(
+            &config.provider,
+            resolved.protocol,
             api_url,
+            resolved.model,
+        );
+        // Capture explicit-override provenance before the catalog merge fills
+        // `max_output_tokens`; post-merge value equality cannot recover it.
+        let output_override = resolved.facts.max_output_tokens.is_some();
+        let facts = resolved.facts.with_catalog(catalog);
+        // Construction validates against the absolute ceiling across thinking
+        // modes; each request re-validates against its effective mode's cap.
+        let ceiling = facts
+            .max_output_tokens
+            .max(thinking_output_cap(output_override, catalog));
+        check_output_limit(config.max_tokens, ceiling).map_err(ProtocolError::from)?;
+        Ok(ChatAdapter {
+            target,
             model: resolved.model.to_string(),
-            max_tokens: config.max_tokens.unwrap_or(crate::defaults::MAX_TOKENS),
+            max_tokens: config.max_tokens,
+            direct,
+            facts,
+            output_override,
             entry: resolved.provider,
-            catalog: resolved.catalog,
+            catalog,
             profile,
-            extra_headers: resolve_headers(resolved.provider),
-        }))
+        })
     }
 
+    pub(crate) fn routed(
+        cx: &ResolvedModel<'_>,
+        target: crate::routing::Target,
+        replay: Option<&'static str>,
+    ) -> Self {
+        let profile = routed::profile(cx.direct, replay);
+        Self {
+            target,
+            model: cx.model.into(),
+            max_tokens: None,
+            direct: cx.direct,
+            // Routed facts are never catalog-merged, so `Some` is explicit.
+            output_override: cx.facts.max_output_tokens.is_some(),
+            facts: cx.facts.clone(),
+            entry: cx.provider,
+            catalog: cx.catalog,
+            profile,
+        }
+    }
     fn cx(&self) -> ResolvedModel<'_> {
         ResolvedModel {
             provider: self.entry,
             protocol: Protocol::Chat,
             model: &self.model,
             catalog: self.catalog,
+            direct: self.direct,
+            facts: &self.facts,
         }
     }
 
@@ -147,17 +239,43 @@ impl ChatAdapter {
     /// the per-provider request/response assertion suites.
     #[cfg(test)]
     pub(crate) fn for_test(provider: &str, model: &str, api_url: &str, max_tokens: u32) -> Self {
+        Self::for_test_with_facts(
+            provider,
+            model,
+            api_url,
+            max_tokens,
+            crate::ChatModelFacts::default(),
+        )
+    }
+
+    /// [`for_test`](Self::for_test) with explicit deployment facts, so override
+    /// provenance (including values equal to the catalog default) is testable.
+    #[cfg(test)]
+    pub(crate) fn for_test_with_facts(
+        provider: &str,
+        model: &str,
+        api_url: &str,
+        max_tokens: u32,
+        facts: crate::ChatModelFacts,
+    ) -> Self {
         let entry = crate::protocol::provider_entry(provider).expect("provider entry");
         let profile = entry.profile_for(Protocol::Chat).unwrap_or(&CANONICAL_CHAT);
+        let catalog = crate::catalog::find_model(model);
+        let output_override = facts.max_output_tokens.is_some();
         ChatAdapter {
-            api_key: "test-key".to_string(),
-            api_url: api_url.to_string(),
+            target: crate::routing::Target::shared(api_url.into(), {
+                let mut h = resolve_headers(entry);
+                h.push(("authorization", "Bearer test-key".into()));
+                h
+            }),
             model: model.to_string(),
-            max_tokens,
+            max_tokens: Some(max_tokens),
+            direct: true,
+            facts: facts.with_catalog(catalog),
+            output_override,
             entry,
-            catalog: crate::catalog::find_model(model),
+            catalog,
             profile,
-            extra_headers: resolve_headers(entry),
         }
     }
 
@@ -172,6 +290,8 @@ impl ChatAdapter {
         tools: &[ToolDef],
     ) -> Result<(Value, Vec<OptionAdjustment>), ModelError> {
         let cx = self.cx();
+        self.profile
+            .validate_functions(&cx, effective_options.thinking, !tools.is_empty())?;
         let mut api_messages: Vec<Value> = Vec::new();
         let mut adjustments = Vec::new();
 
@@ -201,7 +321,7 @@ impl ChatAdapter {
                     );
                     let mut text_parts = Vec::new();
                     // Ordered text/image content parts, used only when at
-                    // least one image was encoded; otherwise `content` stays
+                    // least one media part was encoded; otherwise `content` stays
                     // the joined string (byte-for-byte the text-only shape).
                     let mut parts: Vec<Value> = Vec::new();
                     let mut image_parts = 0usize;
@@ -216,6 +336,21 @@ impl ChatAdapter {
                                 tool_use_id,
                                 content,
                             } => tool_results.push((tool_use_id.clone(), content.clone())),
+                            ContentBlock::Audio {
+                                source: MediaSource::Base64 { media_type, data },
+                            } if self.profile.chat_input_audio() => {
+                                let format = match media_type.as_str() {
+                                    "audio/wav" | "audio/x-wav" => "wav",
+                                    "audio/mpeg" | "audio/mp3" => "mp3",
+                                    _ => {
+                                        return Err(ModelError::internal(
+                                            "Unsupported Chat input audio format",
+                                            "invalid_content",
+                                        ))
+                                    }
+                                };
+                                parts.push(json!({"type":"input_audio","input_audio":{"data":data,"format":format}}));
+                            }
                             ContentBlock::Image { source, detail } if images_supported => {
                                 match encode_image_url_part(source, detail.as_deref()) {
                                     Some(part) => {
@@ -232,31 +367,29 @@ impl ChatAdapter {
                             ),
                         }
                     }
-                    if !tool_results.is_empty() {
-                        // A mixed Text + ToolResult user message is split into
-                        // wire `role:"tool"` messages; the text (and any image)
-                        // has nowhere to go — record the drop instead of
-                        // discarding silently.
+                    // Emit tool results first, then preserve any following user input.
+                    let has_results = !tool_results.is_empty();
+                    for (tool_call_id, content) in tool_results {
+                        let content_str = match &content {
+                            Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        };
+                        api_messages.push(json!({
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                            "content": content_str
+                        }));
+                    }
+                    if has_results && !self.profile.chat_content_after_results() {
                         if !text_parts.is_empty() {
                             record_dropped_block(&mut adjustments, "user", "text");
                         }
                         for _ in 0..image_parts {
                             record_dropped_block(&mut adjustments, "user", "image");
                         }
-                        for (tool_call_id, content) in tool_results {
-                            let content_str = match &content {
-                                Value::String(s) => s.clone(),
-                                other => other.to_string(),
-                            };
-                            api_messages.push(json!({
-                                "role": "tool",
-                                "tool_call_id": tool_call_id,
-                                "content": content_str
-                            }));
-                        }
-                    } else if image_parts > 0 {
+                    } else if parts.len() > text_parts.len() {
                         api_messages.push(json!({"role": "user", "content": parts}));
-                    } else {
+                    } else if !has_results || !text_parts.is_empty() {
                         api_messages
                             .push(json!({"role": "user", "content": text_parts.join("\n")}));
                     }
@@ -328,41 +461,47 @@ impl ChatAdapter {
             }
         }
 
-        let effective_max_tokens = effective_options.max_tokens.unwrap_or(self.max_tokens);
+        let requested = effective_options.max_tokens.or(self.max_tokens);
+        let ceiling = if effective_options.thinking != ThinkingLevel::Off {
+            thinking_output_cap(self.output_override, self.catalog).or(self.facts.max_output_tokens)
+        } else {
+            self.facts.max_output_tokens
+        };
+        check_output_limit(requested, ceiling)?;
         let mut body = json!({
             "model": self.model,
-            "max_tokens": effective_max_tokens,
             "messages": api_messages,
             "stream": true,
             "stream_options": {"include_usage": true}
         });
 
+        if let Some(n) = requested.or_else(|| {
+            self.facts
+                .max_output_tokens
+                .map(|n| n.min(crate::defaults::MAX_TOKENS))
+        }) {
+            body[self.profile.chat_token_limit_field()] = json!(n);
+        }
+
+        if let Some(tier) = &effective_options.service_tier {
+            body["service_tier"] = json!(tier);
+        }
         if effective_options.response_format == ResponseFormat::JsonObject {
             body["response_format"] = json!({"type": "json_object"});
         }
 
-        if !tools.is_empty() {
-            body["tools"] = Value::Array(
-                tools
-                    .iter()
-                    .map(|tool| {
-                        json!({
-                            "type": "function",
-                            "function": {
-                                "name": tool.name,
-                                "description": tool.description,
-                                "parameters": tool.input_schema
-                            }
-                        })
-                    })
-                    .collect(),
-            );
-        }
+        encode_tools(&mut body, tools);
 
         adjustments.extend(
             self.profile
                 .lower_options(&cx, effective_options, &mut body),
         );
+        crate::generation::apply(
+            crate::routing::Api::Chat,
+            effective_options,
+            tools,
+            &mut body,
+        )?;
         Ok((body, adjustments))
     }
 
@@ -396,7 +535,14 @@ impl ModelAdapter for ChatAdapter {
     }
 
     fn capabilities(&self) -> ModelCapabilities {
-        self.profile.capabilities(&self.cx(), self.max_tokens)
+        let mut caps = self.profile.capabilities(&self.cx());
+        // Absolute ceiling across thinking modes: the catalog thinking cap when
+        // declared and not explicitly overridden. Data-driven — rows without a
+        // thinking cap (every non-Qwen4 model today) leave the report unchanged.
+        caps.max_output_tokens = caps
+            .max_output_tokens
+            .max(thinking_output_cap(self.output_override, self.catalog));
+        caps
     }
 
     async fn complete(
@@ -419,14 +565,7 @@ impl ModelAdapter for ChatAdapter {
             self.build_request_body(&effective_options, messages, tools)?;
         option_adjustments.extend(body_adjustments);
 
-        let mut request = crate::http::shared_client()
-            .post(&self.api_url)
-            .bearer_auth(&self.api_key)
-            .json(&body);
-        for (name, value) in &self.extra_headers {
-            request = request.header(*name, value);
-        }
-
+        let request = self.target.post().json(&body);
         let start = Instant::now();
         let response = request.send().await.map_err(|e| {
             telemetry::record_model_error(provider, &self.model, start.elapsed());
@@ -442,7 +581,11 @@ impl ModelAdapter for ChatAdapter {
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
-            let body_text = response.text().await.unwrap_or_default();
+            let body_text = if self.target.isolated() {
+                String::new()
+            } else {
+                response.text().await.unwrap_or_default()
+            };
             let upstream_body: Option<Value> = serde_json::from_str(&body_text).ok();
             let (upstream_code, upstream_msg) = upstream_body
                 .as_ref()
@@ -499,6 +642,7 @@ impl ModelAdapter for ChatAdapter {
 
         option_adjustments.extend(self.profile.interpret_usage(&cx, &Value::Null, &mut usage));
 
+        usage.cost_usd = self.facts.cost_usd(&usage);
         if let Some(ref tx) = tx {
             let _ = tx
                 .send(StreamEvent::Done {
